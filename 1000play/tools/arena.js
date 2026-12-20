@@ -4,7 +4,7 @@
 // Каждая раздача играется дважды с обменом мест (одинаковые карты) — так случайность расклада сокращается.
 import fs from 'node:fs';
 import * as E from '../server/engine.js';
-import { botStep, BASE_WEIGHTS, setTrainedWeights, trainedWeights } from '../server/bot/index.js';
+import { botStep, BASE_WEIGHTS, setTrainedWeights } from '../server/bot/index.js';
 
 function mulberry32(seed) {
   return () => {
@@ -15,31 +15,35 @@ function mulberry32(seed) {
   };
 }
 
-/** Один раунд; levels — уровни по местам. Возвращает очки раунда по местам. */
-export function playRound(levels, seed) {
+/** Один раунд; seats — уровни (числа) или { level, weights } по местам. Возвращает очки раунда по местам. */
+export function playRound(seats, seed) {
   const rnd = mulberry32(seed);
-  const g = E.newGame(levels.map((level, i) => ({ id: 'p' + i, name: 'P' + i, bot: true, level })), { rnd });
-  g.dealer = levels.length - 1;
+  const spec = seats.map(s => (typeof s === 'number' ? { level: s } : s));
+  const g = E.newGame(spec.map((s, i) => ({ id: 'p' + i, name: 'P' + i, bot: true, level: s.level })), { rnd });
+  spec.forEach((s, i) => { if (s.weights) g.players[i].weights = s.weights; });
   g.round = 1; // не первый раунд: штрафы считаются полностью
+  g.dealer = seats.length - 2 < 0 ? 0 : seats.length - 2; // startRound сдвинет сдающего: первым ходит место 0
   E.startRound(g, rnd);
-  g.dealer = levels.length - 1;
   let guard = 0;
   while (!g.state.roundOver && guard++ < 5000) botStep(g, g.state.turn, rnd);
-  return g.state.roundResult ? g.state.roundResult.scores.map(s => s.score) : levels.map(() => 0);
+  return g.state.roundResult ? g.state.roundResult.scores.map(s => s.score) : seats.map(() => 0);
 }
 
-/** Средняя разница очков A − B за раунд (1 на 1, по deals раздач × 2 рассадки). */
+/** Разница очков A − B за раунд (1 на 1, deals раздач × 2 рассадки): среднее, стандартная ошибка, доля побед. */
 export function duel(a, b, deals, seed0 = 1) {
-  let diff = 0;
+  const diffs = [];
   let winsA = 0;
   for (let d = 0; d < deals; d++) {
     const s = seed0 + d * 7919;
     const r1 = playRound([a, b], s);
     const r2 = playRound([b, a], s);
-    diff += (r1[0] - r1[1]) + (r2[1] - r2[0]);
+    const x = ((r1[0] - r1[1]) + (r2[1] - r2[0])) / 2; // пара раздач — одно наблюдение
+    diffs.push(x);
     winsA += (r1[0] > r1[1]) + (r2[1] > r2[0]);
   }
-  return { diff: diff / (2 * deals), winRate: winsA / (2 * deals) };
+  const mean = diffs.reduce((p, x) => p + x, 0) / deals;
+  const sd = Math.sqrt(diffs.reduce((p, x) => p + (x - mean) ** 2, 0) / Math.max(1, deals - 1));
+  return { diff: mean, se: sd / Math.sqrt(deals), winRate: winsA / (2 * deals) };
 }
 
 function ladder(deals) {
@@ -63,40 +67,34 @@ function ladder(deals) {
   console.log('\nСтол на четверых, средние очки за раунд: ' + [2, 3, 4, 5].map((l, i) => `ур.${l}: ${(sums[i] / (deals * 4)).toFixed(1)}`).join(', '));
 }
 
-/** Самообучение: случайный поиск с восхождением; соперники — Мастер (ур.4) и текущая лучшая версия. */
+/**
+ * Самообучение: кандидат (мутация лучших весов) играет против текущих лучших на одних и тех же раздачах.
+ * Изменение принимается, только если выигрыш больше двух стандартных ошибок.
+ */
 function train(iters, deals) {
   const KEYS = ['pair', 'run', 'gap', 'joker', 'risk', 'danger', 'deck', 'bridgeCard', 'holdKantrame'];
   const LIMITS = { pair: [0, 20], run: [0, 20], gap: [0, 12], joker: [0, 40], risk: [0, 2], danger: [0, 20], deck: [-5, 15], bridgeCard: [0, 8], holdKantrame: [0, 2] };
-  let best = trainedWeights();
-  setTrainedWeights(best);
-  const fitness = seed => duel(5, 4, deals, seed).diff;
-  let bestFit = fitness(1);
-  console.log(`Старт: ${bestFit.toFixed(2)} очк./раунд против Мастера`);
+  let best = { ...BASE_WEIGHTS };
   const rnd = mulberry32(42);
+  let accepted = 0;
   for (let it = 1; it <= iters; it++) {
     const cand = { ...best };
-    const n = 1 + Math.floor(rnd() * 3);
+    const n = 1 + Math.floor(rnd() * 2);
     for (let k = 0; k < n; k++) {
       const key = KEYS[Math.floor(rnd() * KEYS.length)];
       const [lo, hi] = LIMITS[key];
-      cand[key] = Math.min(hi, Math.max(lo, +(cand[key] + (rnd() * 2 - 1) * (hi - lo) * 0.25).toFixed(2)));
+      cand[key] = Math.min(hi, Math.max(lo, +(cand[key] + (rnd() * 2 - 1) * (hi - lo) * 0.2).toFixed(2)));
     }
-    setTrainedWeights(cand);
-    const seed = 1 + it * 104729; // новые раздачи на каждой итерации — без подгонки под расклад
-    const fit = fitness(seed);
-    setTrainedWeights(best);
-    const ref = fitness(seed);
-    if (fit > ref + 0.5) {
-      best = cand;
-      bestFit = fit;
-      console.log(`#${it}: принято ${fit.toFixed(2)} (было ${ref.toFixed(2)})`, JSON.stringify(best));
-    } else {
-      console.log(`#${it}: ${fit.toFixed(2)} ≤ ${ref.toFixed(2)}`);
-    }
-    setTrainedWeights(best);
+    const r = duel({ level: 5, weights: cand }, { level: 5, weights: best }, deals, 1 + it * 104729);
+    const ok = r.diff > 2 * r.se;
+    if (ok) { best = cand; accepted++; }
+    console.log(`#${it}: ${r.diff.toFixed(2)} ± ${r.se.toFixed(2)} ${ok ? 'ПРИНЯТО ' + JSON.stringify(best) : ''}`);
   }
+  const check = duel({ level: 5, weights: best }, 4, deals * 2, 999331);
+  console.log(`Принято изменений: ${accepted}. Итог против Мастера: ${check.diff.toFixed(2)} ± ${check.se.toFixed(2)} очк./раунд, побед ${(check.winRate * 100).toFixed(1)}%`);
   const out = Object.fromEntries(Object.keys(BASE_WEIGHTS).map(k => [k, best[k]]));
   fs.writeFileSync(new URL('../server/bot/weights.json', import.meta.url), JSON.stringify(out, null, 2) + '\n');
+  setTrainedWeights(out);
   console.log('Сохранено в server/bot/weights.json:', out);
 }
 

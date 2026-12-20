@@ -186,7 +186,7 @@ function smartStep(game, seat, level, rnd) {
   const st = game.state;
   const p = game.players[seat];
   const hand = st.hands[seat];
-  const w = level >= 5 ? TRAINED : BASE_WEIGHTS;
+  const w = p.weights || (level >= 5 ? TRAINED : BASE_WEIGHTS); // p.weights — только для арены
   const ctx = {
     w,
     opened: st.opened[seat],
