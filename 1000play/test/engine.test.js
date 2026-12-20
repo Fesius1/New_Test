@@ -31,10 +31,12 @@ test('последовательности: порядок, переход че�
   assert.ok(!validateMeld('seq', [c('H', 7), c('H', 6), c('H', 5)]).ok, 'обратный порядок');
   assert.ok(!validateMeld('seq', [c('H', 5), c('H', 6), c('S', 7)]).ok, 'разные масти');
   assert.deepEqual(validateMeld('seq', [c('H', 5), J(0), c('H', 7)]).slots.map(s => s.as), [5, 6, 7]);
-  assert.ok(!validateMeld('seq', [c('H', 5), J(0), J(1), J(2)]).ok, '3 джокера');
+  assert.ok(validateMeld('seq', [c('H', 5), J(0), J(1), J(2)]).ok, '3 джокера можно');
+  assert.ok(validateMeld('set', [c('H', 5), J(0), J(1), J(2)]).ok, 'сет: 1 карта + 3 джокера');
+  assert.ok(!validateMeld('seq', [J(0), J(1), J(2)]).ok, 'нужна хотя бы одна обычная карта');
   const twoLaps = [];
   for (let i = 0; i < 26; i++) twoLaps.push(c('S', ((1 + i) % 13) + 1, i < 13 ? 0 : 1));
-  assert.ok(validateMeld('seq', [...twoLaps, J(0), J(1)]).ok, '2..A..2..A + 2 джокера');
+  assert.ok(validateMeld('seq', [...twoLaps, J(0), J(1), J(2), J(3)]).ok, '2..A..2..A + 4 джокера = 30 карт');
 });
 
 test('варианты выкладки: тип и место джокера на выбор игрока', () => {

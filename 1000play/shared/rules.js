@@ -6,7 +6,7 @@ export const TARGET = 1000;          // партия до
 export const WIN_BONUS = 30;         // бонус за закрытие раунда
 export const KANTRAME_MULT = 2;      // кантраме — всё выложено за один ход
 export const JOKER_PENALTY = 30;     // джокер на руках
-export const MAX_JOKERS_IN_MELD = 2; // джокеров в одной выкладке
+export const MAX_JOKERS_IN_MELD = 4; // без отдельного лимита: в колоде всего 4 джокера
 export const MAX_SEQ = 30;           // длина последовательности
 export const MAX_SET = 4;            // сет — не больше четырёх мастей
 
