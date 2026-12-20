@@ -1,0 +1,6 @@
+[Unit]
+Description=Тысяча Благого — автообновление с GitHub
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/1000play-update

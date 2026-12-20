@@ -1,0 +1,7 @@
+[Unit]
+Description=Тысяча Благого — резервная копия базы
+
+[Service]
+Type=oneshot
+User=play
+ExecStart=/usr/local/bin/1000play-backup

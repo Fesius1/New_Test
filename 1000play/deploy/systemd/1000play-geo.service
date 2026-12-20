@@ -1,0 +1,10 @@
+[Unit]
+Description=Тысяча Благого — обновление базы стран
+
+[Service]
+Type=oneshot
+User=play
+EnvironmentFile=/etc/1000play.env
+WorkingDirectory=/opt/1000play/1000play
+ExecStart=/usr/bin/node server/geo-update.js
+ExecStartPost=+/bin/systemctl restart 1000play.service

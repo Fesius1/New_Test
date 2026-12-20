@@ -193,7 +193,9 @@ test('бот находит комбинации', () => {
 });
 
 test('достижения: реестр и прогон партии ботов с учётной записью', async () => {
-  process.env.DATA_DIR = (await import('node:fs')).mkdtempSync('/tmp/claude-0/s/094522423433/scratchpad/ach-');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  process.env.DATA_DIR = (await import('node:fs')).mkdtempSync(path.join(os.tmpdir(), '1000play-test-'));
   const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
   const { users, unlocks, stats } = await import('../server/db.js');
   assert.equal(ACHIEVEMENTS.length, 100);
