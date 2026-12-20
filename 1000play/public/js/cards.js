@@ -1,0 +1,64 @@
+// Отрисовка карт по выбранной колоде (папка с картинками + deck.json) и рубашке.
+const state = { decks: [], backs: [], deck: null, back: null };
+
+export function setCatalog({ decks, backs }) {
+  state.decks = decks;
+  state.backs = backs;
+}
+
+export function applySettings({ deck, back }) {
+  state.deck = state.decks.find(d => d.id === deck) || state.decks[0];
+  state.back = state.backs.find(b => b.id === back) || state.backs[0];
+  document.documentElement.style.setProperty('--back-image', `url("${backUrl(state.back?.id)}")`);
+}
+
+export const backUrl = id => {
+  const b = state.backs.find(x => x.id === id) || state.backs[0];
+  return b ? `/backs/${b.file}` : '';
+};
+
+const faceKey = c => (c.joker ? (c.color === 'red' ? 'JOKER_RED' : 'JOKER_BLACK') : c.suit + c.rank);
+
+export function faceUrl(card, deckId) {
+  const deck = deckId ? state.decks.find(d => d.id === deckId) : state.deck;
+  return `/decks/${deck.id}/${deck.faces[faceKey(card)]}`;
+}
+
+const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const RANK = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+export const label = c => (c.joker ? 'Джокер' : (RANK[c.rank] || c.rank) + SUIT[c.suit]);
+
+/** Лицевая сторона карты. opts.as — номинал, который изображает джокер на столе. */
+export function cardEl(card, { as, deckId } = {}) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.dataset.id = card.id;
+  const img = document.createElement('img');
+  img.src = faceUrl(card, deckId);
+  img.alt = label(card);
+  img.draggable = false;
+  el.appendChild(img);
+  if (card.joker && as) {
+    const t = document.createElement('span');
+    t.className = 'as';
+    t.textContent = RANK[as] || String(as);
+    el.appendChild(t);
+  }
+  return el;
+}
+
+export function backEl(backId) {
+  const el = document.createElement('div');
+  el.className = 'card back';
+  el.style.backgroundImage = `url("${backUrl(backId || state.back?.id)}")`;
+  return el;
+}
+
+const SUIT_ORDER = { S: 0, H: 1, C: 2, D: 3 };
+export function sortHand(cards, mode) {
+  const r = c => (c.joker ? 99 : c.rank === 1 ? 14 : c.rank);
+  const s = c => (c.joker ? 9 : SUIT_ORDER[c.suit]);
+  return [...cards].sort(mode === 'rank'
+    ? (a, b) => r(a) - r(b) || s(a) - s(b)
+    : (a, b) => s(a) - s(b) || r(a) - r(b));
+}

@@ -3,34 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14382a">
 <title>Тысяча Благого — онлайн</title>
 <meta name="description" content="Онлайн-карточная игра «Тысяча Благого» для 2–8 игроков">
-<link rel="icon" href="/img/joker.svg">
-<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/img/JOKER.png">
+<link rel="stylesheet" href="/css/app.css">
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/js/app.js"></script>
 </head>
 <body>
-<div id="loading" class="loading"><img class="joker-img" alt="" data-joker><div id="loadingText">Подключение…</div></div>
+<div id="loading" class="loading"><img src="/img/JOKER.png" alt=""><span id="loadingText">Загрузка…</span></div>
 
-<!-- Вход -->
-<section id="scrLogin" class="screen hidden">
+<!-- Вход и регистрация -->
+<section id="scrAuth" class="screen auth hidden">
   <div class="panel narrow">
     <h1>Тысяча Благого</h1>
     <p class="muted">Онлайн-карточная игра для 2–8 игроков</p>
-    <form id="loginForm">
-      <input id="loginName" maxlength="20" placeholder="Ваше имя" autocomplete="nickname" required>
-      <button class="primary">Войти</button>
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="login" role="tab">Вход</button>
+      <button class="tab" data-tab="register" role="tab">Регистрация</button>
+    </div>
+    <form id="authForm" class="stack" autocomplete="on">
+      <input name="login" maxlength="20" placeholder="Логин" autocomplete="username" required>
+      <input name="password" type="password" maxlength="200" placeholder="Пароль" autocomplete="current-password" required>
+      <button class="primary" id="authSubmit">Войти</button>
     </form>
-    <p><a href="/rules">Правила игры</a></p>
+    <p class="small"><a href="/rules" target="_blank">Правила игры</a></p>
   </div>
 </section>
 
 <!-- Лобби -->
 <section id="scrLobby" class="screen hidden">
   <header class="bar">
-    <b>Тысяча Благого</b>
+    <b class="logo">Тысяча Благого</b>
     <span class="grow"></span>
+    <a id="godLink" class="hidden" href="/godeye">God Eye</a>
+    <button class="ghost" data-open="profile">Профиль</button>
+    <button class="ghost" data-open="leaders">Рейтинг</button>
+    <button class="ghost" data-open="settings">Оформление</button>
     <a href="/rules" target="_blank">Правила</a>
-    <span id="lobbyUser" class="muted"></span>
+    <button class="ghost" id="btnLogout">Выйти</button>
   </header>
   <div class="lobby">
     <div class="panel">
@@ -40,83 +52,81 @@
     <div class="panel">
       <h2>Новый стол</h2>
       <form id="createForm" class="stack">
-        <input id="roomName" maxlength="20" placeholder="Название стола">
-        <label>Игроков максимум
-          <select id="roomMax"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+        <input name="name" maxlength="24" placeholder="Название стола">
+        <label class="row">Игроков максимум
+          <select name="maxPlayers">
+            <option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option>
+          </select>
         </label>
-        <label>Джокеров в колоде
-          <select id="roomJokers"><option>2</option><option selected>4</option><option>6</option></select>
-        </label>
-        <button class="primary">Создать</button>
+        <button class="primary">Создать стол</button>
       </form>
     </div>
   </div>
 </section>
 
-<!-- Ожидание игроков -->
+<!-- Ожидание -->
 <section id="scrWait" class="screen hidden">
   <div class="panel narrow">
     <h2 id="waitTitle"></h2>
-    <div class="wait-joker"><img class="joker-img" alt="" data-joker></div>
-    <p class="muted">Ожидание игроков. Отправьте друзьям ссылку:</p>
-    <div class="row"><input id="inviteLink" readonly><button id="copyLink">Копировать</button></div>
+    <p class="muted">Пригласите друзей по ссылке:</p>
+    <div class="row"><input id="inviteLink" readonly><button id="btnCopy">Копировать</button></div>
     <ul id="waitMembers" class="members"></ul>
-    <div class="row">
-      <button id="btnStart" class="primary">Начать игру</button>
-      <button id="btnLeave">Выйти</button>
+    <div class="row wrap">
+      <button id="btnAddBot" class="hidden">Добавить бота</button>
+      <button id="btnStart" class="primary hidden">Начать игру</button>
+      <button id="btnLeave">Выйти из-за стола</button>
     </div>
+    <p id="waitHint" class="muted small"></p>
   </div>
 </section>
 
 <!-- Игра -->
-<section id="scrGame" class="screen hidden">
+<section id="scrGame" class="screen game hidden">
   <header class="bar">
     <b id="gameTitle"></b>
-    <span id="roundInfo" class="muted"></span>
+    <span id="roundInfo" class="muted small"></span>
     <span class="grow"></span>
-    <button id="btnScores" class="ghost">Очки</button>
-    <button id="btnChat" class="ghost">Чат <span id="chatBadge" class="badge hidden"></span></button>
-    <button id="btnBack" class="ghost" title="Рубашка карт">Рубашка</button>
-    <a href="/rules" target="_blank">Правила</a>
+    <button class="ghost" data-open="scores">Очки</button>
+    <button class="ghost" id="btnChat">Чат<span id="chatBadge" class="badge hidden"></span></button>
+    <button class="ghost" data-open="settings">Оформление</button>
+    <button class="ghost" id="btnSound" title="Звук">🔊</button>
   </header>
   <div id="opponents" class="opponents"></div>
   <main class="table">
     <div class="center">
       <div class="pile">
-        <div id="deck" class="card back" data-drop="none" title="Взять из колоды"></div>
-        <div id="deckCount" class="muted small"></div>
+        <button id="deck" class="card back" aria-label="Взять из колоды"></button>
+        <span id="deckCount" class="muted small"></span>
       </div>
-      <div class="bridge-wrap" data-drop="discard">
-        <div class="zone-label">Мост — нажмите карту, чтобы забрать её и все после неё. Перетащите сюда карту для сброса.</div>
+      <div class="bridge-wrap" data-drop="bridge">
+        <div class="zone-label">Мост</div>
         <div id="bridge" class="bridge"></div>
       </div>
     </div>
     <div id="melds" class="melds"></div>
   </main>
-  <div id="status" class="status"></div>
   <div class="me">
+    <div id="status" class="status"></div>
     <div id="staging" class="staging"></div>
     <div class="hand-tools">
-      <span id="myInfo" class="muted"></span>
+      <span id="myInfo" class="muted small"></span>
       <span class="grow"></span>
-      <button id="sortSuit" class="ghost">По масти</button>
-      <button id="sortRank" class="ghost">По достоинству</button>
-      <button id="btnStage">В комбинацию</button>
+      <button class="ghost" id="sortSuit">По масти</button>
+      <button class="ghost" id="sortRank">По достоинству</button>
+      <button id="btnNewGroup">В комбинацию</button>
       <button id="btnDiscard">Сбросить</button>
     </div>
     <div id="hand" class="hand" data-drop="hand"></div>
   </div>
 </section>
 
-<div id="modal" class="modal hidden"><div class="panel" id="modalBody"></div></div>
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="panel" id="modalBody"></div></div>
 <aside id="chat" class="chat hidden">
+  <div class="row"><b>Чат</b><span class="grow"></span><button class="ghost" id="chatClose">✕</button></div>
   <div id="chatLog" class="chat-log"></div>
-  <form id="chatForm" class="row"><input id="chatText" maxlength="300" placeholder="Сообщение"><button>➤</button></form>
+  <form id="chatForm" class="row"><input id="chatText" maxlength="300" placeholder="Сообщение" autocomplete="off"><button>➤</button></form>
 </aside>
-<div id="toast" class="toast hidden"></div>
-
-<script src="/socket.io/socket.io.js"></script>
-<script src="/cards.js"></script>
-<script src="/app.js"></script>
+<div id="toast" class="toast hidden" role="status"></div>
+<div id="notice" class="notice hidden" role="status"></div>
 </body>
 </html>
