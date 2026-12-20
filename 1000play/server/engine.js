@@ -90,6 +90,7 @@ export function startRound(game, rnd = Math.random) {
     reshuffles: 0,
     track: game.players.map(() => ({ turns: 0, bridgeTakes: 0, addsOthers: 0, swaps: 0, jokersMelded: 0 })),
     jokerHeld: game.players.map(() => ({})), // id джокера → номер хода, с которого он на руках
+    fromBridge: game.players.map(() => []),  // открытая информация: что каждый забирал из моста
   };
   for (const i of active(game)) for (const c of hands[i]) if (c.joker) game.state.jokerHeld[i][c.id] = 0;
   return game;
@@ -179,6 +180,7 @@ export function takeBridge(game, playerId, index) {
   st.phase = 'play';
   st.turnInfo.drew = 'bridge';
   st.turnInfo.takenIds = taken.map(c => c.id);
+  st.fromBridge[seat].push(...taken);
   st.track[seat].bridgeTakes++;
   game.track[seat].bridgeTakes++;
   log(game, `${name(game, seat)} забирает из моста: ${taken.length} шт.`);

@@ -1,0 +1,26 @@
+{
+  "table": {
+    "meld": 1,
+    "pair": 6,
+    "run": 6,
+    "gap": 3,
+    "joker": 18,
+    "risk": 0.5,
+    "danger": 6,
+    "deck": 4,
+    "bridgeCard": 2.5,
+    "holdKantrame": 0
+  },
+  "duel": {
+    "meld": 1,
+    "pair": 2.41,
+    "run": 6,
+    "gap": 3,
+    "joker": 18,
+    "risk": 0.5,
+    "danger": 6,
+    "deck": 4,
+    "bridgeCard": 2.5,
+    "holdKantrame": 0
+  }
+}

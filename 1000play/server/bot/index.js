@@ -190,6 +190,50 @@ function discardDanger(card, ctx) {
   return d * (1 + rankValue(card.rank) / 10);
 }
 
+/** Карты, которые ещё могут прийти: [{ card, weight }] по видимым картам (по 2 экземпляра, джокеров 4). */
+function unseenPool(seen, st, seat) {
+  const pool = [];
+  for (const suit of ['S', 'H', 'D', 'C']) {
+    for (let rank = 1; rank <= 13; rank++) {
+      const left = 2 - (seen.get(suit + rank) || 0);
+      if (left > 0) pool.push({ card: { id: `?${suit}${rank}`, suit, rank, joker: false }, weight: left });
+    }
+  }
+  let jokersSeen = st.hands[seat].filter(c => c.joker).length + st.bridge.filter(c => c.joker).length;
+  for (const m of st.melds) jokersSeen += m.slots.filter(s => s.card.joker).length;
+  if (jokersSeen < 4) pool.push({ card: { id: '?J', suit: null, rank: 0, joker: true }, weight: 4 - jokersSeen });
+  return pool;
+}
+
+/** Ожидаемая оценка руки после следующего добора из колоды (точное матожидание по невидимым картам). */
+function expectedAfterDraw(rest, ctx, pool) {
+  let total = 0;
+  let weight = 0;
+  for (const { card, weight: w } of pool) {
+    total += w * evaluate([...rest, card], ctx);
+    weight += w;
+  }
+  return weight ? total / weight : evaluate(rest, ctx);
+}
+
+/** Насколько карта нужна соперникам — по тому, что они открыто брали из моста. */
+function opponentNeed(card, st, seat) {
+  if (card.joker) return 3;
+  let need = 0;
+  st.fromBridge.forEach((cards, i) => {
+    if (i === seat) return;
+    for (const c of cards) {
+      if (c.joker) continue;
+      if (c.rank === card.rank && c.suit !== card.suit) need += 1;
+      if (c.suit === card.suit) {
+        const d = Math.min((c.rank - card.rank + 13) % 13, (card.rank - c.rank + 13) % 13);
+        if (d === 1) need += 1; else if (d === 2) need += 0.4;
+      }
+    }
+  });
+  return need;
+}
+
 function smartStep(game, seat, level, rnd, deckRnd) {
   const st = game.state;
   const p = game.players[seat];
@@ -209,7 +253,8 @@ function smartStep(game, seat, level, rnd, deckRnd) {
       const base = evaluate(hand, ctx);
       const baseMelds = bestMelds(hand, { nodeLimit: 1500 }).value;
       let bestIdx = -1;
-      let bestGain = w.deck;
+      // Гроссмейстер считает пользу карты из колоды точно (по невидимым картам), остальные — по весу.
+      let bestGain = level >= 5 ? expectedAfterDraw(hand, ctx, unseenPool(ctx.seen, st, seat)) - base : w.deck;
       const from = Math.max(0, st.bridge.length - 12);
       for (let i = st.bridge.length - 1; i >= from; i--) {
         const taken = st.bridge.slice(i);
@@ -249,11 +294,22 @@ function smartStep(game, seat, level, rnd, deckRnd) {
   let pickScore = -Infinity;
   const justTaken = new Set(st.turnInfo.takenIds || []);
   const allowed = hand.filter(c => !justTaken.has(c.id));
+  const scored = [];
   for (const card of allowed.length ? allowed : hand) {
     if (card.joker && hand.some(c => !c.joker)) continue;
     const rest = hand.filter(c => c !== card);
     const s = evaluate(rest, ctx) - w.danger * discardDanger(card, ctx) + 0.001 * handPenalty(card);
+    scored.push({ card, rest, s });
     if (s > pickScore) { pickScore = s; pick = card; }
+  }
+  // Гроссмейстер: просчёт на ход вперёд для лучших вариантов и учёт того, что соперники брали из моста.
+  if (level >= 5 && scored.length > 1) {
+    const pool = unseenPool(ctx.seen, st, seat);
+    pickScore = -Infinity;
+    for (const x of scored.sort((a, b) => b.s - a.s).slice(0, 4)) {
+      const s = expectedAfterDraw(x.rest, ctx, pool) - w.danger * discardDanger(x.card, ctx) - w.danger * 0.5 * opponentNeed(x.card, st, seat);
+      if (s > pickScore) { pickScore = s; pick = x.card; }
+    }
   }
   return E.discard(game, p.id, (pick || hand[0]).id);
 }
