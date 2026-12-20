@@ -56,6 +56,10 @@ ADMIN_SETUP_TOKEN=$(openssl rand -hex 16)
 EOF
   chmod 600 "$ENV_FILE"
 fi
+# Публичный адрес (для Telegram Mini App) и токен бота — только в настройках сервера, не в коде.
+set_env() { grep -q "^$1=" "$ENV_FILE" && sed -i "s|^$1=.*|$1=$2|" "$ENV_FILE" || echo "$1=$2" >> "$ENV_FILE"; }
+set_env PUBLIC_URL "https://$DOMAIN"
+if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then set_env TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"; fi
 runuser -u play -- env DATA_DIR="$DATA" node "$APP/server/geo-update.js" || echo "База стран не скачалась — повторится по таймеру"
 
 log "Службы"
@@ -87,4 +91,5 @@ IP сервера:  $IP
 3) Пароль администратора (один раз):  https://$DOMAIN/godeye?setup=$TOKEN
 
 Обновления с GitHub подтягиваются сами каждые 5 минут (ветка $BRANCH).
+Telegram-бот: $(grep -q '^TELEGRAM_BOT_TOKEN=' "$ENV_FILE" && echo 'подключён' || echo 'не подключён (запустите скрипт ещё раз с TELEGRAM_BOT_TOKEN=…)')
 EOF
