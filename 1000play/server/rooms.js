@@ -190,6 +190,7 @@ export function createRooms(io) {
       if (room.game && !room.game.finished) fail('Игра уже идёт');
       if (room.members.length < 2) fail('Нужно минимум 2 игрока');
       room.game = E.newGame(room.members);
+      room.game.startedAt = Date.now();
       room.recorded = false;
       E.startRound(room.game);
       afterGameChange(room);

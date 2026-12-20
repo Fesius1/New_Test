@@ -1,5 +1,5 @@
 // Достижения — реестр из docs/achievements.md и их проверка по событиям движка.
-import { stats as statsDb, unlocks } from './db.js';
+import { stats as statsDb, unlocks, users as usersDb } from './db.js';
 
 const A = (id, name, desc, rarity, group, extra = {}) => ({ id, name, desc, rarity, group, ...extra });
 
@@ -90,6 +90,22 @@ export const ACHIEVEMENTS = [
   A('night_owl', 'Сова', 'Закончить партию между 00:00 и 05:00 по Москве', 'common', 'Разное'),
   A('week', 'Неделя за столом', 'Играть 7 дней подряд', 'rare', 'Разное'),
 
+  // --- Пассивные: открывают столы ---
+  A('t_newcomer', 'Новосёл', 'Сыграть 5 партий', 'common', 'Столы', { table: 'felt-blue' }),
+  A('t_lodger', 'Постоялец', 'Заходить в игру в 3 разных дня', 'common', 'Столы', { table: 'felt-burgundy' }),
+  A('t_carpenter', 'Столяр', 'Сыграть 25 партий', 'common', 'Столы', { table: 'oak' }),
+  A('t_innkeeper', 'Трактирщик', 'Сыграть 100 раундов', 'rare', 'Столы', { table: 'tavern' }),
+  A('t_tea', 'Чаепитие', '30 дней с регистрации и хотя бы 10 партий', 'rare', 'Столы', { table: 'grandma' }),
+  A('t_dacha', 'Дачник', 'Сыграть 10 партий в выходные', 'rare', 'Столы', { table: 'veranda' }),
+  A('t_cabinetmaker', 'Краснодеревщик', 'Провести за столом 10 часов', 'rare', 'Столы', { table: 'walnut' }),
+  A('t_fellow', 'Попутчик', 'Сыграть с 20 разными живыми игроками', 'rare', 'Столы', { table: 'train' }),
+  A('t_summer', 'Летний сезон', 'Сыграть партию с июня по август', 'common', 'Столы', { table: 'beach' }),
+  A('t_newyear', 'С Новым годом', 'Сыграть партию с 25 декабря по 10 января', 'common', 'Столы', { table: 'newyear' }),
+  A('t_gentleman', 'Джентльмен', 'Провести за столом 50 часов', 'epic', 'Столы', { table: 'leather' }),
+  A('t_marble', 'Мраморный зал', 'Сыграть 500 раундов', 'epic', 'Столы', { table: 'marble' }),
+  A('t_highroller', 'Хайроллер', 'Сыграть 300 партий', 'epic', 'Столы', { table: 'casino' }),
+  A('t_veteran', 'Ветеран стола', 'Год с регистрации и 200 партий', 'legendary', 'Столы', { table: 'space' }),
+
   // --- Секретные (условия на согласовании) ---
   A('silent_watcher', 'Тихий наблюдатель', 'Выиграть партию, ни разу не взяв из моста', 'rare', 'Секретные', { secret: true }),
   A('chaos_tamer', 'Покоритель хаоса', 'Закрыть раунд, в котором колода дважды пересобиралась из моста', 'epic', 'Секретные', { secret: true, back: true }),
@@ -105,12 +121,39 @@ export const ACHIEVEMENTS = [
 
 const BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 
-const moscow = () => {
+export const moscow = (date = new Date()) => {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
-  }).formatToParts(new Date()).map(p => [p.type, p.value]));
-  return { day: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
+    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short',
+  }).formatToParts(date).map(p => [p.type, p.value]));
+  return {
+    day: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour),
+    month: Number(parts.month), date: Number(parts.day), weekend: parts.weekday === 'Sat' || parts.weekday === 'Sun',
+  };
 };
+
+const DAY = 86400e3;
+
+/** Пассивные достижения по накопленной статистике. user — строка users (нужна дата регистрации). */
+export function checkPassive(user, extra = {}) {
+  const s = statsDb.get(user.id);
+  if (!s) return [];
+  const age = Date.now() - user.created_at;
+  const out = [];
+  const give = (cond, id) => { if (cond && unlocks.add(user.id, 'ach:' + id)) out.push(BY_ID.get(id)); };
+  give(s.games >= 5, 't_newcomer');
+  give(extra.visits >= 3, 't_lodger');
+  give(s.games >= 25, 't_carpenter');
+  give(s.rounds >= 100, 't_innkeeper');
+  give(age >= 30 * DAY && s.games >= 10, 't_tea');
+  give(s.weekend_games >= 10, 't_dacha');
+  give(s.play_seconds >= 10 * 3600, 't_cabinetmaker');
+  give(extra.opponents >= 20, 't_fellow');
+  give(s.play_seconds >= 50 * 3600, 't_gentleman');
+  give(s.rounds >= 500, 't_marble');
+  give(s.games >= 300, 't_highroller');
+  give(age >= 365 * DAY && s.games >= 200, 't_veteran');
+  return out;
+}
 
 /** Номиналы подряд в последовательности (по as). */
 const asSeq = meld => meld.slots.map(s => s.as);
@@ -261,11 +304,20 @@ export function processEvents(game, events, userIdOf) {
           const t = game.track[seat];
           const won = ev.winners.includes(seat);
           const others = game.players.filter((_, i) => i !== seat);
+          const now = moscow();
           addStat(seat, {
             games: 1, wins: won ? 1 : 0, losses: won ? 0 : 1, win_streak: won ? 1 : 0,
             duel_wins: won && n === 2 ? 1 : 0, points: p.total, best_game: p.total,
+            play_seconds: Math.round((Date.now() - (game.startedAt || Date.now())) / 1000),
+            weekend_games: now.weekend ? 1 : 0,
           });
           const u = userIdOf(seat);
+          const humans = game.players.map((_, i) => userIdOf(i)).filter(Boolean);
+          const opponents = statsDb.addOpponents(u, humans);
+          when(seat, now.month >= 6 && now.month <= 8, 't_summer');
+          when(seat, (now.month === 12 && now.date >= 25) || (now.month === 1 && now.date <= 10), 't_newyear');
+          const userRow = usersDb.byId(u);
+          if (userRow) for (const a of checkPassive(userRow, { opponents, visits: statsDb.markVisit(u, now.day) })) opened.push({ userId: u, achievement: a });
           when(seat, statsDb.markDay(u, day) >= 7, 'week');
           when(seat, n === 8, 'full_table');
           when(seat, hour < 5, 'night_owl');

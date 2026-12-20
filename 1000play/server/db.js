@@ -52,6 +52,16 @@ CREATE TABLE IF NOT EXISTS user_days (
   day     TEXT NOT NULL,
   PRIMARY KEY (user_id, day)
 );
+CREATE TABLE IF NOT EXISTS user_visits (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day     TEXT NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
+CREATE TABLE IF NOT EXISTS user_opponents (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  opponent_id INTEGER NOT NULL,
+  PRIMARY KEY (user_id, opponent_id)
+);
 CREATE TABLE IF NOT EXISTS rooms (
   id   TEXT PRIMARY KEY,
   data TEXT NOT NULL
@@ -59,7 +69,7 @@ CREATE TABLE IF NOT EXISTS rooms (
 `);
 
 // Миграции: новые счётчики статистики.
-const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rounds', 'round_wins', 'kantrame', 'points', 'additions', 'bridge_takes'];
+const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rounds', 'round_wins', 'kantrame', 'points', 'additions', 'bridge_takes', 'play_seconds', 'weekend_games'];
 {
   const have = new Set(db.prepare('PRAGMA table_info(stats)').all().map(c => c.name));
   for (const c of STAT_COLUMNS) if (!have.has(c)) db.exec(`ALTER TABLE stats ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
@@ -125,6 +135,17 @@ export const stats = {
     if (delta.win_streak === 0) db.prepare('UPDATE stats SET win_streak = 0 WHERE user_id = ?').run(userId);
     else if (delta.win_streak) db.prepare('UPDATE stats SET win_streak = win_streak + ? WHERE user_id = ?').run(delta.win_streak, userId);
   }),
+  /** Отметить день визита; вернуть число разных дней визитов. */
+  markVisit(userId, day) {
+    db.prepare('INSERT OR IGNORE INTO user_visits (user_id, day) VALUES (?, ?)').run(userId, day);
+    return db.prepare('SELECT COUNT(*) n FROM user_visits WHERE user_id = ?').get(userId).n;
+  },
+  /** Запомнить живых соперников; вернуть число разных соперников. */
+  addOpponents(userId, ids) {
+    const ins = db.prepare('INSERT OR IGNORE INTO user_opponents (user_id, opponent_id) VALUES (?, ?)');
+    for (const id of ids) if (id !== userId) ins.run(userId, id);
+    return db.prepare('SELECT COUNT(*) n FROM user_opponents WHERE user_id = ?').get(userId).n;
+  },
   /** Отметить игровой день (по Москве) и вернуть длину текущей серии дней подряд. */
   markDay(userId, day) {
     db.prepare('INSERT OR IGNORE INTO user_days (user_id, day) VALUES (?, ?)').run(userId, day);

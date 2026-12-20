@@ -8,7 +8,7 @@ import { config } from './config.js';
 import * as auth from './auth.js';
 import { users, stats, unlocks } from './db.js';
 import { initGeo, countryOf, regionUnlock } from './geo.js';
-import { ACHIEVEMENTS } from './achievements.js';
+import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
 
 await initGeo();
@@ -39,8 +39,9 @@ const api = fn => async (req, res) => {
 };
 const needUser = req => currentUser(req) || (() => { throw new auth.AuthError('Нужно войти'); })();
 
-/** Регион по IP открывает региональную рубашку. */
+/** Визит: регион по IP открывает региональную рубашку, день визита идёт в пассивные достижения. */
 function touchRegion(user, ip) {
+  checkPassive(user, { visits: stats.markVisit(user.id, moscow().day) });
   const country = countryOf(ip);
   if (!country) return null;
   if (user.country !== country) users.setCountry(user.id, country);
