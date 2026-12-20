@@ -41,8 +41,12 @@ export function newGame(players, { rnd = Math.random } = {}) {
     finished: false,
     winners: null,
     events: [],
+    // Статистика партии для достижений.
+    track: players.map(() => ({ roundWins: 0, streak: 0, maxStreak: 0, kantrame: 0, negRound: false, maxBehind: 0, firstReach: null, bridgeTakes: 0 })),
   };
 }
+
+const freshTurn = () => ({ drew: null, newMelds: 0, adds: 0, meldValue: 0 });
 
 const active = game => game.players.map((p, i) => i).filter(i => !game.players[i].out);
 
@@ -81,7 +85,13 @@ export function startRound(game, rnd = Math.random) {
     log: [`Раунд ${game.round}. Сдаёт ${game.players[game.dealer].name}.`],
     roundOver: false,
     roundResult: null,
+    // Статистика раунда для достижений.
+    turnInfo: freshTurn(),
+    reshuffles: 0,
+    track: game.players.map(() => ({ turns: 0, bridgeTakes: 0, addsOthers: 0, swaps: 0, jokersMelded: 0 })),
+    jokerHeld: game.players.map(() => ({})), // id джокера → номер хода, с которого он на руках
   };
+  for (const i of active(game)) for (const c of hands[i]) if (c.joker) game.state.jokerHeld[i][c.id] = 0;
   return game;
 }
 
@@ -117,8 +127,22 @@ const name = (game, seat) => game.players[seat].name;
 const emit = (game, ev) => game.events.push(ev);
 const log = (game, text) => game.state.log.push(text);
 
-function checkFourJokers(game, seat) {
-  if (game.state.hands[seat].filter(c => c.joker).length >= 4) emit(game, { type: 'fourJokers', seat });
+function onCardsTaken(game, seat, cards) {
+  const st = game.state;
+  for (const c of cards) if (c.joker) st.jokerHeld[seat][c.id] = st.track[seat].turns;
+  if (st.hands[seat].filter(c => c.joker).length >= 4) emit(game, { type: 'fourJokers', seat });
+}
+
+/** Джокеры, ушедшие из руки на стол: учёт для достижений. */
+function onJokersPlaced(game, seat, cards) {
+  const st = game.state;
+  for (const c of cards) {
+    if (!c.joker) continue;
+    st.track[seat].jokersMelded++;
+    const since = st.jokerHeld[seat][c.id];
+    if (since != null && st.track[seat].turns - since >= 10) emit(game, { type: 'jokerKept', seat });
+    delete st.jokerHeld[seat][c.id];
+  }
 }
 
 // ---------------- Действия ----------------
@@ -132,12 +156,15 @@ export function drawDeck(game, playerId, rnd = Math.random) {
     const last = st.bridge.pop();
     st.deck = shuffle(st.bridge, rnd);
     st.bridge = [last];
+    st.reshuffles++;
     log(game, 'Колода закончилась — мост перемешан и стал колодой.');
   }
-  st.hands[seat].push(st.deck.pop());
+  const card = st.deck.pop();
+  st.hands[seat].push(card);
   st.phase = 'play';
+  st.turnInfo.drew = 'deck';
   log(game, `${name(game, seat)} берёт из колоды.`);
-  checkFourJokers(game, seat);
+  onCardsTaken(game, seat, [card]);
   return null;
 }
 
@@ -146,12 +173,16 @@ export function takeBridge(game, playerId, index) {
   const st = game.state;
   if (!st.opened[seat]) fail(`Брать из моста можно после открытия (${OPEN_MIN}+ очков на столе)`);
   if (!Number.isInteger(index) || index < 0 || index >= st.bridge.length) fail('Нет такой карты в мосте');
+  const all = index === 0;
   const taken = st.bridge.splice(index);
   st.hands[seat].push(...taken);
   st.phase = 'play';
+  st.turnInfo.drew = 'bridge';
+  st.track[seat].bridgeTakes++;
+  game.track[seat].bridgeTakes++;
   log(game, `${name(game, seat)} забирает из моста: ${taken.length} шт.`);
-  emit(game, { type: 'bridge', seat, count: taken.length });
-  checkFourJokers(game, seat);
+  emit(game, { type: 'bridge', seat, count: taken.length, all, roundTakes: st.track[seat].bridgeTakes });
+  onCardsTaken(game, seat, taken);
   return null;
 }
 
@@ -174,15 +205,19 @@ export function meld(game, playerId, groups) {
   if (opening && total < OPEN_MIN) fail(`Для открытия нужно не меньше ${OPEN_MIN} очков (сейчас ${total})`);
 
   for (const r of results) {
-    removeCards(hand, r.slots.map(s => s.card));
+    const cards = r.slots.map(s => s.card);
+    removeCards(hand, cards);
+    onJokersPlaced(game, seat, cards);
     const m = { id: ++st.meldSeq, owner: seat, type: r.type, slots: r.slots.map(s => ({ ...s, by: seat })) };
     st.melds.push(m);
-    emit(game, { type: 'meld', seat, meld: m });
+    emit(game, { type: 'meld', seat, meld: m, created: true, ownMelds: st.melds.filter(x => x.owner === seat).length });
   }
+  st.turnInfo.newMelds += results.length;
+  st.turnInfo.meldValue += total;
   st.opened[seat] = true;
   if (opening) {
     log(game, `${name(game, seat)} открывается: ${total} очков.`);
-    emit(game, { type: 'open', seat, value: total });
+    emit(game, { type: 'open', seat, value: total, groups: results.length });
   } else {
     log(game, `${name(game, seat)} выкладывает комбинаций: ${results.length} (${total} очков).`);
   }
@@ -209,8 +244,11 @@ export function addToMeld(game, playerId, meldId, { low = [], high = [] } = {}) 
   const by = new Map(m.slots.map(s => [s.card.id, s.by]));
   m.slots = r.slots.map(s => ({ ...s, by: by.has(s.card.id) ? by.get(s.card.id) : seat }));
   removeCards(hand, added);
+  onJokersPlaced(game, seat, added);
+  st.turnInfo.adds++;
+  if (m.owner !== seat) st.track[seat].addsOthers++;
   log(game, `${name(game, seat)} дополняет выкладку игрока ${name(game, m.owner)}.`);
-  emit(game, { type: 'meld', seat, meld: m });
+  emit(game, { type: 'meld', seat, meld: m, created: false, added: added.length, others: m.owner !== seat, addsOthers: st.track[seat].addsOthers });
   return null;
 }
 
@@ -230,9 +268,10 @@ export function swapJoker(game, playerId, meldId, jokerId, cardId) {
   slot.by = seat;
   removeCards(hand, [card]);
   hand.push(joker);
+  st.track[seat].swaps++;
   log(game, `${name(game, seat)} забирает джокера со стола.`);
-  emit(game, { type: 'swap', seat });
-  checkFourJokers(game, seat);
+  emit(game, { type: 'swap', seat, roundSwaps: st.track[seat].swaps });
+  onCardsTaken(game, seat, [joker]);
   return null;
 }
 
@@ -244,7 +283,16 @@ export function discard(game, playerId, cardId) {
   removeCards(hand, [card]);
   st.bridge.push(card);
   log(game, `${name(game, seat)} сбрасывает ${cardLabel(card)}.`);
-  if (hand.length === 0) return endRound(game, seat);
+  emit(game, { type: 'turnEnd', seat, info: { ...st.turnInfo }, closed: hand.length === 0 });
+  if (hand.length === 0) {
+    st.closeInfo = {
+      turnsBefore: st.track[seat].turns, drew: st.turnInfo.drew, deckLeft: st.deck.length,
+      lastCard: card, reshuffles: st.reshuffles, jokersMelded: st.track[seat].jokersMelded,
+    };
+    return endRound(game, seat);
+  }
+  st.track[seat].turns++;
+  st.turnInfo = freshTurn();
   for (const m of st.melds) for (const s of m.slots) st.onTable[s.by] = true;
   st.turn = nextSeat(game, seat);
   st.phase = 'draw';
@@ -300,16 +348,31 @@ function endRound(game, winner) {
     }
     return { seat, table, hand, bonus, score };
   });
+  const before = game.players.map(p => p.total);
   for (const s of scores) {
     const p = game.players[s.seat];
     p.total += s.score;
     p.minTotal = Math.min(p.minTotal, p.total);
   }
+  const leader = Math.max(...game.players.filter(p => !p.out).map(p => p.total));
+  game.players.forEach((p, i) => {
+    const t = game.track[i];
+    if (p.out) return;
+    if (i === winner) { t.roundWins++; t.streak++; t.maxStreak = Math.max(t.maxStreak, t.streak); if (kantrame) t.kantrame++; }
+    else t.streak = 0;
+    if (scores[i].score < 0) t.negRound = true;
+    t.maxBehind = Math.max(t.maxBehind, leader - p.total);
+    if (t.firstReach == null && p.total >= TARGET) t.firstReach = t.roundWins;
+  });
   st.roundOver = true;
   st.roundResult = { winner, kantrame, scores };
   game.rounds.push(scores.map(s => s.score));
   log(game, winner == null ? 'Колода исчерпана — раунд окончен.' : `${name(game, winner)} закрывает раунд${kantrame ? ' — КАНТРАМЕ!' : '!'}`);
-  emit(game, { type: 'roundEnd', winner, kantrame, scores });
+  emit(game, {
+    type: 'roundEnd', winner, kantrame, scores, before,
+    close: winner == null ? null : st.closeInfo,
+    jokersInHand: game.players.map((p, i) => st.hands[i].some(c => c.joker)),
+  });
   if (game.players.some(p => p.total >= TARGET)) finishGame(game);
   return st.roundResult;
 }

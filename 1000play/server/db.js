@@ -47,11 +47,23 @@ CREATE TABLE IF NOT EXISTS games (
   rounds      INTEGER NOT NULL,
   summary     TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS user_days (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day     TEXT NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
 CREATE TABLE IF NOT EXISTS rooms (
   id   TEXT PRIMARY KEY,
   data TEXT NOT NULL
 );
 `);
+
+// Миграции: новые счётчики статистики.
+const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rounds', 'round_wins', 'kantrame', 'points', 'additions', 'bridge_takes'];
+{
+  const have = new Set(db.prepare('PRAGMA table_info(stats)').all().map(c => c.name));
+  for (const c of STAT_COLUMNS) if (!have.has(c)) db.exec(`ALTER TABLE stats ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+}
 
 const q = {
   userByLogin: db.prepare('SELECT * FROM users WHERE login = ?'),
@@ -107,10 +119,20 @@ export const stats = {
   /** Атомарное приращение счётчиков. */
   add: db.transaction((userId, delta) => {
     q.insertStats.run(userId);
-    const cols = Object.keys(delta).filter(k => ['games', 'wins', 'rounds', 'round_wins', 'kantrame', 'points'].includes(k));
+    const cols = Object.keys(delta).filter(k => STAT_COLUMNS.includes(k) && k !== 'win_streak');
     if (cols.length) db.prepare(`UPDATE stats SET ${cols.map(c => `${c} = ${c} + @${c}`).join(', ')} WHERE user_id = @id`).run({ ...delta, id: userId });
     if (delta.best_game != null) db.prepare('UPDATE stats SET best_game = MAX(COALESCE(best_game, -1e9), ?) WHERE user_id = ?').run(delta.best_game, userId);
+    if (delta.win_streak === 0) db.prepare('UPDATE stats SET win_streak = 0 WHERE user_id = ?').run(userId);
+    else if (delta.win_streak) db.prepare('UPDATE stats SET win_streak = win_streak + ? WHERE user_id = ?').run(delta.win_streak, userId);
   }),
+  /** Отметить игровой день (по Москве) и вернуть длину текущей серии дней подряд. */
+  markDay(userId, day) {
+    db.prepare('INSERT OR IGNORE INTO user_days (user_id, day) VALUES (?, ?)').run(userId, day);
+    const days = new Set(db.prepare('SELECT day FROM user_days WHERE user_id = ? ORDER BY day DESC LIMIT 60').all(userId).map(r => r.day));
+    let n = 0;
+    for (let d = new Date(day + 'T00:00:00Z'); days.has(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() - 1)) n++;
+    return n;
+  },
   leaderboard: () => q.leaderboard.all(),
 };
 

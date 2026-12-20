@@ -1,89 +1,298 @@
-// Достижения: каждое открывает свою тематическую рубашку (ключ совпадает с BACKS[].achievement).
+// Достижения — реестр из docs/achievements.md и их проверка по событиям движка.
 import { stats as statsDb, unlocks } from './db.js';
 
+const A = (id, name, desc, rarity, group, extra = {}) => ({ id, name, desc, rarity, group, ...extra });
+
 export const ACHIEVEMENTS = [
-  { id: 'first_game', name: 'Новичок', desc: 'Сыграть первую партию' },
-  { id: 'first_win', name: 'Первая победа', desc: 'Выиграть партию' },
-  { id: 'wins_10', name: 'Ветеран', desc: 'Выиграть 10 партий' },
-  { id: 'wins_50', name: 'Мастер', desc: 'Выиграть 50 партий' },
-  { id: 'games_100', name: 'Сотня', desc: 'Сыграть 100 партий' },
-  { id: 'rounds_100', name: 'Раундов 100', desc: 'Закрыть 100 раундов' },
-  { id: 'kantrame', name: 'Кантраме', desc: 'Выложить всё за один ход и закрыть раунд' },
-  { id: 'kantrame_5', name: 'Пятикратное кантраме', desc: 'Сделать кантраме 5 раз' },
-  { id: 'ace_set', name: 'Четыре туза', desc: 'Собрать на столе сет из четырёх тузов' },
-  { id: 'long_seq', name: 'Длинная цепь', desc: 'Последовательность из 10 и более карт' },
-  { id: 'full_circle', name: 'Полный круг', desc: 'Последовательность из 13 и более карт' },
-  { id: 'joker_swap', name: 'Ловкость рук', desc: 'Забрать джокера со стола' },
-  { id: 'bridge_big', name: 'Мостостроитель', desc: 'Забрать из моста 8 и более карт' },
-  { id: 'open_100', name: 'Мощный старт', desc: 'Открыться на 100+ очков одним ходом' },
-  { id: 'round_150', name: 'Звёздный раунд', desc: 'Набрать 150+ очков за раунд' },
-  { id: 'comeback', name: 'Феникс', desc: 'Победить, побывав в минусе на 100 и больше' },
-  { id: 'eight_players', name: 'Большой стол', desc: 'Сыграть партию на 8 игроков' },
-  { id: 'four_jokers', name: 'Цирк', desc: 'Держать на руках четыре джокера' },
-  { id: 'night_owl', name: 'Сова', desc: 'Закончить партию между полуночью и 5 утра (МСК)' },
-  { id: 'fast_win', name: 'Блиц', desc: 'Выиграть партию за 5 раундов или быстрее' },
+  // --- Из прошлых записей (редкость назначена, на согласовании) ---
+  A('bridge_master', 'Мастер моста', 'Взять карты из моста 10 раз', 'common', 'Мост'),
+  A('generous', 'Щедрый игрок', 'Дополнить выкладки 20 раз', 'common', 'Выкладки'),
+  A('first_close', 'Первое закрытие', 'Впервые закрыть раунд', 'common', 'Раунды'),
+  A('perfect_turn', 'Идеальный ход', 'За один ход взять карту, выложить комбинацию, подложить и сбросить', 'rare', 'Выкладки'),
+  A('games_1000', 'Тысяча тысяч', 'Сыграть 1000 партий', 'legendary', 'Разное'),
+  A('bridge_engineer', 'Мостовой инженер', 'Забрать из моста сразу все карты', 'rare', 'Мост'),
+  A('absolute_champion', 'Абсолютный чемпион', 'Выиграть все раунды партии', 'legendary', 'Победы'),
+  A('unlucky_hero', 'Невезучий герой', 'Проиграть все раунды партии', 'rare', 'Победы'),
+  A('silent_thousand', 'Тысяча без закрытий', 'Впервые дойти до 1000+ очков, не закрыв в партии ни одного раунда', 'epic', 'Очки'),
+  A('so_close', 'Победа близка', 'Проиграть партию, имея 975+ очков', 'rare', 'Победы'),
+  A('round_100', 'Сотня', 'Набрать 100+ очков за раунд', 'common', 'Очки'),
+  A('round_200', 'Двести', 'Набрать 200+ очков за раунд', 'rare', 'Очки'),
+  A('round_300', 'Триста', 'Набрать 300+ очков за раунд', 'epic', 'Очки'),
+  A('round_400', 'Четыреста', 'Набрать 400+ очков за раунд', 'epic', 'Очки'),
+  A('round_500', 'Пятьсот', 'Набрать 500+ очков за раунд', 'legendary', 'Очки'),
+  A('contra', 'Контры', 'Закрыть раунд своим первым ходом в раунде (с добором и финальным сбросом)', 'legendary', 'Раунды'),
+
+  // --- Победы ---
+  A('first_win', 'Первая победа', 'Выиграть партию', 'common', 'Победы'),
+  A('wins_5', 'Пятёрка', 'Выиграть 5 партий', 'common', 'Победы'),
+  A('wins_10', 'Десятка', 'Выиграть 10 партий', 'rare', 'Победы'),
+  A('wins_50', 'Полсотни', 'Выиграть 50 партий', 'epic', 'Победы', { back: true }),
+  A('wins_100', 'Сотня побед', 'Выиграть 100 партий', 'legendary', 'Победы', { back: true }),
+  A('streak_3', 'Серия', 'Выиграть 3 партии подряд', 'rare', 'Победы'),
+  A('streak_5', 'Непобедимый', 'Выиграть 5 партий подряд', 'epic', 'Победы', { back: true }),
+  A('blitz', 'Блиц', 'Выиграть партию за 6 раундов или быстрее', 'epic', 'Победы', { back: true }),
+  A('big_table', 'Большой стол', 'Выиграть партию, в которой 6 и больше игроков', 'rare', 'Победы'),
+  A('duelist', 'Дуэлянт', 'Выиграть 10 партий один на один', 'rare', 'Победы'),
+  A('bot_tamer', 'Укротитель ботов', 'Выиграть партию против трёх и больше ботов', 'common', 'Победы'),
+  A('photo_finish', 'Фотофиниш', 'Выиграть партию с отрывом не больше 25 очков', 'rare', 'Победы'),
+  A('rout', 'Разгром', 'Выиграть, когда у всех соперников меньше 500 очков', 'epic', 'Победы', { back: true }),
+  // --- Раунды ---
+  A('closes_10', 'Закрывающий', 'Закрыть 10 раундов', 'common', 'Раунды'),
+  A('closes_100', 'Сотня закрытий', 'Закрыть 100 раундов', 'rare', 'Раунды'),
+  A('closes_500', 'Пятьсот закрытий', 'Закрыть 500 раундов', 'epic', 'Раунды', { back: true }),
+  A('hat_trick', 'Хет-трик', 'Закрыть 3 раунда подряд в одной партии', 'rare', 'Раунды'),
+  A('kantrame', 'Кантраме', 'Выложить все карты за один ход и закрыть раунд', 'rare', 'Раунды'),
+  A('kantrame_10', 'Мастер кантраме', 'Сделать кантраме 10 раз', 'epic', 'Раунды', { back: true }),
+  A('double_kantrame', 'Двойное кантраме', 'Два кантраме в одной партии', 'legendary', 'Раунды', { back: true }),
+  A('last_cards', 'На последней карте', 'Закрыть раунд, когда в колоде 3 карты или меньше', 'rare', 'Раунды'),
+  A('quick_exit', 'Быстрый выход', 'Закрыть раунд не позже своего третьего хода', 'epic', 'Раунды', { back: true }),
+  // --- Очки ---
+  A('points_1000', 'Первая тысяча', 'Набрать 1 000 очков суммарно за все партии', 'common', 'Очки'),
+  A('points_10000', 'Десять тысяч', 'Набрать 10 000 очков суммарно', 'rare', 'Очки'),
+  A('points_100000', 'Сто тысяч', 'Набрать 100 000 очков суммарно', 'legendary', 'Очки', { back: true }),
+  A('no_minus', 'Без минусов', 'Партия без единого отрицательного раунда', 'epic', 'Очки', { back: true }),
+  A('phoenix', 'Феникс', 'Выиграть, побывав на −100 или ниже', 'epic', 'Очки', { back: true }),
+  A('comeback', 'Камбэк', 'Выиграть, отставав от лидера на 300+ очков', 'legendary', 'Очки', { back: true }),
+  A('exact_1000', 'Точно в цель', 'Закончить партию ровно с 1000 очков', 'legendary', 'Очки', { back: true }),
+  A('overshoot', 'Перелёт', 'Закончить партию с 1300+ очков', 'epic', 'Очки', { back: true }),
+  A('minus_100', 'Минус сотня', 'Получить −100 или меньше за раунд', 'common', 'Очки'),
+  // --- Выкладки ---
+  A('first_open', 'Открытие', 'Впервые открыться', 'common', 'Выкладки'),
+  A('open_30', 'Ровно тридцать', 'Открыться ровно на 30 очков', 'common', 'Выкладки'),
+  A('open_100', 'Мощный старт', 'Открыться на 100+ очков одним ходом', 'rare', 'Выкладки'),
+  A('triple_open', 'Тройной удар', 'Открыться сразу тремя и больше комбинациями', 'rare', 'Выкладки'),
+  A('four_aces', 'Четыре туза', 'Выложить сет из четырёх тузов', 'epic', 'Выкладки', { back: true }),
+  A('full_set', 'Полный сет', 'Выложить сет всех четырёх мастей без джокеров', 'common', 'Выкладки'),
+  A('long_chain', 'Длинная цепь', 'Последовательность из 8+ карт', 'rare', 'Выкладки'),
+  A('full_circle', 'Полный круг', 'Последовательность из 13+ карт', 'epic', 'Выкладки', { back: true }),
+  A('through_ace', 'Через туза', 'Последовательность с переходом K–A–2', 'common', 'Выкладки'),
+  A('royal_suit', 'Королевская масть', 'Последовательность 10–J–Q–K–A', 'rare', 'Выкладки'),
+  A('builder', 'Строитель', '5 своих комбинаций на столе в одном раунде', 'rare', 'Выкладки'),
+  A('feeder', 'Подкидыш', 'Дополнить чужие выкладки 5 раз за раунд', 'rare', 'Выкладки'),
+  // --- Джокеры ---
+  A('first_joker', 'Первый джокер', 'Выложить джокера на стол', 'common', 'Джокеры'),
+  A('double_joker', 'Двойной джокер', 'Выложить комбинацию с двумя джокерами', 'common', 'Джокеры'),
+  A('sleight', 'Ловкость рук', 'Забрать джокера со стола, заменив его картой', 'common', 'Джокеры'),
+  A('pickpocket', 'Карманник', 'Забрать 3 джокера со стола за раунд', 'epic', 'Джокеры', { back: true }),
+  A('circus', 'Цирк', 'Держать на руках все 4 джокера', 'legendary', 'Джокеры', { back: true }),
+  A('fake_ace', 'Туз-самозванец', 'Выложить джокера в сет тузов', 'rare', 'Джокеры'),
+  A('joker_pocket', 'Джокер в кармане', 'Закончить раунд с джокером на руках', 'common', 'Джокеры'),
+  A('jester', 'Шутник', 'Закрыть раунд, выложив за раунд 2+ джокеров', 'common', 'Джокеры'),
+  // --- Мост ---
+  A('first_bridge', 'Первый мост', 'Впервые взять карты из моста', 'common', 'Мост'),
+  A('big_catch', 'Большой улов', 'Взять из моста 6+ карт за раз', 'rare', 'Мост'),
+  A('bridge_builder', 'Мостостроитель', 'Взять из моста 10+ карт за раз', 'epic', 'Мост', { back: true }),
+  A('bridge_close', 'Мост в дело', 'Взять из моста и закрыть раунд в тот же ход', 'epic', 'Мост', { back: true }),
+  // --- Разное ---
+  A('regular', 'Завсегдатай', 'Сыграть 100 партий', 'rare', 'Разное'),
+  A('marathon', 'Марафонец', 'Сыграть партию из 20+ раундов', 'rare', 'Разное'),
+  A('full_table', 'Восьмёрка', 'Сыграть партию за полным столом из 8 игроков', 'rare', 'Разное'),
+  A('night_owl', 'Сова', 'Закончить партию между 00:00 и 05:00 по Москве', 'common', 'Разное'),
+  A('week', 'Неделя за столом', 'Играть 7 дней подряд', 'rare', 'Разное'),
+
+  // --- Секретные (условия на согласовании) ---
+  A('silent_watcher', 'Тихий наблюдатель', 'Выиграть партию, ни разу не взяв из моста', 'rare', 'Секретные', { secret: true }),
+  A('chaos_tamer', 'Покоритель хаоса', 'Закрыть раунд, в котором колода дважды пересобиралась из моста', 'epic', 'Секретные', { secret: true, back: true }),
+  A('bridge_madman', 'Мостовой безумец', 'Взять из моста 5 раз за раунд', 'epic', 'Секретные', { secret: true, back: true }),
+  A('ace_up_sleeve', 'Туз в рукаве', 'Закрыть раунд, сбросив последним туза', 'common', 'Секретные', { secret: true }),
+  A('unexpected_rescue', 'Неожиданное спасение', 'Выиграть, закрыв раунд, перед которым у соперника было 975+', 'legendary', 'Секретные', { secret: true, back: true }),
+  A('blessed_move', 'Благой ход', 'Выложить комбинаций на 150+ очков за один ход', 'epic', 'Секретные', { secret: true, back: true }),
+  A('bridge_dragon', 'Дракон моста', 'Забрать весь мост, когда в нём 12+ карт', 'epic', 'Секретные', { secret: true, back: true }),
+  A('joker_keeper', 'Хранитель джокеров', 'Продержать джокера на руках 10 своих ходов и выложить его', 'rare', 'Секретные', { secret: true }),
+  A('eternal_student', 'Вечный ученик', 'Проиграть 10 партий', 'rare', 'Секретные', { secret: true }),
+  A('invisible_hand', 'Невидимая рука', 'Закрыть раунд самым первым ходом раунда (13 карт, без добора)', 'legendary', 'Секретные', { secret: true, back: true }),
 ];
 
-const moscowHour = () => Number(new Intl.DateTimeFormat('ru-RU', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Moscow' }).format(new Date()));
+const BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
+
+const moscow = () => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date()).map(p => [p.type, p.value]));
+  return { day: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
+};
+
+/** Номиналы подряд в последовательности (по as). */
+const asSeq = meld => meld.slots.map(s => s.as);
+function containsRun(seq, run) {
+  for (let i = 0; i + run.length <= seq.length; i++) if (run.every((r, k) => seq[i + k] === r)) return true;
+  return false;
+}
 
 /**
- * Обработка событий движка. userIdOf(seat) → id аккаунта или null (бот).
- * Возвращает [{ userId, achievement }] — впервые открытые достижения.
+ * Проверка событий движка. userIdOf(seat) → id аккаунта или null (бот / заменён ботом).
+ * Возвращает [{ userId, achievement }] — впервые открытые.
  */
 export function processEvents(game, events, userIdOf) {
   const opened = [];
-  const unlock = (seat, id) => {
+  const give = (seat, id) => {
     const userId = userIdOf(seat);
-    if (userId && unlocks.add(userId, 'ach:' + id)) opened.push({ userId, achievement: ACHIEVEMENTS.find(a => a.id === id) });
+    if (userId && unlocks.add(userId, 'ach:' + id)) opened.push({ userId, achievement: BY_ID.get(id) });
   };
-  const checkStats = seat => {
-    const userId = userIdOf(seat);
-    if (!userId) return;
-    const s = statsDb.get(userId);
-    if (s.games >= 1) unlock(seat, 'first_game');
-    if (s.wins >= 1) unlock(seat, 'first_win');
-    if (s.wins >= 10) unlock(seat, 'wins_10');
-    if (s.wins >= 50) unlock(seat, 'wins_50');
-    if (s.games >= 100) unlock(seat, 'games_100');
-    if (s.round_wins >= 100) unlock(seat, 'rounds_100');
-    if (s.kantrame >= 1) unlock(seat, 'kantrame');
-    if (s.kantrame >= 5) unlock(seat, 'kantrame_5');
-  };
+  const when = (seat, cond, id) => { if (cond) give(seat, id); };
+  const statOf = seat => { const u = userIdOf(seat); return u ? statsDb.get(u) : null; };
+  const addStat = (seat, delta) => { const u = userIdOf(seat); if (u) statsDb.add(u, delta); };
+
+  function cumulative(seat) {
+    const s = statOf(seat);
+    if (!s) return;
+    when(seat, s.bridge_takes >= 1, 'first_bridge');
+    when(seat, s.bridge_takes >= 10, 'bridge_master');
+    when(seat, s.additions >= 20, 'generous');
+    when(seat, s.round_wins >= 1, 'first_close');
+    when(seat, s.round_wins >= 10, 'closes_10');
+    when(seat, s.round_wins >= 100, 'closes_100');
+    when(seat, s.round_wins >= 500, 'closes_500');
+    when(seat, s.kantrame >= 1, 'kantrame');
+    when(seat, s.kantrame >= 10, 'kantrame_10');
+    when(seat, s.wins >= 1, 'first_win');
+    when(seat, s.wins >= 5, 'wins_5');
+    when(seat, s.wins >= 10, 'wins_10');
+    when(seat, s.wins >= 50, 'wins_50');
+    when(seat, s.wins >= 100, 'wins_100');
+    when(seat, s.win_streak >= 3, 'streak_3');
+    when(seat, s.win_streak >= 5, 'streak_5');
+    when(seat, s.duel_wins >= 10, 'duelist');
+    when(seat, s.games >= 100, 'regular');
+    when(seat, s.games >= 1000, 'games_1000');
+    when(seat, s.losses >= 10, 'eternal_student');
+    when(seat, s.points >= 1000, 'points_1000');
+    when(seat, s.points >= 10000, 'points_10000');
+    when(seat, s.points >= 100000, 'points_100000');
+  }
 
   for (const ev of events) {
+    const s = ev.seat;
     switch (ev.type) {
+      case 'open':
+        give(s, 'first_open');
+        when(s, ev.value === 30, 'open_30');
+        when(s, ev.value >= 100, 'open_100');
+        when(s, ev.groups >= 3, 'triple_open');
+        break;
+
       case 'meld': {
         const m = ev.meld;
-        if (m.type === 'set' && m.slots[0].as === 1 && m.slots.length === 4) unlock(ev.seat, 'ace_set');
-        if (m.type === 'seq' && m.slots.length >= 10) unlock(ev.seat, 'long_seq');
-        if (m.type === 'seq' && m.slots.length >= 13) unlock(ev.seat, 'full_circle');
-        break;
-      }
-      case 'open': if (ev.value >= 100) unlock(ev.seat, 'open_100'); break;
-      case 'swap': unlock(ev.seat, 'joker_swap'); break;
-      case 'bridge': if (ev.count >= 8) unlock(ev.seat, 'bridge_big'); break;
-      case 'fourJokers': unlock(ev.seat, 'four_jokers'); break;
-      case 'roundEnd':
-        for (const s of ev.scores) {
-          const userId = userIdOf(s.seat);
-          if (!userId || s.out) continue;
-          statsDb.add(userId, { rounds: 1, round_wins: s.seat === ev.winner ? 1 : 0, kantrame: s.seat === ev.winner && ev.kantrame ? 1 : 0 });
-          if (s.score >= 150) unlock(s.seat, 'round_150');
-          checkStats(s.seat);
+        const mine = m.slots.filter(x => x.by === s);
+        const jokersMine = mine.filter(x => x.card.joker).length;
+        if (m.type === 'set') {
+          when(s, m.slots[0].as === 1 && m.slots.length === 4, 'four_aces');
+          when(s, m.slots.length === 4 && m.slots.every(x => !x.card.joker), 'full_set');
+          when(s, m.slots[0].as === 1 && jokersMine > 0, 'fake_ace');
+        } else {
+          const seq = asSeq(m);
+          when(s, seq.length >= 8, 'long_chain');
+          when(s, seq.length >= 13, 'full_circle');
+          when(s, containsRun(seq, [13, 1, 2]), 'through_ace');
+          when(s, containsRun(seq, [10, 11, 12, 13, 1]), 'royal_suit');
+        }
+        when(s, jokersMine > 0, 'first_joker');
+        when(s, ev.created && m.slots.filter(x => x.card.joker).length >= 2, 'double_joker');
+        when(s, ev.ownMelds >= 5, 'builder');
+        if (!ev.created) {
+          addStat(s, { additions: 1 });
+          when(s, ev.addsOthers >= 5, 'feeder');
+          cumulative(s);
         }
         break;
+      }
+
+      case 'swap':
+        give(s, 'sleight');
+        when(s, ev.roundSwaps >= 3, 'pickpocket');
+        break;
+
+      case 'bridge':
+        addStat(s, { bridge_takes: 1 });
+        when(s, ev.count >= 6, 'big_catch');
+        when(s, ev.count >= 10, 'bridge_builder');
+        when(s, ev.all && ev.count >= 2, 'bridge_engineer');
+        when(s, ev.all && ev.count >= 12, 'bridge_dragon');
+        when(s, ev.roundTakes >= 5, 'bridge_madman');
+        cumulative(s);
+        break;
+
+      case 'fourJokers': give(s, 'circus'); break;
+      case 'jokerKept': give(s, 'joker_keeper'); break;
+
+      case 'turnEnd': {
+        const t = ev.info;
+        when(s, t.drew && t.newMelds > 0 && t.adds > 0, 'perfect_turn');
+        when(s, t.meldValue >= 150, 'blessed_move');
+        break;
+      }
+
+      case 'roundEnd': {
+        const w = ev.winner;
+        for (const sc of ev.scores) {
+          if (sc.out || !userIdOf(sc.seat)) continue;
+          const won = sc.seat === w;
+          addStat(sc.seat, { rounds: 1, round_wins: won ? 1 : 0, kantrame: won && ev.kantrame ? 1 : 0 });
+          for (const [lim, id] of [[100, 'round_100'], [200, 'round_200'], [300, 'round_300'], [400, 'round_400'], [500, 'round_500']]) when(sc.seat, sc.score >= lim, id);
+          when(sc.seat, sc.score <= -100, 'minus_100');
+          when(sc.seat, ev.jokersInHand[sc.seat], 'joker_pocket');
+          cumulative(sc.seat);
+        }
+        if (w != null && ev.close) {
+          const c = ev.close;
+          const t = game.track[w];
+          when(w, c.turnsBefore === 0 && c.drew, 'contra');
+          when(w, c.turnsBefore === 0 && !c.drew, 'invisible_hand');
+          when(w, c.turnsBefore <= 2, 'quick_exit');
+          when(w, c.drew === 'bridge', 'bridge_close');
+          when(w, c.deckLeft <= 3, 'last_cards');
+          when(w, c.reshuffles >= 2, 'chaos_tamer');
+          when(w, c.jokersMelded >= 2, 'jester');
+          when(w, !c.lastCard.joker && c.lastCard.rank === 1, 'ace_up_sleeve');
+          when(w, t.streak >= 3, 'hat_trick');
+          when(w, t.kantrame >= 2, 'double_kantrame');
+        }
+        break;
+      }
+
       case 'gameEnd': {
-        const night = moscowHour() < 5;
+        const { day, hour } = moscow();
+        const n = game.players.length;
+        const totals = game.players.map(p => p.total);
+        const sorted = [...totals].sort((a, b) => b - a);
+        const lastRound = game.rounds[game.rounds.length - 1] || [];
         game.players.forEach((p, seat) => {
-          const userId = userIdOf(seat);
-          if (!userId) return;
+          if (!userIdOf(seat)) return;
+          const t = game.track[seat];
           const won = ev.winners.includes(seat);
-          statsDb.add(userId, { games: 1, wins: won ? 1 : 0, points: p.total, best_game: p.total });
-          if (game.players.length === 8) unlock(seat, 'eight_players');
-          if (night) unlock(seat, 'night_owl');
-          if (won && p.minTotal <= -100) unlock(seat, 'comeback');
-          if (won && game.round <= 5) unlock(seat, 'fast_win');
-          checkStats(seat);
+          const others = game.players.filter((_, i) => i !== seat);
+          addStat(seat, {
+            games: 1, wins: won ? 1 : 0, losses: won ? 0 : 1, win_streak: won ? 1 : 0,
+            duel_wins: won && n === 2 ? 1 : 0, points: p.total, best_game: p.total,
+          });
+          const u = userIdOf(seat);
+          when(seat, statsDb.markDay(u, day) >= 7, 'week');
+          when(seat, n === 8, 'full_table');
+          when(seat, hour < 5, 'night_owl');
+          when(seat, game.round >= 20 && !p.out, 'marathon');
+          when(seat, !p.out && !t.negRound, 'no_minus');
+          when(seat, p.total === 1000, 'exact_1000');
+          when(seat, p.total >= 1300, 'overshoot');
+          when(seat, t.firstReach === 0, 'silent_thousand');
+          if (won) {
+            when(seat, game.round <= 6, 'blitz');
+            when(seat, n >= 6, 'big_table');
+            when(seat, others.filter(o => o.bot).length >= 3, 'bot_tamer');
+            when(seat, sorted.length > 1 && p.total - sorted[1] <= 25, 'photo_finish');
+            when(seat, others.every(o => o.total < 500), 'rout');
+            when(seat, p.minTotal <= -100, 'phoenix');
+            when(seat, t.maxBehind >= 300, 'comeback');
+            when(seat, t.roundWins === game.round, 'absolute_champion');
+            when(seat, t.bridgeTakes === 0, 'silent_watcher');
+            const closedLast = game.state?.roundResult?.winner === seat;
+            const threatened = game.players.some((o, i) => i !== seat && o.total - (lastRound[i] || 0) >= 975);
+            when(seat, closedLast && threatened, 'unexpected_rescue');
+          } else {
+            when(seat, !p.out && t.roundWins === 0 && game.round > 0, 'unlucky_hero');
+            when(seat, p.total >= 975, 'so_close');
+          }
+          if (!won) addStat(seat, { win_streak: 0 });
+          cumulative(seat);
         });
         break;
       }

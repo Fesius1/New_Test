@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>God Eye — Тысяча Благого</title>
+<link rel="icon" href="/img/JOKER.png">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/godeye.css">
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/js/godeye.js"></script>
+</head>
+<body>
+<section id="gLogin" class="screen auth hidden">
+  <div class="panel narrow">
+    <h1>God Eye</h1>
+    <form id="gLoginForm" class="stack">
+      <input name="login" placeholder="Логин" autocomplete="username" required>
+      <input name="password" type="password" placeholder="Пароль" autocomplete="current-password" required>
+      <button class="primary">Войти</button>
+    </form>
+    <form id="gSetupForm" class="stack hidden">
+      <p class="muted">Первый вход: задайте пароль администратора.</p>
+      <input name="password" type="password" placeholder="Новый пароль (от 6 символов)" autocomplete="new-password" required>
+      <button class="primary">Сохранить пароль</button>
+    </form>
+  </div>
+</section>
+
+<section id="gMain" class="screen hidden">
+  <header class="bar">
+    <b>God Eye</b><span class="grow"></span>
+    <button class="ghost" data-tab="rooms">Столы</button>
+    <button class="ghost" data-tab="users">Игроки</button>
+    <button class="ghost" data-tab="history">История</button>
+    <a href="/">К игре</a>
+  </header>
+  <div class="god">
+    <div id="tabRooms"></div>
+    <div id="tabUsers" class="hidden"></div>
+    <div id="tabHistory" class="hidden"></div>
+  </div>
+</section>
+<div id="toast" class="toast hidden"></div>
+</body>
+</html>

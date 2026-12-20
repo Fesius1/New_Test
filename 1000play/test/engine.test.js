@@ -191,3 +191,23 @@ test('бот находит комбинации', () => {
   const m = findMelds([c('S', 5), c('S', 6), c('S', 7), c('H', 9), c('D', 9), c('C', 9), c('H', 2)]);
   assert.equal(m.length, 2);
 });
+
+test('достижения: реестр и прогон партии ботов с учётной записью', async () => {
+  process.env.DATA_DIR = (await import('node:fs')).mkdtempSync('/tmp/claude-0/s/094522423433/scratchpad/ach-');
+  const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
+  const { users, unlocks, stats } = await import('../server/db.js');
+  assert.equal(ACHIEVEMENTS.length, 86);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 86);
+  assert.equal(ACHIEVEMENTS.filter(a => a.back && !a.secret).length, 21);
+  const u = users.create('Тестер', 'x');
+  const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }]);
+  while (!g.finished) {
+    if (!g.state || g.state.roundOver) E.startRound(g);
+    else botStep(g, g.state.turn);
+    processEvents(g, E.drainEvents(g), seat => (seat === 0 ? u.id : null));
+  }
+  const s = stats.get(u.id);
+  assert.equal(s.games, 1);
+  assert.ok(s.rounds >= 1);
+  assert.ok(unlocks.list(u.id).length > 0);
+});
