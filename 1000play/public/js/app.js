@@ -79,7 +79,7 @@ function setProfile(p) {
   $('godLink').classList.toggle('hidden', !p.user.admin);
   const sel = $('botLevel');
   const saved = Number(localStorage.getItem('botLevel')) || 3;
-  sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
+  sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}${l.note ? ` (${esc(l.note)})` : ''}</option>`).join('');
 }
 const levelName = level => app.profile?.botLevels?.find(l => l.level === level)?.name || '';
 

@@ -3,7 +3,8 @@
 //  2 Любитель     — жадно собирает комбинации, без моста и замен джокеров.
 //  3 Опытный      — подкладывает к чужим выкладкам, меняет джокеров, берёт верх моста.
 //  4 Мастер       — оценка руки с подсчётом вышедших карт, глубокий мост, опасные сбросы, концовка.
-//  5 Гроссмейстер — то же, плюс веса, подобранные самообучением, и игра на кантраме.
+//  5 Гроссмейстер — то же, плюс обученные веса, просчёт на ход вперёд, память о мосте
+//                   и подсмотр верхней карты колоды (единственный бот, который «жульничает» — об этом сказано в интерфейсе).
 import fs from 'node:fs';
 import * as E from '../engine.js';
 import { OPEN_MIN, planExtension, canSwapJoker, handPenalty, rankValue } from '../../shared/rules.js';
@@ -14,7 +15,7 @@ export const BOT_LEVELS = [
   { level: 2, name: 'Любитель' },
   { level: 3, name: 'Опытный' },
   { level: 4, name: 'Мастер' },
-  { level: 5, name: 'Гроссмейстер' },
+  { level: 5, name: 'Гроссмейстер', note: 'видит верхнюю карту колоды' },
 ];
 export const DEFAULT_LEVEL = 3;
 
@@ -253,8 +254,9 @@ function smartStep(game, seat, level, rnd, deckRnd) {
       const base = evaluate(hand, ctx);
       const baseMelds = bestMelds(hand, { nodeLimit: 1500 }).value;
       let bestIdx = -1;
-      // Гроссмейстер считает пользу карты из колоды точно (по невидимым картам), остальные — по весу.
-      let bestGain = level >= 5 ? expectedAfterDraw(hand, ctx, unseenPool(ctx.seen, st, seat)) - base : w.deck;
+      // Гроссмейстер знает верхнюю карту колоды и сравнивает мост с ней; остальные оценивают колоду по весу.
+      const top = st.deck[st.deck.length - 1];
+      let bestGain = level >= 5 && top ? evaluate([...hand, top], ctx) - base : w.deck;
       const from = Math.max(0, st.bridge.length - 12);
       for (let i = st.bridge.length - 1; i >= from; i--) {
         const taken = st.bridge.slice(i);
