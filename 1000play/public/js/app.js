@@ -7,7 +7,20 @@ const $ = id => document.getElementById(id);
 const screens = ['scrAuth', 'scrLobby', 'scrWait', 'scrGame'];
 const show = id => screens.forEach(s => $(s).classList.toggle('hidden', s !== id));
 
-const app = { profile: null, socket: null, room: null, lobby: [], chatSeen: 0 };
+const app = { profile: null, socket: null, room: null, lobby: [], chatSeen: 0, token: null };
+
+// ---------- Telegram Mini App ----------
+// Внутри Telegram: полный экран, без закрытия свайпом (мешает перетаскивать карты), автовход по подписи Telegram.
+const tg = window.Telegram?.WebApp?.initData ? window.Telegram.WebApp : null;
+if (tg) {
+  document.documentElement.classList.add('tg');
+  tg.ready();
+  tg.expand();
+  try { tg.requestFullscreen?.(); } catch { /* старый клиент Telegram */ }
+  try { tg.disableVerticalSwipes?.(); } catch { /* старый клиент Telegram */ }
+  try { tg.setHeaderColor?.('#14382a'); tg.setBackgroundColor?.('#14382a'); } catch { /* нет поддержки */ }
+  tg.enableClosingConfirmation?.();
+}
 
 // ---------- служебное ----------
 let toastTimer;
@@ -44,8 +57,9 @@ $('modal').addEventListener('click', e => { if (e.target === $('modal')) closeMo
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
 async function api(path, body) {
-  const res = await fetch(path, body === undefined ? {} : {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  const headers = app.token ? { authorization: `Bearer ${app.token}` } : {};
+  const res = await fetch(path, body === undefined ? { headers } : {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
   return res.json().catch(() => ({ ok: false, error: 'Сервер недоступен' }));
 }
@@ -166,12 +180,15 @@ document.querySelectorAll('.tab').forEach(t => {
 $('authForm').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
-  const r = await api(authMode === 'login' ? '/api/login' : '/api/register', { login: f.login.value, password: f.password.value });
+  const r = await api(authMode === 'login' ? '/api/login' : '/api/register', { login: f.login.value, password: f.password.value, initData: tg?.initData });
   if (!r.ok) return toast(r.error);
+  if (r.token) app.token = r.token;
   setProfile(r);
   connect();
 };
 $('btnLogout').onclick = async () => {
+  if (tg && app.profile?.user.telegram && !confirm('Выйти и отвязать Telegram от аккаунта? Автовход перестанет работать.')) return;
+  if (tg) await api('/api/telegram/unlink', {});
   await api('/api/logout', {});
   app.socket?.disconnect();
   location.reload();
@@ -293,7 +310,7 @@ function connect() {
   $('loadingText').textContent = 'Подключение…';
   app.socket?.disconnect();
   // eslint-disable-next-line no-undef
-  const socket = io({ transports: ['websocket', 'polling'] });
+  const socket = io({ transports: ['websocket', 'polling'], auth: app.token ? { token: app.token } : {} });
   app.socket = socket;
   socket.on('connect', async () => {
     $('loading').classList.add('hidden');
@@ -323,6 +340,16 @@ function connect() {
 
 // ---------- старт ----------
 (async () => {
+  if (tg) {
+    const t = await api('/api/telegram', { initData: tg.initData });
+    if (t.ok && t.user) { app.token = t.token; setProfile(t); connect(); return; }
+    $('tgHint').classList.remove('hidden');
+    if (t.suggestedLogin) $('authForm').login.value = t.suggestedLogin.slice(0, 20);
+    if (!t.ok) toast(t.error);
+    $('loading').classList.add('hidden');
+    show('scrAuth');
+    return;
+  }
   const r = await api('/api/me');
   if (r.ok && r.user) { setProfile(r); connect(); }
   else { $('loading').classList.add('hidden'); show('scrAuth'); }

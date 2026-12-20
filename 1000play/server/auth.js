@@ -45,6 +45,12 @@ export async function register(login, password) {
   return { user, token: newSession(user) };
 }
 
+/** Сессия без пароля — после проверенного входа через Telegram. */
+export function sessionFor(user) {
+  if (user.banned) fail('Аккаунт заблокирован');
+  return newSession(user);
+}
+
 export async function login(loginName, password) {
   const user = users.byLogin(String(loginName || '').trim());
   if (!user || !(await verifyPassword(password, user.pass_hash))) fail('Неверный логин или пароль');

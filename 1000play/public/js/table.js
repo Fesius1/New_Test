@@ -427,7 +427,11 @@ export function createTable({ emit, toast, openModal, levels }) {
     if (!me().opened && best.value < OPEN_MIN) toast(`На открытие пока не хватает: ${best.value} из ${OPEN_MIN}`);
   };
   $('btnDiscard').onclick = () => ui.selected.size === 1 && discard([...ui.selected][0]);
-  window.addEventListener('resize', () => render());
+  let resizeFrame = 0;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(render);
+  });
 
   return {
     update(room) {

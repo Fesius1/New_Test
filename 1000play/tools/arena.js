@@ -1,6 +1,6 @@
 // Арена ботов: проверка силы уровней и самообучение весов Гроссмейстера.
 //   node tools/arena.js ladder [раздач]        — таблица «уровень против уровня»
-//   node tools/arena.js train  [итераций] [раздач] — подбор весов уровня 5, результат в server/bot/weights.json
+//   node tools/arena.js train duel|table [итераций] [раздач] — подбор весов уровня 5 → server/bot/weights.json
 // Каждая раздача играется дважды с обменом мест (одинаковые карты) — так случайность расклада сокращается.
 import fs from 'node:fs';
 import * as E from '../server/engine.js';
@@ -46,6 +46,23 @@ export function duel(a, b, deals, seed0 = 1) {
   return { diff: mean, se: sd / Math.sqrt(deals), winRate: winsA / (2 * deals) };
 }
 
+/** Стол на четверых: A на местах 0 и 2, B на 1 и 3, все 4 сдвига рассадки. Разница средних очков A − B. */
+export function table4(a, b, deals, seed0 = 1) {
+  const diffs = [];
+  for (let d = 0; d < deals; d++) {
+    let x = 0;
+    for (let shift = 0; shift < 4; shift++) {
+      const seats = [0, 1, 2, 3].map(i => ((i + shift) % 2 === 0 ? a : b));
+      const sc = playRound(seats, seed0 + d * 6151);
+      seats.forEach((s, i) => { x += (s === a ? 1 : -1) * sc[i] / 2; });
+    }
+    diffs.push(x / 4);
+  }
+  const mean = diffs.reduce((p, v) => p + v, 0) / deals;
+  const sd = Math.sqrt(diffs.reduce((p, v) => p + (v - mean) ** 2, 0) / Math.max(1, deals - 1));
+  return { diff: mean, se: sd / Math.sqrt(deals) };
+}
+
 function ladder(deals) {
   const levels = [1, 2, 3, 4, 5];
   console.log(`Средняя разница очков за раунд (строка против столбца), ${deals}×2 раздач:\n`);
@@ -69,38 +86,44 @@ function ladder(deals) {
 
 /**
  * Самообучение: кандидат (мутация лучших весов) играет против текущих лучших на одних и тех же раздачах.
- * Изменение принимается, только если выигрыш больше двух стандартных ошибок.
+ * mode 'duel' — партии вдвоём, 'table' — стол на четверых. Изменение принимается, только если выигрыш
+ * больше двух стандартных ошибок.
  */
-function train(iters, deals) {
+function train(mode, iters, deals) {
   const KEYS = ['pair', 'run', 'gap', 'joker', 'risk', 'danger', 'deck', 'bridgeCard', 'holdKantrame'];
   const LIMITS = { pair: [0, 20], run: [0, 20], gap: [0, 12], joker: [0, 40], risk: [0, 2], danger: [0, 20], deck: [-5, 15], bridgeCard: [0, 8], holdKantrame: [0, 2] };
+  const play = mode === 'duel' ? duel : table4;
+  const n = mode === 'duel' ? deals : Math.ceil(deals / 2);
   let best = { ...BASE_WEIGHTS };
-  const rnd = mulberry32(42);
+  const rnd = mulberry32(mode === 'duel' ? 42 : 4242);
   let accepted = 0;
   for (let it = 1; it <= iters; it++) {
     const cand = { ...best };
-    const n = 1 + Math.floor(rnd() * 2);
-    for (let k = 0; k < n; k++) {
+    const k = 1 + Math.floor(rnd() * 2);
+    for (let j = 0; j < k; j++) {
       const key = KEYS[Math.floor(rnd() * KEYS.length)];
       const [lo, hi] = LIMITS[key];
       cand[key] = Math.min(hi, Math.max(lo, +(cand[key] + (rnd() * 2 - 1) * (hi - lo) * 0.2).toFixed(2)));
     }
-    const r = duel({ level: 5, weights: cand }, { level: 5, weights: best }, deals, 1 + it * 104729);
+    const r = play({ level: 5, weights: cand }, { level: 5, weights: best }, n, 1 + it * 104729);
     const ok = r.diff > 2 * r.se;
     if (ok) { best = cand; accepted++; }
     console.log(`#${it}: ${r.diff.toFixed(2)} ± ${r.se.toFixed(2)} ${ok ? 'ПРИНЯТО ' + JSON.stringify(best) : ''}`);
   }
-  const check = duel({ level: 5, weights: best }, 4, deals * 2, 999331);
-  console.log(`Принято изменений: ${accepted}. Итог против Мастера: ${check.diff.toFixed(2)} ± ${check.se.toFixed(2)} очк./раунд, побед ${(check.winRate * 100).toFixed(1)}%`);
-  const out = Object.fromEntries(Object.keys(BASE_WEIGHTS).map(k => [k, best[k]]));
-  fs.writeFileSync(new URL('../server/bot/weights.json', import.meta.url), JSON.stringify(out, null, 2) + '\n');
-  setTrainedWeights(out);
-  console.log('Сохранено в server/bot/weights.json:', out);
+  const check = play({ level: 5, weights: best }, 4, n * 2, 999331);
+  console.log(`Принято изменений: ${accepted}. Против Мастера (${mode}): ${check.diff.toFixed(2)} ± ${check.se.toFixed(2)} очк./раунд`);
+  const file = new URL('../server/bot/weights.json', import.meta.url);
+  let all = {};
+  try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* нет файла */ }
+  all[mode] = Object.fromEntries(Object.keys(BASE_WEIGHTS).map(key => [key, best[key]]));
+  fs.writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
+  setTrainedWeights(mode, all[mode]);
+  console.log(`Сохранено в server/bot/weights.json (${mode}):`, all[mode]);
 }
 
 const [cmd, a, b] = process.argv.slice(2);
 if (cmd === 'ladder') ladder(Number(a) || 100);
-else if (cmd === 'train') train(Number(a) || 30, Number(b) || 60);
+else if (cmd === 'train') train(a === 'table' ? 'table' : 'duel', Number(b) || 60, Number(process.argv[5]) || 300);
 else if (cmd === 'time') {
   const t = Date.now();
   console.log(duel(5, 4, Number(a) || 20), `${Date.now() - t} мс`);

@@ -220,3 +220,28 @@ test('достижения: реестр и прогон партии ботов
   assert.ok(s.rounds >= 1);
   assert.ok(unlocks.list(u.id).length > 0);
 });
+
+test('Telegram: подпись initData проверяется, подделка и просрочка отклоняются', async () => {
+  const { verifyInitData, signInitData } = await import('../server/telegram.js');
+  const token = '123456:TEST-token';
+  const now = Date.now();
+  const fields = { auth_date: String(Math.floor(now / 1000)), user: JSON.stringify({ id: 42, first_name: 'Ира', username: 'ira' }), query_id: 'AAA' };
+  const data = signInitData(fields, token);
+  assert.equal(verifyInitData(data, token, now).id, 42);
+  assert.equal(verifyInitData(data, 'другой:токен', now), null);
+  assert.equal(verifyInitData(data.replace('ira', 'hack'), token, now), null);
+  assert.equal(verifyInitData(data, token, now + 2 * 86400e3), null);
+  assert.equal(verifyInitData('', token, now), null);
+});
+
+test('боты не зацикливаются: каждая пара уровней закрывает раунды', () => {
+  for (let a = 1; a <= 5; a++) for (let b = a; b <= 5; b++) {
+    for (let t = 0; t < 6; t++) {
+      const g = E.newGame([{ id: 'a', name: 'A', bot: true, level: a }, { id: 'b', name: 'B', bot: true, level: b }]);
+      E.startRound(g);
+      let steps = 0;
+      while (!g.state.roundOver && steps < 20000) { botStep(g, g.state.turn); steps++; }
+      assert.ok(g.state.roundOver, `раунд ур.${a} против ур.${b} не закончился за 20000 шагов`);
+    }
+  }
+});

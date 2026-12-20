@@ -62,6 +62,11 @@ CREATE TABLE IF NOT EXISTS user_opponents (
   opponent_id INTEGER NOT NULL,
   PRIMARY KEY (user_id, opponent_id)
 );
+CREATE TABLE IF NOT EXISTS telegram_links (
+  tg_id   INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  at      INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS rooms (
   id   TEXT PRIMARY KEY,
   data TEXT NOT NULL
@@ -116,6 +121,14 @@ export const users = {
   settings: u => JSON.parse(u.settings || '{}'),
   saveSettings: (id, s) => q.setSettings.run(JSON.stringify(s), id),
   list: () => q.users.all(),
+  byTelegram: tgId => db.prepare('SELECT u.* FROM telegram_links t JOIN users u ON u.id = t.user_id WHERE t.tg_id = ?').get(tgId),
+  /** Привязать Telegram к аккаунту (перепривязка заменяет прежнюю связь с обеих сторон). */
+  linkTelegram(tgId, userId) {
+    db.prepare('DELETE FROM telegram_links WHERE tg_id = ? OR user_id = ?').run(tgId, userId);
+    db.prepare('INSERT INTO telegram_links (tg_id, user_id, at) VALUES (?, ?, ?)').run(tgId, userId, Date.now());
+  },
+  unlinkTelegram: userId => db.prepare('DELETE FROM telegram_links WHERE user_id = ?').run(userId),
+  hasTelegram: userId => !!db.prepare('SELECT 1 FROM telegram_links WHERE user_id = ?').get(userId),
 };
 
 export const sessions = {

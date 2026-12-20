@@ -15,6 +15,9 @@ export const config = {
   secureCookies: process.env.NODE_ENV === 'production',
   geoDb: process.env.GEO_DB || path.join(process.env.DATA_DIR || path.join(root, 'data'), 'country.mmdb'),
   botDelayMs: Number(process.env.BOT_DELAY_MS || 900),
+  // Telegram Mini App: токен бота и публичный адрес игры (https://1000play.ru).
+  telegramToken: process.env.TELEGRAM_BOT_TOKEN || '',
+  publicUrl: process.env.PUBLIC_URL || '',
 };
 
 export const isAdminLogin = login => config.adminLogins.includes(String(login).toLowerCase());

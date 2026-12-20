@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Тысяча">
 <link rel="stylesheet" href="/css/app.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="/socket.io/socket.io.js"></script>
 <script type="module" src="/js/app.js"></script>
 </head>
@@ -27,6 +28,7 @@
       <button class="tab active" data-tab="login" role="tab">Вход</button>
       <button class="tab" data-tab="register" role="tab">Регистрация</button>
     </div>
+    <p id="tgHint" class="hidden small">Вы открыли игру из Telegram. Войдите или зарегистрируйтесь <b>один раз</b> — аккаунт привяжется к Telegram, и дальше вход будет автоматическим.</p>
     <form id="authForm" class="stack" autocomplete="on">
       <input name="login" maxlength="20" placeholder="Логин" autocomplete="username" required>
       <input name="password" type="password" maxlength="200" placeholder="Пароль" autocomplete="current-password" required>

@@ -195,3 +195,10 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; }
   #myInfo { width: 100%; }
   .hand { justify-content: flex-start; padding-top: 14px; }
 }
+
+/* Telegram Mini App на весь экран: отступы под системные кнопки Telegram и вырез экрана */
+html.tg body {
+  padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+  padding-bottom: var(--tg-safe-area-inset-bottom, 0px);
+}
+html.tg .game { height: calc(100dvh - var(--tg-safe-area-inset-top, 0px) - var(--tg-content-safe-area-inset-top, 0px) - var(--tg-safe-area-inset-bottom, 0px)); }

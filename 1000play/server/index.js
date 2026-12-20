@@ -11,6 +11,7 @@ import { initGeo, countryOf, regionUnlock } from './geo.js';
 import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
 import { BOT_LEVELS } from './bot/index.js';
+import { verifyInitData, startBot } from './telegram.js';
 
 await initGeo();
 
@@ -24,9 +25,9 @@ app.set('trust proxy', 'loopback');
 app.use(express.json({ limit: '20kb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'");
+  // Встраивание разрешено только веб-версиям Telegram (Mini App открывается там во фрейме).
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://telegram.org; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'self' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org");
   next();
 });
 
@@ -36,7 +37,12 @@ app.use(express.static(PUBLIC, { extensions: ['html'], maxAge: '1h' }));
 app.get('/godeye', (req, res) => res.sendFile(path.join(PUBLIC, 'godeye.html')));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
-const tokenOf = req => auth.parseCookies(req.headers.cookie)[auth.COOKIE];
+// Сессия: httpOnly-кука, а внутри Telegram (где куки во фрейме могут не работать) — заголовок Authorization.
+const tokenOf = req => {
+  const h = req.headers.authorization;
+  if (h?.startsWith('Bearer ')) return h.slice(7);
+  return auth.parseCookies(req.headers.cookie)[auth.COOKIE];
+};
 const currentUser = req => auth.userFromToken(tokenOf(req));
 const api = fn => async (req, res) => {
   try { res.json({ ok: true, ...(await fn(req, res)) }); }
@@ -66,7 +72,7 @@ function profile(user) {
       (b.region && (has.has('region:' + b.region))),
   }));
   return {
-    user: { id: user.id, login: user.login, admin: auth.isAdmin(user), country: user.country },
+    user: { id: user.id, login: user.login, admin: auth.isAdmin(user), country: user.country, telegram: users.hasTelegram(user.id) },
     settings: { deck: 'classic', back: 'classic-red', sound: true, ...users.settings(user) },
     stats: stats.get(user.id),
     achievements: ACHIEVEMENTS.map(a => ({ ...a, unlocked: has.has('ach:' + a.id) })),
@@ -78,12 +84,20 @@ function profile(user) {
 
 function setSession(res, token) { res.setHeader('Set-Cookie', auth.sessionCookie(token)); }
 
+/** Если запрос пришёл из Telegram Mini App с действительной подписью — привязать аккаунт и вернуть токен. */
+function telegramLink(req, user, token) {
+  const tg = verifyInitData(req.body?.initData, config.telegramToken);
+  if (!tg) return {};
+  users.linkTelegram(tg.id, user.id);
+  return { token };
+}
+
 app.post('/api/register', api(async (req, res) => {
   auth.rateLimit(req.ip);
   const { user, token } = await auth.register(req.body?.login, req.body?.password);
   setSession(res, token);
   touchRegion(user, req.ip);
-  return profile(users.byId(user.id));
+  return { ...profile(users.byId(user.id)), ...telegramLink(req, user, token) };
 }));
 
 app.post('/api/login', api(async (req, res) => {
@@ -91,7 +105,7 @@ app.post('/api/login', api(async (req, res) => {
   const { user, token } = await auth.login(req.body?.login, req.body?.password);
   setSession(res, token);
   touchRegion(user, req.ip);
-  return profile(users.byId(user.id));
+  return { ...profile(users.byId(user.id)), ...telegramLink(req, user, token) };
 }));
 
 app.post('/api/admin-setup', api(async (req, res) => {
@@ -99,6 +113,22 @@ app.post('/api/admin-setup', api(async (req, res) => {
   const { user, token } = await auth.adminSetup(req.body?.token, req.body?.password);
   setSession(res, token);
   return profile(user);
+}));
+
+// Вход из Telegram Mini App: подпись initData проверяется токеном бота.
+app.post('/api/telegram', api(async (req, res) => {
+  const tg = verifyInitData(req.body?.initData, config.telegramToken);
+  if (!tg) throw new auth.AuthError('Не удалось проверить вход через Telegram');
+  const user = users.byTelegram(tg.id);
+  if (!user) return { user: null, needLink: true, suggestedLogin: tg.username || tg.first_name || '' };
+  const token = auth.sessionFor(user);
+  setSession(res, token);
+  touchRegion(user, req.ip);
+  return { ...profile(users.byId(user.id)), token };
+}));
+
+app.post('/api/telegram/unlink', api(async req => {
+  users.unlinkTelegram(needUser(req).id);
 }));
 
 app.post('/api/logout', api(async (req, res) => {
@@ -141,7 +171,8 @@ const io = new Server(server, { pingInterval: 20000, pingTimeout: 30000 });
 const rooms = createRooms(io);
 
 io.use((socket, next) => {
-  const user = auth.userFromToken(auth.parseCookies(socket.handshake.headers.cookie)[auth.COOKIE]);
+  const token = socket.handshake.auth?.token || auth.parseCookies(socket.handshake.headers.cookie)[auth.COOKIE];
+  const user = auth.userFromToken(token);
   if (!user) return next(new Error('unauthorized'));
   socket.data.user = user;
   next();
@@ -150,3 +181,4 @@ io.use((socket, next) => {
 io.on('connection', socket => rooms.attach(socket, socket.data.user));
 
 server.listen(config.port, () => console.log(`1000play слушает :${config.port}`));
+startBot({ token: config.telegramToken, url: config.publicUrl });

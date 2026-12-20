@@ -178,6 +178,7 @@ export function takeBridge(game, playerId, index) {
   st.hands[seat].push(...taken);
   st.phase = 'play';
   st.turnInfo.drew = 'bridge';
+  st.turnInfo.takenIds = taken.map(c => c.id);
   st.track[seat].bridgeTakes++;
   game.track[seat].bridgeTakes++;
   log(game, `${name(game, seat)} забирает из моста: ${taken.length} шт.`);
