@@ -1,121 +1,191 @@
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert');
-const E = require('../server/engine');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../server/engine.js';
+import { validateMeld, arrangements, planExtension, canSwapJoker } from '../shared/rules.js';
+import { botStep, findMelds } from '../server/bot.js';
 
 const c = (s, r, d = 0) => ({ id: `${d}${s}${r}`, suit: s, rank: r, joker: false });
-const J = n => ({ id: `J${n}`, suit: null, rank: 0, joker: true });
+const J = n => ({ id: `J${n}`, suit: null, rank: 0, joker: true, color: n % 2 ? 'red' : 'black' });
 
-test('колода: 2×52 + джокеры', () => {
-  assert.equal(E.makeDeck(4).length, 108);
-  assert.equal(new Set(E.makeDeck(4).map(x => x.id)).size, 108);
+test('колода: 2×52 + 4 джокера (2 чёрных, 2 красных)', () => {
+  const d = E.makeDeck();
+  assert.equal(d.length, 108);
+  assert.equal(new Set(d.map(x => x.id)).size, 108);
+  assert.deepEqual(d.filter(x => x.joker).map(x => x.color), ['black', 'red', 'black', 'red']);
 });
 
 test('сеты', () => {
-  assert.equal(E.analyzeMeld([c('S', 7), c('H', 7), c('D', 7)]).value, 15);
-  assert.equal(E.analyzeMeld([c('S', 1), c('H', 1), c('D', 1), c('C', 1)]).value, 100);
-  assert.equal(E.analyzeMeld([c('S', 1), c('H', 1), J(0)]).value, 75, 'джокер в сете тузов = 25');
-  assert.ok(!E.analyzeMeld([c('S', 7), c('S', 7, 1), c('D', 7)]).ok, 'повтор масти');
-  assert.ok(!E.analyzeMeld([c('S', 7), c('H', 7), c('D', 7), c('C', 7), J(0)]).ok, '5 карт');
-  assert.ok(!E.analyzeMeld([c('S', 7), c('H', 7)]).ok, '2 карты');
+  assert.equal(validateMeld('set', [c('S', 7), c('H', 7), c('D', 7)]).value, 15);
+  assert.equal(validateMeld('set', [c('S', 1), c('H', 1), c('D', 1), c('C', 1)]).value, 100);
+  assert.equal(validateMeld('set', [c('S', 1), c('H', 1), J(0)]).value, 75, 'джокер в сете тузов = 25');
+  assert.ok(!validateMeld('set', [c('S', 7), c('S', 7, 1), c('D', 7)]).ok, 'повтор масти');
+  assert.ok(!validateMeld('set', [c('S', 7), c('H', 7), c('D', 7), c('C', 7), J(0)]).ok, '5 карт');
+  assert.ok(!validateMeld('set', [c('S', 7), c('H', 7)]).ok, '2 карты');
 });
 
-test('последовательности и переход через туза', () => {
-  assert.equal(E.analyzeMeld([c('H', 5), c('H', 6), c('H', 7)]).value, 15);
-  assert.ok(E.analyzeMeld([c('H', 13), c('H', 1), c('H', 2)]).ok, 'K-A-2');
-  assert.ok(E.analyzeMeld([c('H', 1), c('H', 2), c('H', 3)]).ok, 'A-2-3');
-  assert.ok(E.analyzeMeld([c('H', 12), c('H', 13), c('H', 1)]).ok, 'Q-K-A');
-  assert.equal(E.analyzeMeld([c('H', 12), c('H', 13), c('H', 1)]).value, 30);
-  assert.ok(!E.analyzeMeld([c('H', 5), c('H', 6), c('S', 7)]).ok, 'разные масти');
-  assert.ok(!E.analyzeMeld([c('H', 5), c('H', 7), c('H', 9)]).ok, 'дыры');
-  const m = E.analyzeMeld([c('H', 5), J(0), c('H', 7)]);
-  assert.ok(m.ok);
-  assert.deepEqual(m.slots.map(s => s.as), [5, 6, 7]);
-  assert.ok(E.analyzeMeld([c('H', 5), J(0), J(1), c('H', 8)]).ok);
-  assert.ok(!E.analyzeMeld([c('H', 5), J(0), J(1), J(2)]).ok, '3 джокера');
-  assert.equal(E.analyzeMeld([c('H', 9), c('H', 10), J(0)]).value, 25, 'джокер как J = 10');
+test('последовательности: порядок, переход через туза, два круга', () => {
+  assert.equal(validateMeld('seq', [c('H', 5), c('H', 6), c('H', 7)]).value, 15);
+  assert.ok(validateMeld('seq', [c('H', 13), c('H', 1), c('H', 2)]).ok, 'K-A-2');
+  assert.ok(validateMeld('seq', [c('H', 1), c('H', 2), c('H', 3)]).ok, 'A-2-3');
+  assert.equal(validateMeld('seq', [c('H', 12), c('H', 13), c('H', 1)]).value, 30);
+  assert.ok(!validateMeld('seq', [c('H', 7), c('H', 6), c('H', 5)]).ok, 'обратный порядок');
+  assert.ok(!validateMeld('seq', [c('H', 5), c('H', 6), c('S', 7)]).ok, 'разные масти');
+  assert.deepEqual(validateMeld('seq', [c('H', 5), J(0), c('H', 7)]).slots.map(s => s.as), [5, 6, 7]);
+  assert.ok(!validateMeld('seq', [c('H', 5), J(0), J(1), J(2)]).ok, '3 джокера');
+  const twoLaps = [];
+  for (let i = 0; i < 26; i++) twoLaps.push(c('S', ((1 + i) % 13) + 1, i < 13 ? 0 : 1));
+  assert.ok(validateMeld('seq', [...twoLaps, J(0), J(1)]).ok, '2..A..2..A + 2 джокера');
 });
 
-function setupGame() {
+test('варианты выкладки: тип и место джокера на выбор игрока', () => {
+  const a = arrangements([c('H', 5), J(0), J(1)]);
+  assert.ok(a.some(x => x.type === 'set'));
+  assert.ok(a.some(x => x.type === 'seq'));
+  const b = arrangements([c('H', 5), c('H', 6), J(0)]).filter(x => x.type === 'seq');
+  assert.deepEqual(b.map(x => x.slots.map(s => s.as)), [[5, 6, 7], [4, 5, 6]]);
+});
+
+test('план дополнения последовательности с обоих концов', () => {
+  const m = { type: 'seq', slots: validateMeld('seq', [c('S', 5), c('S', 6), c('S', 7)]).slots };
+  const p = planExtension(m, [c('S', 4), c('S', 8), c('S', 9)]);
+  assert.ok(p.ok);
+  assert.deepEqual(p.low.map(x => x.rank), [4]);
+  assert.deepEqual(p.high.map(x => x.rank), [8, 9]);
+  const q = planExtension(m, [J(0), c('S', 9)]);
+  assert.deepEqual(q.high.map(x => x.id), ['J0', '0S9']);
+  assert.ok(!planExtension(m, [c('S', 10)]).ok);
+});
+
+function game2() {
   const g = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { rnd: () => 0 });
-  E.startRound(g, Math.random);
+  E.startRound(g);
   return g;
 }
+const cur = g => ({ seat: g.state.turn, id: g.players[g.state.turn].id });
 
-test('раздача: 12 / 13, мост из одной карты, первый ход без добора', () => {
-  const g = setupGame();
-  const st = g.state;
-  const first = (g.dealer + 1) % 2;
-  assert.equal(st.hands[first].length, 13);
-  assert.equal(st.hands[g.dealer].length, 12);
-  assert.equal(st.bridge.length, 1);
-  assert.equal(st.turn, first);
-  assert.equal(st.phase, 'play');
-  assert.throws(() => E.drawDeck(g, g.players[first].id), /уже взяли/);
+test('раздача 12/13, мост из одной карты, первый ход без добора', () => {
+  const g = game2();
+  const { seat, id } = cur(g);
+  assert.equal(g.state.hands[seat].length, 13);
+  assert.equal(g.state.hands[g.dealer].length, 12);
+  assert.equal(g.state.bridge.length, 1);
+  assert.throws(() => E.drawDeck(g, id), /уже взяли/);
 });
 
-test('ход: сброс, добор, взятие моста', () => {
-  const g = setupGame();
-  const p0 = g.players[g.state.turn].id;
-  E.discard(g, p0, g.state.hands[g.state.turn][0].id);
-  assert.equal(g.state.bridge.length, 2);
-  const seat = g.state.turn;
-  const p1 = g.players[seat].id;
-  assert.throws(() => E.discard(g, p1, g.state.hands[seat][0].id), /Сначала/);
+test('мост — только после открытия; забираешь карту и всё после неё', () => {
+  const g = game2();
+  let { seat, id } = cur(g);
+  E.discard(g, id, g.state.hands[seat][0].id);
+  ({ seat, id } = cur(g));
+  assert.throws(() => E.takeBridge(g, id, 0), /после открытия/);
+  g.state.opened[seat] = true;
   const before = g.state.hands[seat].length;
-  E.takeBridge(g, p1, 0);
+  E.takeBridge(g, id, 0);
   assert.equal(g.state.hands[seat].length, before + 2);
   assert.equal(g.state.bridge.length, 0);
 });
 
-test('открытие требует 30 очков, сервер отклоняет чужие карты', () => {
-  const g = setupGame();
-  const seat = g.state.turn;
-  const pid = g.players[seat].id;
-  g.state.hands[seat] = [c('S', 2), c('H', 2), c('D', 2), c('S', 10), c('H', 10), c('D', 10), c('C', 5), c('C', 9)];
-  assert.throws(() => E.meld(g, pid, [['0S2', '0H2', '0D2']]), /30/);
-  assert.throws(() => E.meld(g, pid, [['0S2', '0H2', 'XXX']]), /нет у вас/);
-  assert.throws(() => E.addToMeld(g, pid, 1, ['0C5']), /после открытия/);
-  E.meld(g, pid, [['0S2', '0H2', '0D2'], ['0S10', '0H10', '0D10']]);
+test('открытие 15+15, отказ при 15, чужие карты отклоняются', () => {
+  const g = game2();
+  const { seat, id } = cur(g);
+  g.state.hands[seat] = [c('S', 2), c('H', 2), c('D', 2), c('S', 3), c('H', 3), c('D', 3), c('C', 5), c('C', 9)];
+  const s2 = { type: 'set', cards: ['0S2', '0H2', '0D2'] };
+  const s3 = { type: 'set', cards: ['0S3', '0H3', '0D3'] };
+  assert.throws(() => E.meld(g, id, [s2]), /30/);
+  assert.throws(() => E.meld(g, id, [{ type: 'set', cards: ['0S2', '0H2', 'XX'] }]), /нет у вас/);
+  assert.throws(() => E.addToMeld(g, id, 1, { high: ['0C5'] }), /после открытия/);
+  E.meld(g, id, [s2, s3]);
   assert.equal(g.state.melds.length, 2);
-  assert.ok(g.state.opened[seat]);
-  assert.throws(() => E.addToMeld(g, pid, 1, ['0C5']), /последовател|сет/i);
-  assert.throws(() => E.meld(g, pid, [['0C5']]), /3 карты/);
+  assert.throws(() => E.addToMeld(g, id, 1, { high: ['0C5'] }), /достоинства/);
 });
 
-test('нельзя выложить все карты — нужен сброс; конец раунда и подсчёт', () => {
-  const g = setupGame();
-  const seat = g.state.turn;
+test('замена джокера', () => {
+  const g = game2();
+  const { seat, id } = cur(g);
+  g.state.hands[seat] = [c('S', 10), c('S', 11), J(0), c('S', 12), c('C', 5)];
+  E.meld(g, id, [{ type: 'seq', cards: ['0S10', '0S11', 'J0'] }]);
+  const m = g.state.melds[0];
+  assert.ok(!canSwapJoker(m, 'J0', c('H', 12)).ok);
+  E.swapJoker(g, id, m.id, 'J0', '0S12');
+  assert.ok(g.state.hands[seat].some(x => x.id === 'J0'));
+  assert.equal(m.slots[2].card.id, '0S12');
+});
+
+test('нужен сброс; закрытие: +30 и ×2 за кантраме; в 1-м раунде без выкладок минуса нет', () => {
+  const g = game2();
+  const { seat, id } = cur(g);
   const other = 1 - seat;
-  const pid = g.players[seat].id;
   g.state.hands[seat] = [c('S', 10), c('H', 10), c('D', 10), c('C', 10), c('C', 5)];
   g.state.hands[other] = [J(0), c('S', 1)];
-  assert.throws(() => E.meld(g, pid, [['0S10', '0H10', '0D10', '0C10', '0C5']]), /./);
-  E.meld(g, pid, [['0S10', '0H10', '0D10', '0C10']]);
-  E.discard(g, pid, '0C5');
-  assert.ok(g.state.roundOver);
-  assert.equal(g.state.roundResult.winner, seat);
-  assert.equal(g.players[seat].total, 40);
+  assert.throws(() => E.meld(g, id, [{ type: 'set', cards: ['0S10', '0H10', '0D10', '0C10', '0C5'] }]), /./);
+  E.meld(g, id, [{ type: 'set', cards: ['0S10', '0H10', '0D10', '0C10'] }]);
+  E.discard(g, id, '0C5');
+  const r = g.state.roundResult;
+  assert.equal(r.winner, seat);
+  assert.ok(r.kantrame);
+  assert.equal(g.players[seat].total, (40 + 30) * 2);
+  assert.equal(g.players[other].total, 0, 'первый раунд, нет выкладок — без минуса');
+});
+
+test('во 2-м раунде рука идёт в минус (туз −10, джокер −30)', () => {
+  const g = game2();
+  g.round = 2;
+  const { seat, id } = cur(g);
+  const other = 1 - seat;
+  g.state.hands[seat] = [c('S', 10), c('H', 10), c('D', 10), c('C', 5), c('C', 6)];
+  g.state.hands[other] = [J(0), c('S', 1)];
+  E.meld(g, id, [{ type: 'set', cards: ['0S10', '0H10', '0D10'] }]);
+  E.discard(g, id, '0C5');
+  const id2 = g.players[other].id;
+  E.drawDeck(g, id2);
+  E.discard(g, id2, g.state.hands[other].find(x => !x.joker && x.id !== '0S1').id);
+  g.state.hands[seat] = [c('C', 6)];
+  E.drawDeck(g, id);
+  g.state.hands[seat] = [c('C', 6)];
+  E.discard(g, id, '0C6');
+  assert.ok(!g.state.roundResult.kantrame);
+  assert.equal(g.players[seat].total, 30 + 30);
   assert.equal(g.players[other].total, -40);
 });
 
-test('дополнение чужой последовательности после открытия', () => {
-  const g = setupGame();
-  const seat = g.state.turn;
-  const pid = g.players[seat].id;
-  g.state.hands[seat] = [c('S', 10), c('S', 11), c('S', 12), c('S', 13), c('S', 1), c('C', 5)];
-  E.meld(g, pid, [['0S10', '0S11', '0S12']]);
-  E.addToMeld(g, pid, 1, ['0S13', '0S1']);
-  assert.deepEqual(g.state.melds[0].slots.map(s => s.as), [10, 11, 12, 13, 1]);
+test('колода кончилась — мост перемешан, последняя карта остаётся', () => {
+  const g = game2();
+  let { seat, id } = cur(g);
+  const d = g.state.hands[seat][0];
+  E.discard(g, id, d.id);
+  g.state.deck = [];
+  ({ id } = cur(g));
+  E.drawDeck(g, id);
+  assert.deepEqual(g.state.bridge.map(x => x.id), [d.id]);
+  assert.equal(g.state.deck.length, 0);
 });
 
-test('колода кончилась — мост становится колодой', () => {
-  const g = setupGame();
-  const p0 = g.players[g.state.turn].id;
-  E.discard(g, p0, g.state.hands[g.state.turn][0].id);
-  g.state.deck = [];
-  const p1 = g.players[g.state.turn].id;
-  E.drawDeck(g, p1);
-  assert.equal(g.state.bridge.length, 0);
-  assert.equal(g.state.deck.length, 1);
+test('выбывание игрока и замена ботом', () => {
+  const g = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], { rnd: () => 0 });
+  E.startRound(g);
+  const { seat } = cur(g);
+  E.removePlayer(g, seat);
+  assert.notEqual(g.state.turn, seat);
+  assert.equal(g.state.hands[seat].length, 0);
+  E.replaceWithBot(g, g.state.turn, 'Бот');
+  assert.ok(g.players[g.state.turn].bot);
+});
+
+test('боты доигрывают партию до 1000 без ошибок', () => {
+  for (let n = 2; n <= 8; n += 3) {
+    const g = E.newGame(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, name: 'B' + i, bot: true })));
+    let steps = 0;
+    while (!g.finished && steps < 200000) {
+      if (!g.state || g.state.roundOver) { E.startRound(g); continue; }
+      botStep(g, g.state.turn);
+      steps++;
+    }
+    assert.ok(g.finished, `партия на ${n} не завершилась`);
+    assert.ok(g.winners.length >= 1);
+  }
+});
+
+test('бот находит комбинации', () => {
+  const m = findMelds([c('S', 5), c('S', 6), c('S', 7), c('H', 9), c('D', 9), c('C', 9), c('H', 2)]);
+  assert.equal(m.length, 2);
 });

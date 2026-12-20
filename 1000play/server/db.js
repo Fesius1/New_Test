@@ -1,0 +1,132 @@
+// SQLite: аккаунты, сессии, статистика, разблокировки, история партий, снимки столов.
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from './config.js';
+
+fs.mkdirSync(config.dataDir, { recursive: true });
+export const db = new Database(path.join(config.dataDir, '1000play.sqlite'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id         INTEGER PRIMARY KEY,
+  login      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  pass_hash  TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  banned     INTEGER NOT NULL DEFAULT 0,
+  country    TEXT,
+  settings   TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token      TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stats (
+  user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  games      INTEGER NOT NULL DEFAULT 0,
+  wins       INTEGER NOT NULL DEFAULT 0,
+  rounds     INTEGER NOT NULL DEFAULT 0,
+  round_wins INTEGER NOT NULL DEFAULT 0,
+  kantrame   INTEGER NOT NULL DEFAULT 0,
+  points     INTEGER NOT NULL DEFAULT 0,
+  best_game  INTEGER
+);
+CREATE TABLE IF NOT EXISTS unlocks (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item    TEXT NOT NULL,
+  at      INTEGER NOT NULL,
+  PRIMARY KEY (user_id, item)
+);
+CREATE TABLE IF NOT EXISTS games (
+  id          INTEGER PRIMARY KEY,
+  room        TEXT NOT NULL,
+  finished_at INTEGER NOT NULL,
+  rounds      INTEGER NOT NULL,
+  summary     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rooms (
+  id   TEXT PRIMARY KEY,
+  data TEXT NOT NULL
+);
+`);
+
+const q = {
+  userByLogin: db.prepare('SELECT * FROM users WHERE login = ?'),
+  userById: db.prepare('SELECT * FROM users WHERE id = ?'),
+  insertUser: db.prepare('INSERT INTO users (login, pass_hash, created_at) VALUES (?, ?, ?)'),
+  insertStats: db.prepare('INSERT OR IGNORE INTO stats (user_id) VALUES (?)'),
+  setPassword: db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?'),
+  setBanned: db.prepare('UPDATE users SET banned = ? WHERE id = ?'),
+  setCountry: db.prepare('UPDATE users SET country = ? WHERE id = ?'),
+  setSettings: db.prepare('UPDATE users SET settings = ? WHERE id = ?'),
+  insertSession: db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)'),
+  sessionUser: db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'),
+  deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+  deleteUserSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
+  stats: db.prepare('SELECT * FROM stats WHERE user_id = ?'),
+  unlocks: db.prepare('SELECT item, at FROM unlocks WHERE user_id = ? ORDER BY at'),
+  unlock: db.prepare('INSERT OR IGNORE INTO unlocks (user_id, item, at) VALUES (?, ?, ?)'),
+  addGame: db.prepare('INSERT INTO games (room, finished_at, rounds, summary) VALUES (?, ?, ?, ?)'),
+  history: db.prepare('SELECT * FROM games ORDER BY id DESC LIMIT ?'),
+  leaderboard: db.prepare(`SELECT u.login, s.* FROM stats s JOIN users u ON u.id = s.user_id
+    WHERE s.games > 0 AND u.banned = 0 ORDER BY s.wins DESC, s.points DESC LIMIT 50`),
+  users: db.prepare(`SELECT u.id, u.login, u.created_at, u.banned, u.country, s.games, s.wins, s.points
+    FROM users u LEFT JOIN stats s ON s.user_id = u.id ORDER BY u.id DESC LIMIT 500`),
+  saveRoom: db.prepare('INSERT INTO rooms (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data'),
+  deleteRoom: db.prepare('DELETE FROM rooms WHERE id = ?'),
+  allRooms: db.prepare('SELECT data FROM rooms'),
+};
+
+export const users = {
+  byLogin: login => q.userByLogin.get(login),
+  byId: id => q.userById.get(id),
+  create(login, passHash) {
+    const id = Number(q.insertUser.run(login, passHash, Date.now()).lastInsertRowid);
+    q.insertStats.run(id);
+    return q.userById.get(id);
+  },
+  setPassword: (id, hash) => q.setPassword.run(hash, id),
+  setBanned: (id, banned) => { q.setBanned.run(banned ? 1 : 0, id); if (banned) q.deleteUserSessions.run(id); },
+  setCountry: (id, country) => q.setCountry.run(country, id),
+  settings: u => JSON.parse(u.settings || '{}'),
+  saveSettings: (id, s) => q.setSettings.run(JSON.stringify(s), id),
+  list: () => q.users.all(),
+};
+
+export const sessions = {
+  create: (token, userId) => q.insertSession.run(token, userId, Date.now()),
+  user: token => (token ? q.sessionUser.get(token) : undefined),
+  delete: token => q.deleteSession.run(token),
+};
+
+export const stats = {
+  get: userId => q.stats.get(userId),
+  /** Атомарное приращение счётчиков. */
+  add: db.transaction((userId, delta) => {
+    q.insertStats.run(userId);
+    const cols = Object.keys(delta).filter(k => ['games', 'wins', 'rounds', 'round_wins', 'kantrame', 'points'].includes(k));
+    if (cols.length) db.prepare(`UPDATE stats SET ${cols.map(c => `${c} = ${c} + @${c}`).join(', ')} WHERE user_id = @id`).run({ ...delta, id: userId });
+    if (delta.best_game != null) db.prepare('UPDATE stats SET best_game = MAX(COALESCE(best_game, -1e9), ?) WHERE user_id = ?').run(delta.best_game, userId);
+  }),
+  leaderboard: () => q.leaderboard.all(),
+};
+
+export const unlocks = {
+  list: userId => q.unlocks.all(userId),
+  /** true, если открыто впервые. */
+  add: (userId, item) => q.unlock.run(userId, item, Date.now()).changes > 0,
+};
+
+export const history = {
+  add: (room, rounds, summary) => q.addGame.run(room, Date.now(), rounds, JSON.stringify(summary)),
+  list: (limit = 100) => q.history.all(limit).map(r => ({ ...r, summary: JSON.parse(r.summary) })),
+};
+
+export const roomStore = {
+  save: room => q.saveRoom.run(room.id, JSON.stringify(room)),
+  delete: id => q.deleteRoom.run(id),
+  all: () => q.allRooms.all().map(r => JSON.parse(r.data)),
+};

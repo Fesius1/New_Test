@@ -6,11 +6,18 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "admin-setup": "node server/cli.js",
+    "geo-update": "node server/geo-update.js"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "express": "^5.1.0",
+    "maxmind": "^5.1.1",
     "socket.io": "^4.8.1"
-  }
+  },
+  "type": "module"
 }

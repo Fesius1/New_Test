@@ -1,0 +1,104 @@
+[
+ {
+  "id": "classic-red",
+  "name": "Классическая красная",
+  "file": "classic-red.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-blue",
+  "name": "Кружево: синяя",
+  "file": "classic-blue.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-navy",
+  "name": "Кружево: тёмно-синяя",
+  "file": "classic-navy.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-green",
+  "name": "Кружево: зелёная",
+  "file": "classic-green.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-teal",
+  "name": "Кружево: бирюзовая",
+  "file": "classic-teal.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-maroon",
+  "name": "Кружево: бордовая",
+  "file": "classic-maroon.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-purple",
+  "name": "Кружево: фиолетовая",
+  "file": "classic-purple.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-black",
+  "name": "Кружево: чёрная",
+  "file": "classic-black.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-gray",
+  "name": "Кружево: серая",
+  "file": "classic-gray.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-olive",
+  "name": "Кружево: оливковая",
+  "file": "classic-olive.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-aqua",
+  "name": "Кружево: морская",
+  "file": "classic-aqua.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-fuchsia",
+  "name": "Кружево: фуксия",
+  "file": "classic-fuchsia.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-lime",
+  "name": "Кружево: лаймовая",
+  "file": "classic-lime.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-silver",
+  "name": "Кружево: серебряная",
+  "file": "classic-silver.png",
+  "group": "base"
+ },
+ {
+  "id": "classic-yellow",
+  "name": "Кружево: жёлтая",
+  "file": "classic-yellow.png",
+  "group": "base"
+ },
+ {
+  "id": "lattice-red",
+  "name": "Решётка красная",
+  "file": "lattice-red.svg",
+  "group": "base"
+ },
+ {
+  "id": "lattice-blue",
+  "name": "Решётка синяя",
+  "file": "lattice-blue.svg",
+  "group": "base"
+ }
+]
