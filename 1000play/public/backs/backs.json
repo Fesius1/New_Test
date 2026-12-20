@@ -1,5 +1,23 @@
 [
  {
+  "id": "back-imperial",
+  "name": "Имперская",
+  "file": "back-imperial.webp",
+  "group": "base"
+ },
+ {
+  "id": "back-art-deco",
+  "name": "Ар-деко",
+  "file": "back-art-deco.webp",
+  "group": "base"
+ },
+ {
+  "id": "back-1000",
+  "name": "Тысяча",
+  "file": "back-1000.webp",
+  "group": "base"
+ },
+ {
   "id": "classic-red",
   "name": "Классическая красная",
   "file": "classic-red.png",
@@ -100,5 +118,271 @@
   "name": "Решётка синяя",
   "file": "lattice-blue.svg",
   "group": "base"
+ },
+ {
+  "id": "blessed_move",
+  "name": "Благой ход",
+  "file": "blessed_move.webp",
+  "group": "secret",
+  "achievement": "blessed_move"
+ },
+ {
+  "id": "blitz",
+  "name": "Блиц",
+  "file": "blitz.webp",
+  "group": "achievement",
+  "achievement": "blitz"
+ },
+ {
+  "id": "bridge_builder",
+  "name": "Мостостроитель",
+  "file": "bridge_builder.webp",
+  "group": "achievement",
+  "achievement": "bridge_builder"
+ },
+ {
+  "id": "bridge_close",
+  "name": "Мост в дело",
+  "file": "bridge_close.webp",
+  "group": "achievement",
+  "achievement": "bridge_close"
+ },
+ {
+  "id": "bridge_dragon",
+  "name": "Дракон моста",
+  "file": "bridge_dragon.webp",
+  "group": "secret",
+  "achievement": "bridge_dragon"
+ },
+ {
+  "id": "bridge_madman",
+  "name": "Мостовой безумец",
+  "file": "bridge_madman.webp",
+  "group": "secret",
+  "achievement": "bridge_madman"
+ },
+ {
+  "id": "chaos_tamer",
+  "name": "Покоритель хаоса",
+  "file": "chaos_tamer.webp",
+  "group": "secret",
+  "achievement": "chaos_tamer"
+ },
+ {
+  "id": "circus",
+  "name": "Цирк",
+  "file": "circus.webp",
+  "group": "achievement",
+  "achievement": "circus"
+ },
+ {
+  "id": "closes_500",
+  "name": "Пятьсот закрытий",
+  "file": "closes_500.webp",
+  "group": "achievement",
+  "achievement": "closes_500"
+ },
+ {
+  "id": "comeback",
+  "name": "Камбэк",
+  "file": "comeback.webp",
+  "group": "achievement",
+  "achievement": "comeback"
+ },
+ {
+  "id": "double_kantrame",
+  "name": "Двойное кантраме",
+  "file": "double_kantrame.webp",
+  "group": "achievement",
+  "achievement": "double_kantrame"
+ },
+ {
+  "id": "exact_1000",
+  "name": "Точно в цель",
+  "file": "exact_1000.webp",
+  "group": "achievement",
+  "achievement": "exact_1000"
+ },
+ {
+  "id": "four_aces",
+  "name": "Четыре туза",
+  "file": "four_aces.webp",
+  "group": "achievement",
+  "achievement": "four_aces"
+ },
+ {
+  "id": "full_circle",
+  "name": "Полный круг",
+  "file": "full_circle.webp",
+  "group": "achievement",
+  "achievement": "full_circle"
+ },
+ {
+  "id": "invisible_hand",
+  "name": "Невидимая рука",
+  "file": "invisible_hand.webp",
+  "group": "secret",
+  "achievement": "invisible_hand"
+ },
+ {
+  "id": "kantrame_10",
+  "name": "Мастер кантраме",
+  "file": "kantrame_10.webp",
+  "group": "achievement",
+  "achievement": "kantrame_10"
+ },
+ {
+  "id": "no_minus",
+  "name": "Без минусов",
+  "file": "no_minus.webp",
+  "group": "achievement",
+  "achievement": "no_minus"
+ },
+ {
+  "id": "overshoot",
+  "name": "Перелёт",
+  "file": "overshoot.webp",
+  "group": "achievement",
+  "achievement": "overshoot"
+ },
+ {
+  "id": "phoenix",
+  "name": "Феникс",
+  "file": "phoenix.webp",
+  "group": "achievement",
+  "achievement": "phoenix"
+ },
+ {
+  "id": "pickpocket",
+  "name": "Карманник",
+  "file": "pickpocket.webp",
+  "group": "achievement",
+  "achievement": "pickpocket"
+ },
+ {
+  "id": "points_100000",
+  "name": "Сто тысяч",
+  "file": "points_100000.webp",
+  "group": "achievement",
+  "achievement": "points_100000"
+ },
+ {
+  "id": "quick_exit",
+  "name": "Быстрый выход",
+  "file": "quick_exit.webp",
+  "group": "achievement",
+  "achievement": "quick_exit"
+ },
+ {
+  "id": "region-AE",
+  "name": "Дубай",
+  "file": "region-AE.webp",
+  "group": "region",
+  "region": "AE"
+ },
+ {
+  "id": "region-AM",
+  "name": "Армения",
+  "file": "region-AM.webp",
+  "group": "region",
+  "region": "AM"
+ },
+ {
+  "id": "region-BY",
+  "name": "Беларусь",
+  "file": "region-BY.webp",
+  "group": "region",
+  "region": "BY"
+ },
+ {
+  "id": "region-CN",
+  "name": "Китай",
+  "file": "region-CN.webp",
+  "group": "region",
+  "region": "CN"
+ },
+ {
+  "id": "region-GE",
+  "name": "Тбилиси",
+  "file": "region-GE.webp",
+  "group": "region",
+  "region": "GE"
+ },
+ {
+  "id": "region-KZ",
+  "name": "Астана",
+  "file": "region-KZ.webp",
+  "group": "region",
+  "region": "KZ"
+ },
+ {
+  "id": "region-RU",
+  "name": "Москва",
+  "file": "region-RU.webp",
+  "group": "region",
+  "region": "RU"
+ },
+ {
+  "id": "region-TH",
+  "name": "Таиланд",
+  "file": "region-TH.webp",
+  "group": "region",
+  "region": "TH"
+ },
+ {
+  "id": "region-TR",
+  "name": "Стамбул",
+  "file": "region-TR.webp",
+  "group": "region",
+  "region": "TR"
+ },
+ {
+  "id": "region-UZ",
+  "name": "Самарканд",
+  "file": "region-UZ.webp",
+  "group": "region",
+  "region": "UZ"
+ },
+ {
+  "id": "region-world",
+  "name": "Путешественник",
+  "file": "region-world.webp",
+  "group": "region",
+  "region": "*"
+ },
+ {
+  "id": "rout",
+  "name": "Разгром",
+  "file": "rout.webp",
+  "group": "achievement",
+  "achievement": "rout"
+ },
+ {
+  "id": "streak_5",
+  "name": "Непобедимый",
+  "file": "streak_5.webp",
+  "group": "achievement",
+  "achievement": "streak_5"
+ },
+ {
+  "id": "unexpected_rescue",
+  "name": "Неожиданное спасение",
+  "file": "unexpected_rescue.webp",
+  "group": "secret",
+  "achievement": "unexpected_rescue"
+ },
+ {
+  "id": "wins_100",
+  "name": "Сотня побед",
+  "file": "wins_100.webp",
+  "group": "achievement",
+  "achievement": "wins_100"
+ },
+ {
+  "id": "wins_50",
+  "name": "Полсотни",
+  "file": "wins_50.webp",
+  "group": "achievement",
+  "achievement": "wins_50"
  }
 ]

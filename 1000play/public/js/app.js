@@ -72,7 +72,7 @@ const emit = (event, payload = {}) => new Promise(resolve => {
 // ---------- профиль и оформление ----------
 function setProfile(p) {
   app.profile = p;
-  setCatalog({ decks: p.decks, backs: p.backs });
+  setCatalog({ decks: p.decks, backs: p.backs, tables: p.tables });
   applySettings(p.settings);
   setSound(p.settings.sound);
   $('btnSound').textContent = soundOn() ? '🔊' : '🔇';
@@ -104,7 +104,8 @@ const modals = {
     const got = p.achievements.filter(a => a.unlocked).length;
     const ach = p.achievements.map(a => {
       const hidden = a.secret && !a.unlocked;
-      return `<div class="ach r-${a.rarity || 'common'} ${a.unlocked ? '' : 'locked'}"><span class="dot" title="${RARITY[a.rarity] || ''}"></span>
+      const icon = a.badge && !hidden ? `<img class="badge" src="/badges/${a.id}.webp" alt="">` : `<span class="dot" title="${RARITY[a.rarity] || ''}"></span>`;
+      return `<div class="ach r-${a.rarity || 'common'} ${a.unlocked ? '' : 'locked'}">${icon}
         <div class="grow"><b>${hidden ? '???' : esc(a.name)}</b><div class="small muted">${hidden ? 'Секретное достижение' : esc(a.desc)}</div></div>
         ${a.unlocked ? '✓' : ''}</div>`;
     }).join('');
@@ -130,6 +131,7 @@ const modals = {
     const sample = [{ id: 'a', suit: 'S', rank: 1 }, { id: 'b', suit: 'H', rank: 13 }, { id: 'c', suit: 'D', rank: 12 }, { id: 'd', suit: 'C', rank: 11 }, { id: 'e', joker: true, color: 'red' }];
     openModal(`<h2>Оформление</h2>
       <h3>Колода</h3><div id="deckList" class="stack"></div>
+      <h3 style="margin-top:1rem">Стол</h3><div id="tableList" class="gallery tables"></div>
       <h3 style="margin-top:1rem">Рубашка</h3><div id="backList" class="gallery"></div>
       <label class="row" style="margin-top:1rem"><input type="checkbox" id="soundToggle" ${p.settings.sound ? 'checked' : ''}> Звук</label>
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Готово</button></div>`);
@@ -148,6 +150,21 @@ const modals = {
       b.onclick = async () => { await saveSettings({ deck: d.id }); modals.settings(); };
       deckList.appendChild(b);
     }
+    const tableList = $('tableList');
+    for (const t of p.tables || []) {
+      const item = document.createElement('button');
+      item.className = 'item' + (t.id === p.settings.table ? ' active' : '') + (t.unlocked ? '' : ' locked');
+      const thumb = document.createElement('span');
+      thumb.className = 'table-thumb';
+      thumb.style.backgroundImage = `url("/tables/${t.file}")`;
+      const cap = document.createElement('span');
+      const ach = p.achievements.find(a => a.id === t.achievement);
+      cap.textContent = t.unlocked ? t.name : `🔒 ${t.name}`;
+      item.title = t.unlocked ? '' : `Откроется за достижение «${ach?.name}»: ${ach?.desc}`;
+      item.append(thumb, cap);
+      if (t.unlocked) item.onclick = async () => { await saveSettings({ table: t.id }); modals.settings(); };
+      tableList.appendChild(item);
+    }
     const backList = $('backList');
     for (const bk of p.backs) {
       const item = document.createElement('button');
@@ -155,6 +172,10 @@ const modals = {
       item.appendChild(backEl(bk.id));
       const cap = document.createElement('span');
       cap.textContent = bk.unlocked ? bk.name : `🔒 ${bk.name}`;
+      if (!bk.unlocked) {
+        const ach = p.achievements.find(a => a.id === bk.achievement);
+        item.title = bk.region ? 'Региональная — откроется при входе из этой страны' : ach && !ach.secret ? `За достижение «${ach.name}»: ${ach.desc}` : 'Секретное достижение';
+      }
       item.appendChild(cap);
       if (bk.unlocked) item.onclick = async () => { await saveSettings({ back: bk.id }); modals.settings(); };
       backList.appendChild(item);

@@ -1,0 +1,122 @@
+// Импорт графики (архив из ТЗ docs/art-brief.md) в public/: сжатие в WebP под размеры экрана и описания JSON.
+//   node tools/import-art.js <папка с распакованным архивом>
+// Ожидаемые подпапки: deck/ (AS.png…KC.png, JOKER_BLACK.png, JOKER_RED.png), backs/, tables/, badges/.
+// Оригиналы в репозиторий не кладутся — только сжатые копии.
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+import { ACHIEVEMENTS } from '../server/achievements.js';
+
+const src = process.argv[2];
+if (!src || !fs.existsSync(src)) { console.error('Укажите папку с распакованным архивом'); process.exit(1); }
+const pub = new URL('../public/', import.meta.url).pathname;
+const CARD = { width: 450, height: 654 };
+
+async function webp(from, to, resize, quality) {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  await sharp(from).resize({ ...resize, fit: 'fill' }).webp({ quality, effort: 5 }).toFile(to);
+  return fs.statSync(to).size;
+}
+const kb = n => `${Math.round(n / 1024)} КБ`;
+
+// ---------- колода ----------
+async function deck() {
+  const dir = path.join(src, 'deck');
+  if (!fs.existsSync(dir)) return;
+  const out = path.join(pub, 'decks', 'russian');
+  const faces = {};
+  let total = 0;
+  const ranks = { A: 1, J: 11, Q: 12, K: 13 };
+  for (const suit of ['S', 'H', 'D', 'C']) {
+    for (const r of ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']) {
+      const file = `${r}${suit}.webp`;
+      total += await webp(path.join(dir, `${r}${suit}.png`), path.join(out, file), CARD, 86);
+      faces[suit + (ranks[r] || Number(r))] = file;
+    }
+  }
+  for (const j of ['JOKER_BLACK', 'JOKER_RED']) {
+    total += await webp(path.join(dir, `${j}.png`), path.join(out, `${j}.webp`), CARD, 86);
+    faces[j] = `${j}.webp`;
+  }
+  fs.writeFileSync(path.join(out, 'deck.json'), JSON.stringify({ name: 'Русская классическая', attribution: 'Оригинальная графика проекта', faces }, null, 1));
+  console.log(`Колода: 54 карты, ${kb(total)}`);
+}
+
+// ---------- рубашки ----------
+const BASE_NAMES = { 'back-imperial': 'Имперская', 'back-art-deco': 'Ар-деко', 'back-1000': 'Тысяча' };
+const REGIONS = {
+  RU: 'Москва', TH: 'Таиланд', AE: 'Дубай', TR: 'Стамбул', KZ: 'Астана', GE: 'Тбилиси',
+  AM: 'Армения', UZ: 'Самарканд', BY: 'Беларусь', CN: 'Китай', world: 'Путешественник',
+};
+async function backs() {
+  const dir = path.join(src, 'backs');
+  if (!fs.existsSync(dir)) return;
+  const listFile = path.join(pub, 'backs', 'backs.json');
+  const list = JSON.parse(fs.readFileSync(listFile, 'utf8')).filter(b => b.group === 'base' && !BASE_NAMES[b.id]);
+  const added = [];
+  let total = 0;
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.png')).sort()) {
+    const id = name.replace(/\.png$/, '');
+    const file = `${id}.webp`;
+    total += await webp(path.join(dir, name), path.join(pub, 'backs', file), CARD, 82);
+    if (BASE_NAMES[id]) added.unshift({ id, name: BASE_NAMES[id], file, group: 'base' });
+    else if (id.startsWith('region-')) {
+      const code = id.slice(7);
+      added.push({ id, name: REGIONS[code] || code, file, group: 'region', region: code === 'world' ? '*' : code });
+    } else {
+      const a = ACHIEVEMENTS.find(x => x.id === id);
+      if (!a) { console.warn('Рубашка без достижения:', id); continue; }
+      added.push({ id, name: a.name, file, group: a.secret ? 'secret' : 'achievement', achievement: id });
+    }
+  }
+  const base = added.filter(b => b.group === 'base');
+  const rest = added.filter(b => b.group !== 'base');
+  fs.writeFileSync(listFile, JSON.stringify([...base, ...list, ...rest], null, 1));
+  console.log(`Рубашки: ${added.length} новых, ${kb(total)}`);
+}
+
+// ---------- столы ----------
+const TABLE_NAMES = {
+  'felt-green': 'Зелёное сукно', 'felt-blue': 'Синее сукно', 'felt-burgundy': 'Бордовое сукно', oak: 'Дубовый стол',
+  walnut: 'Ореховый стол', tavern: 'Старый трактирный', grandma: 'Бабушкина скатерть', veranda: 'Дачная веранда',
+  leather: 'Кожаный кабинет', marble: 'Мраморный зал', casino: 'Казино', train: 'Купе поезда', beach: 'Пляж',
+  newyear: 'Новогодний стол', space: 'Космос',
+};
+async function tables() {
+  const dir = path.join(src, 'tables');
+  if (!fs.existsSync(dir)) return;
+  const list = [];
+  let total = 0;
+  for (const [id, name] of Object.entries(TABLE_NAMES)) {
+    const from = path.join(dir, `${id}.jpg`);
+    if (!fs.existsSync(from)) continue;
+    const file = `${id}.webp`;
+    total += await webp(from, path.join(pub, 'tables', file), { width: 1920, height: 1200 }, 74);
+    const a = ACHIEVEMENTS.find(x => x.table === id);
+    // Яркость фона → сила затемнения, чтобы светлый текст интерфейса читался на любом столе.
+    const { channels } = await sharp(from).stats();
+    const lum = (0.2126 * channels[0].mean + 0.7152 * channels[1].mean + 0.0722 * channels[2].mean) / 255;
+    const dim = +Math.min(0.6, Math.max(0.1, (lum - 0.15) * 0.9)).toFixed(2);
+    list.push({ id, name, file, dim, ...(a ? { achievement: a.id } : {}) });
+  }
+  fs.writeFileSync(path.join(pub, 'tables', 'tables.json'), JSON.stringify(list, null, 1));
+  console.log(`Столы: ${list.length}, ${kb(total)}`);
+}
+
+// ---------- значки достижений ----------
+async function badges() {
+  const dir = path.join(src, 'badges');
+  if (!fs.existsSync(dir)) return;
+  let n = 0;
+  let total = 0;
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.png'))) {
+    total += await webp(path.join(dir, name), path.join(pub, 'badges', name.replace(/\.png$/, '.webp')), { width: 128, height: 128 }, 85);
+    n++;
+  }
+  console.log(`Значки: ${n}, ${kb(total)}`);
+}
+
+await deck();
+await backs();
+await tables();
+await badges();

@@ -1,0 +1,106 @@
+[
+ {
+  "id": "felt-green",
+  "name": "Зелёное сукно",
+  "file": "felt-green.webp",
+  "dim": 0.1
+ },
+ {
+  "id": "felt-blue",
+  "name": "Синее сукно",
+  "file": "felt-blue.webp",
+  "dim": 0.1,
+  "achievement": "t_newcomer"
+ },
+ {
+  "id": "felt-burgundy",
+  "name": "Бордовое сукно",
+  "file": "felt-burgundy.webp",
+  "dim": 0.1,
+  "achievement": "t_lodger"
+ },
+ {
+  "id": "oak",
+  "name": "Дубовый стол",
+  "file": "oak.webp",
+  "dim": 0.34,
+  "achievement": "t_carpenter"
+ },
+ {
+  "id": "walnut",
+  "name": "Ореховый стол",
+  "file": "walnut.webp",
+  "dim": 0.1,
+  "achievement": "t_cabinetmaker"
+ },
+ {
+  "id": "tavern",
+  "name": "Старый трактирный",
+  "file": "tavern.webp",
+  "dim": 0.1,
+  "achievement": "t_innkeeper"
+ },
+ {
+  "id": "grandma",
+  "name": "Бабушкина скатерть",
+  "file": "grandma.webp",
+  "dim": 0.34,
+  "achievement": "t_tea"
+ },
+ {
+  "id": "veranda",
+  "name": "Дачная веранда",
+  "file": "veranda.webp",
+  "dim": 0.57,
+  "achievement": "t_dacha"
+ },
+ {
+  "id": "leather",
+  "name": "Кожаный кабинет",
+  "file": "leather.webp",
+  "dim": 0.1,
+  "achievement": "t_gentleman"
+ },
+ {
+  "id": "marble",
+  "name": "Мраморный зал",
+  "file": "marble.webp",
+  "dim": 0.6,
+  "achievement": "t_marble"
+ },
+ {
+  "id": "casino",
+  "name": "Казино",
+  "file": "casino.webp",
+  "dim": 0.1,
+  "achievement": "t_highroller"
+ },
+ {
+  "id": "train",
+  "name": "Купе поезда",
+  "file": "train.webp",
+  "dim": 0.42,
+  "achievement": "t_fellow"
+ },
+ {
+  "id": "beach",
+  "name": "Пляж",
+  "file": "beach.webp",
+  "dim": 0.45,
+  "achievement": "t_summer"
+ },
+ {
+  "id": "newyear",
+  "name": "Новогодний стол",
+  "file": "newyear.webp",
+  "dim": 0.1,
+  "achievement": "t_newyear"
+ },
+ {
+  "id": "space",
+  "name": "Космос",
+  "file": "space.webp",
+  "dim": 0.1,
+  "achievement": "t_veteran"
+ }
+]

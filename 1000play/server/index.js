@@ -17,6 +17,10 @@ await initGeo();
 
 const PUBLIC = path.join(config.root, 'public');
 const BACKS = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'backs', 'backs.json'), 'utf8'));
+const TABLES = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'tables', 'tables.json'), 'utf8'));
+const BADGES = new Set(fs.readdirSync(path.join(PUBLIC, 'badges')).map(f => f.replace(/\.webp$/, '')));
+const SECRET = new Set(ACHIEVEMENTS.filter(a => a.secret).map(a => a.id));
+const DEFAULT_SETTINGS = { deck: 'russian', back: 'back-imperial', table: 'felt-green', sound: true };
 const DECKS = fs.readdirSync(path.join(PUBLIC, 'decks')).filter(d => fs.existsSync(path.join(PUBLIC, 'decks', d, 'deck.json')));
 
 const app = express();
@@ -66,17 +70,21 @@ function touchRegion(user, ip) {
 function profile(user) {
   const own = unlocks.list(user.id).map(u => u.item);
   const has = new Set(own);
-  const backs = BACKS.map(b => ({
-    ...b,
-    unlocked: b.group === 'base' || (b.achievement && has.has('ach:' + b.achievement)) ||
-      (b.region && (has.has('region:' + b.region))),
-  }));
+  const opened = item => item.group === 'base' || (!item.achievement && !item.region) ||
+    (item.achievement && has.has('ach:' + item.achievement)) || (item.region && has.has('region:' + item.region));
+  const backs = BACKS.map(b => {
+    const unlocked = opened(b);
+    // Секретные рубашки не выдают название секретного достижения, пока оно не получено.
+    return { ...b, unlocked, ...(b.group === 'secret' && !unlocked ? { name: '???' } : {}) };
+  });
+  const tables = TABLES.map(t => ({ ...t, unlocked: opened(t) }));
   return {
     user: { id: user.id, login: user.login, admin: auth.isAdmin(user), country: user.country, telegram: users.hasTelegram(user.id) },
-    settings: { deck: 'classic', back: 'classic-red', sound: true, ...users.settings(user) },
+    settings: { ...DEFAULT_SETTINGS, ...users.settings(user) },
     stats: stats.get(user.id),
-    achievements: ACHIEVEMENTS.map(a => ({ ...a, unlocked: has.has('ach:' + a.id) })),
+    achievements: ACHIEVEMENTS.map(a => ({ ...a, unlocked: has.has('ach:' + a.id), badge: BADGES.has(a.id) })),
     backs,
+    tables,
     botLevels: BOT_LEVELS,
     decks: DECKS.map(id => ({ id, ...JSON.parse(fs.readFileSync(path.join(PUBLIC, 'decks', id, 'deck.json'), 'utf8')) })),
   };
@@ -147,7 +155,7 @@ app.post('/api/settings', api(async req => {
   const user = needUser(req);
   const p = profile(user);
   const s = { ...p.settings };
-  const { deck, back, sound } = req.body || {};
+  const { deck, back, table, sound } = req.body || {};
   if (deck !== undefined) {
     if (!DECKS.includes(deck)) throw new auth.AuthError('Нет такой колоды');
     s.deck = deck;
@@ -157,6 +165,12 @@ app.post('/api/settings', api(async req => {
     if (!b) throw new auth.AuthError('Нет такой рубашки');
     if (!b.unlocked) throw new auth.AuthError('Эта рубашка ещё не открыта');
     s.back = back;
+  }
+  if (table !== undefined) {
+    const t = p.tables.find(x => x.id === table);
+    if (!t) throw new auth.AuthError('Нет такого стола');
+    if (!t.unlocked) throw new auth.AuthError('Этот стол ещё не открыт');
+    s.table = table;
   }
   if (sound !== undefined) s.sound = !!sound;
   users.saveSettings(user.id, s);

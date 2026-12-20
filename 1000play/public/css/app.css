@@ -19,7 +19,13 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
-  background: radial-gradient(ellipse at 50% 30%, var(--felt) 0%, var(--felt-dark) 75%) fixed;
+  /* Стол: картинка выбранного стола с затемнением (сила — по яркости стола) и виньеткой по краям. */
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, .45) 100%),
+    linear-gradient(rgba(0, 0, 0, var(--table-dim, 0)), rgba(0, 0, 0, var(--table-dim, 0))),
+    var(--table-image, none) center / cover no-repeat,
+    radial-gradient(ellipse at 50% 30%, var(--felt) 0%, var(--felt-dark) 75%);
+  background-attachment: fixed;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -67,7 +73,7 @@ button.danger { color: var(--danger); }
 @keyframes sway { 50% { transform: rotate(6deg) scale(1.04); } }
 
 /* Лобби */
-.lobby { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; padding: 1rem; max-width: 1100px; margin: 0 auto; }
+.lobby { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; padding: 1rem; max-width: 1100px; margin: 0 auto; }
 .room-list { display: flex; flex-direction: column; gap: .5rem; }
 .room { display: flex; align-items: center; gap: .8rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: var(--r); }
 .room .info { flex: 1; min-width: 0; }
@@ -180,7 +186,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; }
 
 @media (max-width: 760px) {
   :root { --cw: 52px; font-size: 15px; }
-  .lobby { grid-template-columns: 1fr; padding: .6rem; }
+  .lobby { grid-template-columns: minmax(0, 1fr); padding: .6rem; }
   .bar { padding: .25rem .4rem; gap: .1rem; }
   .game .bar { flex-wrap: nowrap; overflow-x: auto; }
   .bar button.ghost { padding: .3rem .4rem; font-size: .85rem; white-space: nowrap; }
@@ -202,3 +208,14 @@ html.tg body {
   padding-bottom: var(--tg-safe-area-inset-bottom, 0px);
 }
 html.tg .game { height: calc(100dvh - var(--tg-safe-area-inset-top, 0px) - var(--tg-content-safe-area-inset-top, 0px) - var(--tg-safe-area-inset-bottom, 0px)); }
+
+.gallery.tables { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.table-thumb { width: 112px; height: 70px; border-radius: 8px; background: center / cover no-repeat; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+.ach img.badge { width: 40px; height: 40px; flex: none; }
+.ach.locked img.badge { filter: grayscale(1); }
+
+/* Ничего не должно распирать экран телефона по ширине */
+select { max-width: 100%; text-overflow: ellipsis; }
+#botControls { flex-wrap: wrap; min-width: 0; }
+.panel { min-width: 0; }
+.row > input { min-width: 0; flex: 1; }

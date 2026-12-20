@@ -1,15 +1,22 @@
 // Отрисовка карт по выбранной колоде (папка с картинками + deck.json) и рубашке.
-const state = { decks: [], backs: [], deck: null, back: null };
+const state = { decks: [], backs: [], tables: [], deck: null, back: null };
 
-export function setCatalog({ decks, backs }) {
+export function setCatalog({ decks, backs, tables = [] }) {
   state.decks = decks;
   state.backs = backs;
+  state.tables = tables;
 }
 
-export function applySettings({ deck, back }) {
+export function applySettings({ deck, back, table }) {
   state.deck = state.decks.find(d => d.id === deck) || state.decks[0];
   state.back = state.backs.find(b => b.id === back) || state.backs[0];
-  document.documentElement.style.setProperty('--back-image', `url("${backUrl(state.back?.id)}")`);
+  const root = document.documentElement.style;
+  root.setProperty('--back-image', `url("${backUrl(state.back?.id)}")`);
+  const t = state.tables.find(x => x.id === table) || state.tables[0];
+  if (t) {
+    root.setProperty('--table-image', `url("/tables/${t.file}")`);
+    root.setProperty('--table-dim', t.dim ?? 0.2);
+  }
 }
 
 export const backUrl = id => {
