@@ -10,6 +10,7 @@ import { users, stats, unlocks } from './db.js';
 import { initGeo, countryOf, regionUnlock } from './geo.js';
 import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
+import { BOT_LEVELS } from './bot/index.js';
 
 await initGeo();
 
@@ -63,6 +64,7 @@ function profile(user) {
     stats: stats.get(user.id),
     achievements: ACHIEVEMENTS.map(a => ({ ...a, unlocked: has.has('ach:' + a.id) })),
     backs,
+    botLevels: BOT_LEVELS,
     decks: DECKS.map(id => ({ id, ...JSON.parse(fs.readFileSync(path.join(PUBLIC, 'decks', id, 'deck.json'), 'utf8')) })),
   };
 }

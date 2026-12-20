@@ -1,0 +1,252 @@
+// Боты пяти уровней. Все играют только через функции движка — так же, как люди, без подглядывания в чужие руки.
+//  1 Новичок      — берёт из колоды, выкладывает очевидное, сбрасывает почти наугад.
+//  2 Любитель     — жадно собирает комбинации, без моста и замен джокеров.
+//  3 Опытный      — подкладывает к чужим выкладкам, меняет джокеров, берёт верх моста.
+//  4 Мастер       — оценка руки с подсчётом вышедших карт, глубокий мост, опасные сбросы, концовка.
+//  5 Гроссмейстер — то же, плюс веса, подобранные самообучением, и игра на кантраме.
+import fs from 'node:fs';
+import * as E from '../engine.js';
+import { OPEN_MIN, planExtension, canSwapJoker, handPenalty, rankValue } from '../../shared/rules.js';
+import { bestMelds, potential, visibleCounts, fitsTable } from '../../shared/analysis.js';
+
+export const BOT_LEVELS = [
+  { level: 1, name: 'Новичок' },
+  { level: 2, name: 'Любитель' },
+  { level: 3, name: 'Опытный' },
+  { level: 4, name: 'Мастер' },
+  { level: 5, name: 'Гроссмейстер' },
+];
+export const DEFAULT_LEVEL = 3;
+
+/** Веса оценки руки. Уровень 4 — ручная настройка, уровень 5 — результат обучения (bot/weights.json). */
+export const BASE_WEIGHTS = {
+  meld: 1.0,        // очки готовых комбинаций
+  pair: 6,          // пара одного достоинства
+  run: 6,           // две соседние карты одной масти
+  gap: 3,           // карты через одну
+  joker: 18,        // джокер на руках
+  risk: 0.5,        // вес штрафа за карты на руках (умножается на близость конца раунда)
+  danger: 6,        // сброс карты, которую соперник подложит
+  deck: 4,          // ожидаемая польза карты из колоды
+  bridgeCard: 2.5,  // цена каждой лишней карты, взятой из моста
+  holdKantrame: 0,  // >0 — придерживать открытие ради кантраме
+};
+
+function loadTrained() {
+  try {
+    return { ...BASE_WEIGHTS, ...JSON.parse(fs.readFileSync(new URL('./weights.json', import.meta.url), 'utf8')) };
+  } catch {
+    return { ...BASE_WEIGHTS, holdKantrame: 1 };
+  }
+}
+let TRAINED = loadTrained();
+/** Для обучения: подменить веса уровня 5. */
+export const setTrainedWeights = w => { TRAINED = { ...BASE_WEIGHTS, ...w }; };
+export const trainedWeights = () => ({ ...TRAINED });
+
+// ---------------- общие помощники ----------------
+
+const tryAct = fn => {
+  try { fn(); return true; } catch (e) { if (e instanceof E.GameError) return false; throw e; }
+};
+
+/** Насколько близок конец раунда (0…1): по самой маленькой руке среди открывшихся соперников. */
+function endRisk(game, seat) {
+  const st = game.state;
+  let min = 99;
+  game.players.forEach((p, i) => {
+    if (i !== seat && !p.out && st.opened[i]) min = Math.min(min, st.hands[i].length);
+  });
+  if (min <= 2) return 1;
+  if (min <= 4) return 0.7;
+  if (min <= 7) return 0.45;
+  return min === 99 ? 0.15 : 0.3;
+}
+
+/** Не оставлять руку пустой: должна остаться карта на сброс. */
+function keepOneCard(melds, handSize) {
+  let used = melds.reduce((a, m) => a + m.cards.length, 0);
+  if (used < handSize) return melds;
+  // Сначала пробуем снять крайнюю карту с длинной комбинации, иначе убираем самую дешёвую.
+  const out = melds.map(m => ({ ...m, cards: [...m.cards] }));
+  const long = out.filter(m => m.cards.length >= 4).sort((a, b) => a.value - b.value)[0];
+  if (long) { long.cards.pop(); return out; }
+  out.sort((a, b) => a.value - b.value).shift();
+  used = out.reduce((a, m) => a + m.cards.length, 0);
+  return used < handSize ? out : [];
+}
+
+const toGroups = melds => melds.map(m => ({ type: m.type, cards: m.cards.map(c => c.id) }));
+
+function swapJokers(game, seat) {
+  const st = game.state;
+  const p = game.players[seat];
+  for (const m of st.melds) {
+    for (const s of [...m.slots]) {
+      if (!s.card.joker) continue;
+      const card = st.hands[seat].find(c => canSwapJoker(m, s.card.id, c).ok);
+      if (card) E.swapJoker(game, p.id, m.id, s.card.id, card.id);
+    }
+  }
+}
+
+function layOff(game, seat, { jokers = false, keep = 1, filter = () => true } = {}) {
+  const st = game.state;
+  const p = game.players[seat];
+  const hand = st.hands[seat];
+  let progress = true;
+  while (progress && hand.length > keep) {
+    progress = false;
+    for (const card of [...hand]) {
+      if (hand.length <= keep) break;
+      if (card.joker && !jokers) continue;
+      if (!filter(card)) continue;
+      for (const m of st.melds) {
+        const plan = planExtension(m, [card]);
+        if (plan.ok && tryAct(() => E.addToMeld(game, p.id, m.id, { low: plan.low.map(c => c.id), high: plan.high.map(c => c.id) }))) {
+          progress = true;
+          break;
+        }
+      }
+    }
+  }
+}
+
+// ---------------- уровни 1–3: простые правила ----------------
+
+function simpleUsefulness(card, hand) {
+  if (card.joker) return 1000;
+  let u = 0;
+  for (const o of hand) {
+    if (o === card || o.joker) continue;
+    if (o.rank === card.rank && o.suit !== card.suit) u += 3;
+    if (o.suit === card.suit) {
+      const d = Math.min((o.rank - card.rank + 13) % 13, (card.rank - o.rank + 13) % 13);
+      if (d === 1) u += 3; else if (d === 2) u += 1;
+    }
+  }
+  return u * 20 - rankValue(card.rank);
+}
+
+function simpleStep(game, seat, level, rnd) {
+  const st = game.state;
+  const p = game.players[seat];
+  const hand = st.hands[seat];
+
+  if (st.phase === 'draw') {
+    if (level >= 3 && st.opened[seat]) {
+      const top = st.bridge[st.bridge.length - 1];
+      const withTop = bestMelds([...hand, top], { maxJokers: 0 });
+      if (withTop.used.has(top.id)) return E.takeBridge(game, p.id, st.bridge.length - 1);
+    }
+    return E.drawDeck(game, p.id, rnd);
+  }
+
+  if (level >= 3 && st.opened[seat]) swapJokers(game, seat);
+
+  let best = bestMelds(hand, { maxJokers: level === 1 ? 0 : st.opened[seat] ? 0 : 2 });
+  let melds = keepOneCard(best.melds, hand.length);
+  const total = melds.reduce((a, m) => a + m.value, 0);
+  if (melds.length && (st.opened[seat] || total >= OPEN_MIN)) E.meld(game, p.id, toGroups(melds));
+
+  if (st.opened[seat] && level >= 2) {
+    const own = level === 2 ? card => st.melds.some(m => m.owner === seat && planExtension(m, [card]).ok) : () => true;
+    layOff(game, seat, { jokers: level >= 3 && hand.length <= 2, filter: own });
+  }
+
+  let card;
+  if (level === 1) {
+    const pool = hand.filter(c => !c.joker);
+    card = (pool.length ? pool : hand)[Math.floor(rnd() * (pool.length || hand.length))];
+  } else {
+    card = [...hand].sort((a, b) => simpleUsefulness(a, hand) - simpleUsefulness(b, hand))[0];
+  }
+  return E.discard(game, p.id, card.id);
+}
+
+// ---------------- уровни 4–5: оценка руки ----------------
+
+/** Оценка руки: готовые комбинации + потенциал − риск штрафа. */
+function evaluate(hand, ctx) {
+  const b = bestMelds(hand, { nodeLimit: 1500 });
+  let dead = 0;
+  for (const c of b.rest) dead += c.joker ? 0 : (ctx.opened && fitsTable(c, ctx.melds) ? 0 : handPenalty(c));
+  const w = ctx.w;
+  return w.meld * b.value + potential(b.rest, ctx.seen, w) - w.risk * ctx.risk * dead;
+}
+
+function discardDanger(card, ctx) {
+  if (card.joker) return 100;
+  let d = 0;
+  if (fitsTable(card, ctx.melds)) d += 1;
+  return d * (1 + rankValue(card.rank) / 10);
+}
+
+function smartStep(game, seat, level, rnd) {
+  const st = game.state;
+  const p = game.players[seat];
+  const hand = st.hands[seat];
+  const w = level >= 5 ? TRAINED : BASE_WEIGHTS;
+  const ctx = {
+    w,
+    opened: st.opened[seat],
+    melds: st.melds,
+    seen: visibleCounts(st, seat),
+    risk: endRisk(game, seat),
+  };
+
+  if (st.phase === 'draw') {
+    if (ctx.opened && st.bridge.length) {
+      const base = evaluate(hand, ctx);
+      let bestIdx = -1;
+      let bestGain = w.deck;
+      const from = Math.max(0, st.bridge.length - 12);
+      for (let i = st.bridge.length - 1; i >= from; i--) {
+        const taken = st.bridge.slice(i);
+        const gain = evaluate([...hand, ...taken], ctx) - base - w.bridgeCard * (taken.length - 1) * (0.5 + ctx.risk);
+        if (gain > bestGain) { bestGain = gain; bestIdx = i; }
+      }
+      if (bestIdx >= 0) return E.takeBridge(game, p.id, bestIdx);
+    }
+    return E.drawDeck(game, p.id, rnd);
+  }
+
+  if (ctx.opened) swapJokers(game, seat);
+
+  // Комбинации.
+  const best = bestMelds(hand);
+  let melds = keepOneCard(best.melds, hand.length);
+  const total = melds.reduce((a, m) => a + m.value, 0);
+  const leftAfter = hand.length - melds.reduce((a, m) => a + m.cards.length, 0);
+  const canClose = leftAfter === 1;
+  if (melds.length && (ctx.opened || total >= OPEN_MIN)) {
+    // Гроссмейстер может придержать открытие, если до кантраме рукой подать и соперники далеко.
+    const hold = !ctx.opened && !canClose && w.holdKantrame > 0 && leftAfter <= 1 + Math.round(w.holdKantrame) && ctx.risk < 0.4;
+    if (!hold) E.meld(game, p.id, toGroups(melds));
+  }
+
+  if (st.opened[seat]) {
+    layOff(game, seat, { jokers: ctx.risk >= 0.7 || hand.length <= 3 });
+  }
+
+  // Сброс: максимизируем оценку оставшейся руки, избегаем подарков соперникам.
+  if (hand.length === 1) return E.discard(game, p.id, hand[0].id);
+  ctx.melds = st.melds;
+  let pick = null;
+  let pickScore = -Infinity;
+  for (const card of hand) {
+    if (card.joker && hand.some(c => !c.joker)) continue;
+    const rest = hand.filter(c => c !== card);
+    const s = evaluate(rest, ctx) - w.danger * discardDanger(card, ctx) + 0.001 * handPenalty(card);
+    if (s > pickScore) { pickScore = s; pick = card; }
+  }
+  return E.discard(game, p.id, (pick || hand[0]).id);
+}
+
+/** Один шаг бота: добор либо розыгрыш с обязательным сбросом. */
+export function botStep(game, seat, rnd = Math.random) {
+  const level = game.players[seat].level || DEFAULT_LEVEL;
+  return level >= 4 ? smartStep(game, seat, level, rnd) : simpleStep(game, seat, level, rnd);
+}
+
+export { bestMelds };

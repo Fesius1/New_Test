@@ -1,11 +1,12 @@
 // Игровой стол: отрисовка состояния с сервера и действия игрока.
 import { arrangements, planExtension, canSwapJoker, OPEN_MIN, rankName } from '/shared/rules.js';
+import { bestMelds } from '/shared/analysis.js';
 import { cardEl, backEl, sortHand, label } from './cards.js';
 import { play } from './sound.js';
 
 const $ = id => document.getElementById(id);
 
-export function createTable({ emit, toast, openModal }) {
+export function createTable({ emit, toast, openModal, levels }) {
   const ui = {
     room: null,
     g: null,
@@ -16,6 +17,8 @@ export function createTable({ emit, toast, openModal }) {
     lastTurn: null,
     lastRound: null,
     lastResultShown: null,
+    lastHandIds: null,
+    newIds: new Set(),     // только что взятые карты — подсвечиваются
   };
 
   const st = () => ui.g?.state;
@@ -178,15 +181,19 @@ export function createTable({ emit, toast, openModal }) {
       const offline = !p.bot && offlineIds.has(p.id);
       el.innerHTML = `<div class="name"></div>
         <div class="meta"><span>🂠 ${p.cards}</span><b>${p.total}</b>
-        ${p.opened ? '<span class="tag">открыт</span>' : ''}${p.bot ? '<span class="tag bot">бот</span>' : ''}
+        ${p.opened ? '<span class="tag">открыт</span>' : ''}${p.bot ? `<span class="tag bot" title="Бот">${esc(levels().find(l => l.level === p.level)?.name || 'бот')}</span>` : ''}
         ${offline ? '<span class="tag off">не в сети</span>' : ''}${p.out ? '<span class="tag">выбыл</span>' : ''}
         ${i === g.dealer ? '<span class="tag" title="Сдающий">сдаёт</span>' : ''}</div>`;
       el.querySelector('.name').textContent = (i === ui.seat ? 'Вы · ' : '') + p.name;
       if (offline && !p.out && ui.room.manager && !g.finished) {
         const a = document.createElement('div');
         a.className = 'actions';
+        const lvl = document.createElement('select');
+        lvl.innerHTML = levels().map(l => `<option value="${l.level}" ${l.level === 3 ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
+        lvl.title = 'Уровень бота';
         const b1 = document.createElement('button'); b1.textContent = 'Заменить ботом';
-        b1.onclick = () => act('replaceWithBot', { seat: i });
+        b1.onclick = () => act('replaceWithBot', { seat: i, level: Number(lvl.value) });
+        a.appendChild(lvl);
         const b2 = document.createElement('button'); b2.textContent = 'Без него';
         b2.onclick = () => confirm(`Продолжить без игрока ${p.name}? Его карты уйдут под колоду.`) && act('continueWithout', { seat: i });
         a.append(b1, b2);
@@ -333,6 +340,7 @@ export function createTable({ emit, toast, openModal }) {
     for (const c of cards) {
       const el = cardEl(c);
       if (ui.selected.has(c.id)) el.classList.add('sel');
+      if (ui.newIds.has(c.id)) el.classList.add('new');
       el.addEventListener('pointerdown', e => startPress(e, dragIds(c.id), 'hand'));
       box.appendChild(el);
     }
@@ -408,6 +416,16 @@ export function createTable({ emit, toast, openModal }) {
   $('sortSuit').onclick = () => { ui.sort = 'suit'; localStorage.setItem('sort', 'suit'); render(); };
   $('sortRank').onclick = () => { ui.sort = 'rank'; localStorage.setItem('sort', 'rank'); render(); };
   $('btnNewGroup').onclick = () => ui.selected.size && stage([...ui.selected], null);
+  $('btnHint').onclick = () => {
+    const staged = stagedIds();
+    const free = myHand().filter(c => !staged.has(c.id));
+    const best = bestMelds(free);
+    if (!best.melds.length) return toast('Готовых комбинаций в руке нет');
+    for (const m of best.melds) ui.staging.push({ ids: m.cards.map(c => c.id), variant: 0 });
+    ui.selected.clear();
+    render();
+    if (!me().opened && best.value < OPEN_MIN) toast(`На открытие пока не хватает: ${best.value} из ${OPEN_MIN}`);
+  };
   $('btnDiscard').onclick = () => ui.selected.size === 1 && discard([...ui.selected][0]);
   window.addEventListener('resize', () => render());
 
@@ -421,8 +439,15 @@ export function createTable({ emit, toast, openModal }) {
       const s = st();
       if (s) {
         const turnKey = `${ui.g.round}:${s.turn}:${s.roundOver}`;
-        if (prevRound !== ui.g.round) { ui.staging = []; ui.selected.clear(); play('deal'); }
-        else if (prevTurn !== turnKey && myTurn()) play('turn');
+        const ids = new Set(myHand().map(c => c.id));
+        if (prevRound !== ui.g.round) { ui.staging = []; ui.selected.clear(); ui.newIds = new Set(); play('deal'); }
+        else {
+          if (prevTurn !== turnKey && myTurn()) play('turn');
+          const added = [...ids].filter(id => !ui.lastHandIds?.has(id));
+          if (added.length) ui.newIds = new Set(added);
+          else if (!myTurn()) ui.newIds = new Set();
+        }
+        ui.lastHandIds = ids;
         ui.lastTurn = turnKey;
         ui.lastRound = ui.g.round;
       }

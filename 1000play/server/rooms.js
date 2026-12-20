@@ -1,7 +1,7 @@
 // Столы: лобби, рассадка, боты, игровые действия, панель God Eye.
 import crypto from 'node:crypto';
 import * as E from './engine.js';
-import { botStep } from './bot.js';
+import { botStep, BOT_LEVELS, DEFAULT_LEVEL } from './bot/index.js';
 import { processEvents } from './achievements.js';
 import { roomStore, history, users as usersDb } from './db.js';
 import { isAdmin } from './auth.js';
@@ -48,7 +48,7 @@ export function createRooms(io) {
     return {
       id: room.id, name: room.name, maxPlayers: room.maxPlayers,
       hostId: room.hostId, manager: managerId(room) === me, me,
-      members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, online: isOnline(m) })),
+      members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, online: isOnline(m) })),
       chat: room.chat.slice(-60),
       game: room.game ? E.view(room.game, seat) : null,
     };
@@ -56,7 +56,7 @@ export function createRooms(io) {
 
   const godView = room => ({
     id: room.id, name: room.name, created: room.created, hostId: room.hostId,
-    members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, online: isOnline(m) })),
+    members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, online: isOnline(m) })),
     game: room.game ? E.view(room.game, 'god') : null,
   });
 
@@ -115,6 +115,8 @@ export function createRooms(io) {
     }, config.botDelayMs));
   }
 
+  const botLevel = level => (BOT_LEVELS.some(l => l.level === Number(level)) ? Number(level) : DEFAULT_LEVEL);
+
   function botName(room) {
     const taken = new Set([...room.members.map(m => m.name), ...(room.game?.players.map(p => p.name) || [])]);
     const free = BOT_NAMES.filter(n => !taken.has('Бот ' + n));
@@ -167,11 +169,11 @@ export function createRooms(io) {
       push(room); pushLobby();
     },
 
-    addBot(user) {
+    addBot(user, { level } = {}) {
       const room = managed(user);
       if (room.game && !room.game.finished) fail('Идёт партия');
       if (room.members.length >= room.maxPlayers) fail('Стол заполнен');
-      room.members.push({ id: 'bot:' + uid(), name: botName(room), bot: true });
+      room.members.push({ id: 'bot:' + uid(), name: botName(room), bot: true, level: botLevel(level) });
       push(room); pushLobby();
     },
 
@@ -207,17 +209,17 @@ export function createRooms(io) {
     },
 
     /** Отключившийся игрок: заменить ботом или продолжить без него. */
-    replaceWithBot(user, { seat } = {}) {
+    replaceWithBot(user, { seat, level } = {}) {
       const room = managed(user);
       const g = gameOf(room);
       const p = g.players[seat] || fail('Нет такого игрока');
       if (p.bot) fail('Это уже бот');
       const name = botName(room);
       const humanId = p.id;
-      E.replaceWithBot(g, seat, name);
+      E.replaceWithBot(g, seat, name, botLevel(level));
       p.id = 'bot:' + uid();
       const m = room.members.find(x => x.id === humanId);
-      if (m) Object.assign(m, { id: p.id, bot: true, name });
+      if (m) Object.assign(m, { id: p.id, bot: true, name, level: p.level });
       if (room.hostId === humanId) room.hostId = room.members.find(x => !x.bot)?.id ?? room.hostId;
       io.to('user:' + humanId.slice(2)).emit('room', null);
       afterGameChange(room);
@@ -303,8 +305,13 @@ export function createRooms(io) {
   // ---------- подключение ----------
   function attach(socket, user) {
     const reply = (cb, data) => typeof cb === 'function' && cb(data);
+    // Ограничение частоты: не больше 40 событий за 5 секунд с одного соединения.
+    let bucket = 40;
+    const refill = setInterval(() => { bucket = Math.min(40, bucket + 8); }, 1000);
+    socket.on('disconnect', () => clearInterval(refill));
     const wrap = fn => (payloadArg, cb) => {
       if (typeof payloadArg === 'function') { cb = payloadArg; payloadArg = {}; }
+      if (--bucket < 0) return reply(cb, { ok: false, error: 'Слишком часто, подождите секунду' });
       try { reply(cb, { ok: true, ...(fn(payloadArg || {}) || {}) }); }
       catch (e) {
         const expected = e instanceof RoomError || e instanceof E.GameError;

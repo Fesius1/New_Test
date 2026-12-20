@@ -33,7 +33,7 @@ export function shuffle(arr, rnd = Math.random) {
 export function newGame(players, { rnd = Math.random } = {}) {
   if (players.length < 2 || players.length > 8) fail('Нужно от 2 до 8 игроков');
   return {
-    players: players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, out: false, total: 0, minTotal: 0 })),
+    players: players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, level: p.bot ? (p.level || 3) : null, out: false, total: 0, minTotal: 0 })),
     dealer: Math.floor(rnd() * players.length),
     round: 0,
     rounds: [],
@@ -315,10 +315,11 @@ export function removePlayer(game, seat, rnd = Math.random) {
 }
 
 /** Место игрока занимает бот. */
-export function replaceWithBot(game, seat, botName) {
+export function replaceWithBot(game, seat, botName, level = 3) {
   const p = game.players[seat] || fail('Нет такого игрока');
   if (p.out) fail('Игрок уже выбыл');
   p.bot = true;
+  p.level = level;
   if (botName) p.name = botName;
   if (game.state) log(game, `Место игрока занимает бот ${p.name}.`);
   return null;
@@ -404,7 +405,7 @@ export function view(game, seat) {
     rounds: game.rounds,
     you: god || seat < 0 ? null : seat,
     players: game.players.map((p, i) => ({
-      id: p.id, name: p.name, bot: p.bot, out: p.out, total: p.total,
+      id: p.id, name: p.name, bot: p.bot, level: p.level, out: p.out, total: p.total,
       cards: st ? st.hands[i].length : 0,
       opened: st ? st.opened[i] : false,
       hand: st && (god || i === seat || st.roundOver) ? st.hands[i] : undefined,

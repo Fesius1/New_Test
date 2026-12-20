@@ -63,7 +63,11 @@ function setProfile(p) {
   setSound(p.settings.sound);
   $('btnSound').textContent = soundOn() ? '🔊' : '🔇';
   $('godLink').classList.toggle('hidden', !p.user.admin);
+  const sel = $('botLevel');
+  const saved = Number(localStorage.getItem('botLevel')) || 3;
+  sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
 }
+const levelName = level => app.profile?.botLevels?.find(l => l.level === level)?.name || '';
 
 async function saveSettings(patch) {
   const r = await api('/api/settings', patch);
@@ -212,7 +216,7 @@ function renderWait(room) {
   list.replaceChildren();
   for (const m of room.members) {
     const li = document.createElement('li');
-    li.innerHTML = `<span class="grow"></span>${m.bot ? '<span class="tag bot">бот</span>' : ''}${m.id === room.hostId ? '<span class="tag">создатель</span>' : ''}${!m.online ? '<span class="tag off">не в сети</span>' : ''}`;
+    li.innerHTML = `<span class="grow"></span>${m.bot ? `<span class="tag bot">бот · ${esc(levelName(m.level))}</span>` : ''}${m.id === room.hostId ? '<span class="tag">создатель</span>' : ''}${!m.online ? '<span class="tag off">не в сети</span>' : ''}`;
     li.querySelector('.grow').textContent = m.name;
     if (room.manager && m.id !== room.me) {
       const b = document.createElement('button');
@@ -225,14 +229,15 @@ function renderWait(room) {
     list.appendChild(li);
   }
   const full = room.members.length >= room.maxPlayers;
-  $('btnAddBot').classList.toggle('hidden', !room.manager);
+  $('botControls').classList.toggle('hidden', !room.manager);
   $('btnAddBot').disabled = full;
   $('btnStart').classList.toggle('hidden', !room.manager);
   $('btnStart').disabled = room.members.length < 2;
   $('waitHint').textContent = room.manager ? `Игроков: ${room.members.length}/${room.maxPlayers}. Можно добавить ботов.` : 'Ждём, когда создатель стола начнёт игру.';
 }
 $('btnCopy').onclick = () => { navigator.clipboard?.writeText($('inviteLink').value); toast('Ссылка скопирована'); };
-$('btnAddBot').onclick = () => emit('addBot').then(r => !r.ok && toast(r.error));
+$('botLevel').onchange = e => localStorage.setItem('botLevel', e.target.value);
+$('btnAddBot').onclick = () => emit('addBot', { level: Number($('botLevel').value) }).then(r => !r.ok && toast(r.error));
 $('btnStart').onclick = () => emit('startGame').then(r => !r.ok && toast(r.error));
 $('btnLeave').onclick = () => emit('leaveRoom').then(r => !r.ok && toast(r.error));
 
@@ -259,7 +264,7 @@ $('chatForm').onsubmit = async e => {
 };
 
 // ---------- игра ----------
-const table = createTable({ emit, toast, openModal });
+const table = createTable({ emit, toast, openModal, levels: () => app.profile?.botLevels || [] });
 
 function onRoom(room) {
   const wasIn = !!app.room;

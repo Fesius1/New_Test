@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../server/engine.js';
 import { validateMeld, arrangements, planExtension, canSwapJoker } from '../shared/rules.js';
-import { botStep, findMelds } from '../server/bot.js';
+import { botStep } from '../server/bot/index.js';
+import { bestMelds } from '../shared/analysis.js';
 
 const c = (s, r, d = 0) => ({ id: `${d}${s}${r}`, suit: s, rank: r, joker: false });
 const J = n => ({ id: `J${n}`, suit: null, rank: 0, joker: true, color: n % 2 ? 'red' : 'black' });
@@ -173,9 +174,9 @@ test('выбывание игрока и замена ботом', () => {
   assert.ok(g.players[g.state.turn].bot);
 });
 
-test('боты доигрывают партию до 1000 без ошибок', () => {
+test('боты всех уровней доигрывают партию до 1000 без ошибок', () => {
   for (let n = 2; n <= 8; n += 3) {
-    const g = E.newGame(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, name: 'B' + i, bot: true })));
+    const g = E.newGame(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, name: 'B' + i, bot: true, level: (i % 5) + 1 })));
     let steps = 0;
     while (!g.finished && steps < 200000) {
       if (!g.state || g.state.roundOver) { E.startRound(g); continue; }
@@ -188,8 +189,14 @@ test('боты доигрывают партию до 1000 без ошибок',
 });
 
 test('бот находит комбинации', () => {
-  const m = findMelds([c('S', 5), c('S', 6), c('S', 7), c('H', 9), c('D', 9), c('C', 9), c('H', 2)]);
-  assert.equal(m.length, 2);
+  const m = bestMelds([c('S', 5), c('S', 6), c('S', 7), c('H', 9), c('D', 9), c('C', 9), c('H', 2)]);
+  assert.equal(m.melds.length, 2);
+  assert.equal(m.rest.length, 1);
+  // перекрытие сета и последовательности: 7♠ нужен и там, и там — выбирается лучший вариант
+  const o = bestMelds([c('S', 5), c('S', 6), c('S', 7), c('H', 7), c('D', 7), c('S', 8)]);
+  assert.equal(o.rest.length, 2);
+  const j = bestMelds([c('S', 5), J(0), c('S', 7), c('H', 2)]);
+  assert.equal(j.melds[0].jokers, 1);
 });
 
 test('достижения: реестр и прогон партии ботов с учётной записью', async () => {
