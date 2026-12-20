@@ -51,6 +51,7 @@ const currentUser = req => auth.userFromToken(tokenOf(req));
 const api = fn => async (req, res) => {
   try { res.json({ ok: true, ...(await fn(req, res)) }); }
   catch (e) {
+    if (e instanceof auth.AuthError && /^\/api\/(login|register|admin-setup)$/.test(req.path)) auth.noteFailure(req.ip);
     if (!(e instanceof auth.AuthError)) console.error(e);
     res.status(e instanceof auth.AuthError ? 400 : 500).json({ ok: false, error: e instanceof auth.AuthError ? e.message : 'Ошибка сервера' });
   }

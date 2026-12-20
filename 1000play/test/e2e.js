@@ -1,0 +1,367 @@
+// Сквозная проверка на живом сервере: аккаунты, лобби, полная партия живых игроков с ботом,
+// статистика и достижения, оформление, отключение игрока, God Eye, вход через Telegram.
+//   npm run e2e
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { io } from 'socket.io-client';
+import { bestMelds } from '../shared/analysis.js';
+import { planExtension, OPEN_MIN } from '../shared/rules.js';
+import { signInitData } from '../server/telegram.js';
+
+const PORT = 3400 + Math.floor(Math.random() * 500);
+const BASE = `http://127.0.0.1:${PORT}`;
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), '1000play-e2e-'));
+const TG_TOKEN = '123456:e2e-test-token';
+const SETUP = 'e2e-setup-token';
+
+const results = [];
+const check = async (name, fn) => {
+  try { await fn(); results.push(['✓', name]); }
+  catch (e) { results.push(['✗', name, e.message]); }
+};
+
+// ---------- сервер ----------
+const server = spawn(process.execPath, ['server/index.js'], {
+  cwd: new URL('..', import.meta.url).pathname,
+  env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, ADMIN_SETUP_TOKEN: SETUP, TELEGRAM_BOT_TOKEN: TG_TOKEN, PUBLIC_URL: '', BOT_DELAY_MS: '30', NODE_ENV: 'test' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let serverLog = '';
+server.stdout.on('data', d => { serverLog += d; });
+server.stderr.on('data', d => { serverLog += d; });
+for (let i = 0; i < 50 && !serverLog.includes('слушает'); i++) await new Promise(r => setTimeout(r, 100));
+
+// ---------- клиент ----------
+class Client {
+  constructor(login) { this.login = login; this.cookie = ''; this.room = null; this.lobby = []; this.unlocked = []; }
+  async api(p, body) {
+    const res = await fetch(BASE + p, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'content-type': 'application/json', cookie: this.cookie },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const set = res.headers.get('set-cookie');
+    if (set) this.cookie = set.split(';')[0];
+    return res.json();
+  }
+  connect() {
+    return new Promise((resolve, reject) => {
+      this.socket = io(BASE, { extraHeaders: { cookie: this.cookie }, transports: ['websocket'], forceNew: true });
+      this.socket.on('room', r => { this.room = r; this.onRoom?.(r); });
+      this.socket.on('lobby', l => { this.lobby = l; });
+      this.myGames = [];
+      this.socket.on('myGames', l => { this.myGames = l; });
+      this.socket.on('unlocked', a => this.unlocked.push(a.id));
+      this.socket.on('connect', resolve);
+      this.socket.on('connect_error', reject);
+    });
+  }
+  emit(ev, p = {}) {
+    return new Promise(r => this.socket.timeout(8000).emit(ev, p, (err, res) => {
+      if (err) console.log('   [нет ответа]', this.login, ev, this.socket.connected ? 'соединение есть' : 'соединения нет');
+      r(err ? { ok: false, error: 'нет ответа' } : res);
+    }));
+  }
+  close() { this.socket?.disconnect(); }
+}
+const wait = (cond, ms = 15000, label = '') => new Promise((resolve, reject) => {
+  const t0 = Date.now();
+  const tick = () => { if (cond()) resolve(); else if (Date.now() - t0 > ms) reject(new Error('таймаут ожидания ' + label)); else setTimeout(tick, 20); };
+  tick();
+});
+
+/** Автоигра за человека через сокет: тот же протокол, что у браузера. */
+function autoplay(c) {
+  let busy = false;
+  c.trace = [];
+  c.onRoom = async room => {
+    const g = room?.game;
+    c.trace.push(`${busy ? 'B' : '-'} r${g?.round} t${g?.state?.turn} ${g?.state?.phase} you${g?.you} over${g?.state?.roundOver}`);
+    if (c.trace.length > 12) c.trace.shift();
+    if (busy || !g || g.finished || !g.state) return;
+    if (g.state.roundOver) {
+      busy = true;
+      await c.emit('nextRound');
+      busy = false;
+      setTimeout(() => c.onRoom?.(c.room), 0);
+      return;
+    }
+    if (g.state.turn !== g.you) return;
+    busy = true;
+    try {
+      const me = g.players[g.you];
+      const dbg = (...x) => { if (globalThis.DEBUG_AUTOPLAY && (globalThis.DEBUG_N = (globalThis.DEBUG_N || 0) + 1) < 30) console.log('   ·', c.login, ...x); };
+      dbg('ход', g.state.phase, 'рука', me.hand?.length);
+      if (g.state.phase === 'draw') { const r = await c.emit('draw'); dbg('draw', JSON.stringify(r)); return; }
+      const hand = me.hand;
+      const best = bestMelds(hand);
+      let melds = best.melds;
+      while (melds.length && melds.reduce((a, m) => a + m.cards.length, 0) >= hand.length) melds = melds.slice(0, -1);
+      const total = melds.reduce((a, m) => a + m.value, 0);
+      let opened = me.opened;
+      if (melds.length && (opened || total >= OPEN_MIN)) {
+        const r = await c.emit('meld', { groups: melds.map(m => ({ type: m.type, cards: m.cards.map(x => x.id) })) });
+        dbg('meld', JSON.stringify(r));
+        if (r.ok) opened = true;
+      }
+      let st = c.room.game.state;
+      let myHand = c.room.game.players[g.you].hand;
+      if (opened) {
+        for (const card of [...myHand]) {
+          if (myHand.length <= 1) break;
+          for (const m of st.melds) {
+            const plan = planExtension(m, [card]);
+            if (!plan.ok) continue;
+            const r = await c.emit('addToMeld', { meldId: m.id, low: plan.low.map(x => x.id), high: plan.high.map(x => x.id) });
+            if (r.ok) { st = c.room.game.state; myHand = c.room.game.players[g.you].hand; break; }
+          }
+        }
+      }
+      const pen = x => (x.joker ? -1 : x.rank === 1 || x.rank >= 10 ? 10 : 5);
+      const card = [...myHand].sort((a, b) => pen(b) - pen(a))[0];
+      const d = await c.emit('discard', { cardId: card.id });
+      dbg('discard', card.id, JSON.stringify(d));
+      if (!d.ok && (c.fails = (c.fails || 0) + 1) <= 3) console.log('  [сброс отклонён]', c.login, d.error, 'рука:', myHand.map(x => x.id).join(','), 'карта', card.id);
+    } catch (e) {
+      if (!c.errLogged) { c.errLogged = true; console.log('  [автоигрок]', c.login, e.stack.split('\n').slice(0, 4).join(' | ')); }
+    } finally {
+      busy = false;
+      // Как живой игрок: следующее действие не раньше чем через мгновение (сервер защищён от флуда).
+      setTimeout(() => c.onRoom?.(c.room), 120);
+    }
+  };
+}
+
+// ================== сценарии ==================
+const A = new Client('Анна_e2e');
+const B = new Client('Борис_e2e');
+const C = new Client('Вика_e2e');
+
+await check('регистрация, повторный логин запрещён, резерв логина админа', async () => {
+  assert.equal((await A.api('/api/register', { login: A.login, password: 'secret1' })).ok, true);
+  assert.equal((await new Client().api('/api/register', { login: A.login, password: 'x123456' })).ok, false);
+  assert.equal((await new Client().api('/api/register', { login: A.login.toUpperCase(), password: 'x123456' })).ok, false, 'кириллица без учёта регистра');
+  assert.equal((await new Client().api('/api/register', { login: 'Fesius', password: 'x123456' })).ok, false);
+  assert.equal((await new Client().api('/api/register', { login: 'ab', password: 'x123456' })).ok, false, 'короткий логин');
+  assert.equal((await new Client().api('/api/register', { login: 'Нормальный', password: '123' })).ok, false, 'короткий пароль');
+  await B.api('/api/register', { login: B.login, password: 'secret2' });
+  await C.api('/api/register', { login: C.login, password: 'secret3' });
+});
+
+await check('вход/выход: неверный пароль, сессия, выход', async () => {
+  const x = new Client();
+  assert.equal((await x.api('/api/login', { login: A.login, password: 'wrong' })).ok, false);
+  assert.equal((await x.api('/api/login', { login: A.login.toUpperCase(), password: 'secret1' })).ok, true, 'логин без учёта регистра');
+  assert.equal((await x.api('/api/me')).user.login, A.login);
+  await x.api('/api/logout', {});
+  assert.equal((await x.api('/api/me')).user, null);
+});
+
+await check('личный кабинет: профиль, статистика, 100 достижений, колоды/рубашки/столы', async () => {
+  const p = await A.api('/api/me');
+  assert.equal(p.achievements.length, 100);
+  assert.ok(p.decks.some(d => d.id === 'russian'));
+  assert.equal(p.settings.deck, 'russian');
+  assert.ok(p.backs.length >= 50 && p.tables.length === 15);
+  assert.ok(p.backs.filter(b => b.group === 'secret').every(b => b.name === '???'), 'секретные рубашки скрыты');
+  assert.equal(p.stats.games, 0);
+});
+
+await check('оформление: смена колоды и рубашки, закрытые стол/рубашка не выбираются', async () => {
+  assert.equal((await A.api('/api/settings', { deck: 'classic' })).settings.deck, 'classic');
+  assert.equal((await A.api('/api/settings', { back: 'back-art-deco' })).ok, true);
+  assert.equal((await A.api('/api/settings', { table: 'space' })).ok, false);
+  assert.equal((await A.api('/api/settings', { back: 'wins_100' })).ok, false);
+  assert.equal((await A.api('/api/settings', { deck: 'нет-такой' })).ok, false);
+  await A.api('/api/settings', { deck: 'russian' });
+});
+
+await check('сокет без входа отклоняется', async () => {
+  await assert.rejects(new Client().connect());
+});
+
+await A.connect(); await B.connect(); await C.connect();
+let roomId;
+await check('лобби: создание стола, он виден другим, вход, заполненный стол, выход и возврат', async () => {
+  const r = await A.emit('createRoom', { name: 'Проверка e2e', maxPlayers: 3 });
+  assert.ok(r.ok);
+  roomId = r.roomId;
+  assert.equal((await A.emit('createRoom', { name: 'второй' })).ok, false, 'нельзя за два стола');
+  await wait(() => B.lobby.some(x => x.id === roomId));
+  assert.ok((await B.emit('joinRoom', { roomId })).ok);
+  assert.equal((await B.emit('addBot', { level: 5 })).ok, false, 'бота добавляет только управляющий');
+  assert.ok((await A.emit('addBot', { level: 5 })).ok);
+  assert.equal((await C.emit('joinRoom', { roomId })).ok, false, 'стол заполнен');
+  assert.ok((await B.emit('leaveRoom')).ok);
+  assert.ok((await C.emit('joinRoom', { roomId })).ok, 'освободилось место');
+  assert.ok((await A.emit('removeMember', { memberId: C.room.me })).ok, 'управляющий убирает игрока');
+  await wait(() => C.room === null);
+  const bot = A.room.members.find(m => m.bot);
+  assert.ok((await A.emit('removeMember', { memberId: bot.id })).ok);
+  assert.ok((await B.emit('joinRoom', { roomId })).ok);
+  assert.ok((await A.emit('addBot', { level: 4 })).ok);
+  assert.equal(A.room.members.length, 3);
+  assert.ok((await A.emit('chat', { text: 'привет <b>всем</b>' })).ok);
+  await wait(() => B.room?.chat.some(m => m.text.includes('привет')));
+  assert.ok(!B.room.chat.at(-1).text.includes('<'), 'html в чате вычищен');
+});
+
+await check('чужие руки не видны, ход вне очереди отклоняется', async () => {
+  assert.equal((await B.emit('startGame')).ok, false, 'начать может только создатель');
+  assert.ok((await A.emit('startGame')).ok);
+  await wait(() => A.room?.game && B.room?.game);
+  const g = A.room.game;
+  assert.ok(g.players.filter((p, i) => i !== g.you).every(p => p.hand === undefined));
+  const notMine = g.state.turn === g.you ? B : A;
+  assert.equal((await notMine.emit('discard', { cardId: 'x' })).ok, false);
+  assert.equal((await A.emit('meld', { groups: [{ type: 'set', cards: ['0S1', '1S1', '0H1'] }] })).ok, false, 'подделка карт не проходит');
+});
+
+await check('полная партия до 1000: два человека + бот Мастер', async () => {
+  autoplay(A); autoplay(B);
+  A.onRoom(A.room); B.onRoom(B.room);
+  let last = '';
+  let same = 0;
+  await wait(() => {
+    const g = A.room?.game;
+    const key = g && JSON.stringify([g.round, g.state?.turn, g.state?.phase, g.state?.deck, g.state?.bridge.length, g.players.map(p => p.cards)]);
+    same = key === last ? same + 1 : 0;
+    last = key;
+    if (same === 500) globalThis.DEBUG_AUTOPLAY = true;
+    if (same === 500) console.log('  [застой]', key, 'ходит', g.players[g.state.turn].name, '\n  A:', A.trace.join(' / '), '\n  B:', B.trace.join(' / '));
+    return g?.finished;
+  }, 240000);
+  const g = A.room.game;
+  assert.ok(g.winners.length >= 1);
+  assert.ok(g.players.some(p => p.total >= 1000));
+});
+
+await check('после партии: статистика, достижения с уведомлениями, рейтинг', async () => {
+  await new Promise(r => setTimeout(r, 300));
+  const pa = await A.api('/api/me');
+  const pb = await B.api('/api/me');
+  assert.equal(pa.stats.games, 1);
+  assert.equal(pb.stats.games, 1);
+  assert.equal(pa.stats.wins + pb.stats.wins <= 1 + (A.room.game.winners.length > 1 ? 1 : 0), true);
+  assert.ok(pa.stats.rounds >= 1 && pa.stats.rounds === pb.stats.rounds, 'раунды посчитаны обоим');
+  const got = pa.achievements.filter(a => a.unlocked).map(a => a.id);
+  assert.ok(got.includes('first_open'), 'Открытие: ' + got.join(','));
+  assert.ok(A.unlocked.includes('first_open'), 'пришло уведомление');
+  const lb = await A.api('/api/leaderboard');
+  assert.ok(lb.leaderboard.some(x => x.login === A.login));
+});
+
+await check('отключение игрока: управляющий заменяет его ботом, партия продолжается', async () => {
+  A.onRoom = null; B.onRoom = null;
+  assert.ok((await A.emit('startGame')).ok);
+  await wait(() => B.room?.game && !B.room.game.finished && B.room.game.round === 1);
+  B.close();
+  await wait(() => A.room.members.some(m => m.name === B.login && !m.online));
+  const seat = A.room.game.players.findIndex(p => p.name === B.login);
+  assert.equal((await C.emit('replaceWithBot', { seat })).ok, false, 'посторонний не может');
+  assert.ok((await A.emit('replaceWithBot', { seat, level: 2 })).ok);
+  assert.ok(A.room.game.players[seat].bot);
+  await B.connect();
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal(B.room, null, 'замещённый игрок больше не за столом');
+  autoplay(A); A.onRoom(A.room);
+  const r0 = A.room.game.round;
+  await wait(() => A.room.game.round > r0 || A.room.game.finished, 120000);
+  A.onRoom = null;
+});
+
+await check('отложенные партии: две незаконченные партии, продолжение с того же места', async () => {
+  // Освобождаем A от предыдущего стола.
+  if (A.room) {
+    if (A.room.game && !A.room.game.finished) assert.ok((await A.emit('pauseGame')).ok);
+    else await A.emit('leaveRoom');
+  }
+  await wait(() => A.room === null, 15000, '#1');
+  if (C.room) await C.emit('leaveRoom');
+  // Партия 1: A + C + бот.
+  const r1 = await A.emit('createRoom', { name: 'С братом', maxPlayers: 3 });
+  assert.ok(r1.ok);
+  assert.ok((await C.emit('joinRoom', { roomId: r1.roomId })).ok);
+  await A.emit('addBot', { level: 3 });
+  assert.ok((await A.emit('startGame')).ok);
+  await wait(() => A.room?.game?.state, 15000, '#2');
+  const snap1 = JSON.stringify({ round: A.room.game.round, hand: A.room.game.players[A.room.game.you].hand.map(c => c.id), bridge: A.room.game.state.bridge.map(c => c.id) });
+  assert.equal((await C.emit('pauseGame')).ok, false, 'отложить может только управляющий');
+  assert.ok((await A.emit('pauseGame')).ok);
+  await wait(() => A.room === null && C.room === null, 15000, '#3');
+  await wait(() => A.myGames.some(g => g.id === r1.roomId && g.paused), 15000, '#4');
+  assert.ok(!A.lobby.some(r => r.id === r1.roomId), 'отложенный стол не виден в общем лобби');
+  // Партия 2: A + бот, тоже откладываем.
+  const r2 = await A.emit('createRoom', { name: 'С друзьями', maxPlayers: 4 });
+  assert.ok(r2.ok, 'можно начать другую партию, пока первая отложена');
+  await A.emit('addBot', { level: 2 });
+  assert.ok((await A.emit('startGame')).ok);
+  await wait(() => A.room?.game, 15000, '#5');
+  assert.equal((await A.emit('resumeGame', { roomId: r1.roomId })).ok, false, 'сначала отложить текущую');
+  assert.ok((await A.emit('pauseGame')).ok);
+  await wait(() => A.myGames.length >= 2, 15000, '#6');
+  // Продолжаем первую: всё на месте, C подсаживается автоматически.
+  assert.ok((await A.emit('resumeGame', { roomId: r1.roomId })).ok);
+  await wait(() => A.room?.id === r1.roomId && C.room?.id === r1.roomId, 15000, '#7');
+  const g = A.room.game;
+  assert.equal(JSON.stringify({ round: g.round, hand: g.players[g.you].hand.map(c => c.id), bridge: g.state.bridge.map(c => c.id) }), snap1, 'состояние сохранено');
+  assert.ok((await A.emit('pauseGame')).ok);
+  assert.ok((await A.emit('deleteGame', { roomId: r2.roomId })).ok);
+  await wait(() => !A.myGames.some(g => g.id === r2.roomId) && A.myGames.some(g => g.id === r1.roomId), 15000, '#8');
+});
+
+let admin;
+await check('God Eye: установка пароля по ссылке, все руки видны, правка очков, блокировка', async () => {
+  admin = new Client('Fesius');
+  const s = await admin.api('/api/admin-setup', { token: SETUP, password: 'adminpass' });
+  assert.ok(s.ok && s.user.admin);
+  assert.equal((await new Client().api('/api/admin-setup', { token: SETUP, password: 'другой1' })).ok, false, 'ссылка одноразовая');
+  await admin.connect();
+  const st = await admin.emit('god:state');
+  assert.ok(st.ok && st.rooms.length >= 1);
+  const room = st.rooms.find(r => r.id === roomId);
+  assert.ok(room.game.players.every(p => Array.isArray(p.hand)), 'админ видит все руки');
+  assert.ok(st.history.length >= 1, 'история партий');
+  assert.equal((await A.emit('god:state')).ok === undefined || (await A.emit('god:state')).ok === false, true, 'обычный игрок не админ');
+  if (!room.game.finished) assert.ok((await admin.emit('god:setTotal', { roomId, seat: 0, total: 500 })).ok);
+  const cUser = st.users.find(u => u.login === C.login);
+  assert.ok((await admin.emit('god:ban', { userId: cUser.id, banned: true })).ok);
+  assert.equal((await new Client().api('/api/login', { login: C.login, password: 'secret3' })).ok, false, 'заблокированный не входит');
+  await admin.emit('god:ban', { userId: cUser.id, banned: false });
+});
+
+await check('Telegram: первый вход просит привязку, после входа — автовход, подделка отклоняется', async () => {
+  const init = signInitData({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id: 777, first_name: 'Тест', username: 'tg_tester' }) }, TG_TOKEN);
+  const t = new Client();
+  const first = await t.api('/api/telegram', { initData: init });
+  assert.ok(first.needLink && first.suggestedLogin === 'tg_tester');
+  const linked = await t.api('/api/login', { login: B.login, password: 'secret2', initData: init });
+  assert.ok(linked.ok && linked.token, 'токен для Telegram выдан');
+  const again = await new Client().api('/api/telegram', { initData: init });
+  assert.equal(again.user.login, B.login, 'автовход в привязанный аккаунт');
+  assert.equal((await new Client().api('/api/telegram', { initData: init.replace('tg_tester', 'hacker') })).ok, false);
+  const viaToken = await fetch(BASE + '/api/me', { headers: { authorization: `Bearer ${again.token}` } }).then(r => r.json());
+  assert.equal(viaToken.user.login, B.login, 'вход по заголовку Authorization');
+});
+
+await check('страницы и статика отдаются', async () => {
+  for (const p of ['/', '/rules', '/godeye', '/manifest.webmanifest', '/shared/rules.js', '/shared/analysis.js', '/decks/russian/AS.webp', '/tables/oak.webp', '/badges/circus.webp']) {
+    const r = await fetch(BASE + p);
+    assert.equal(r.status, 200, p);
+  }
+});
+
+await check('сервер не писал ошибок', async () => {
+  assert.ok(!/Error|ошибка сервера/i.test(serverLog.replace(/\[telegram\][^\n]*/g, '')), serverLog.slice(-800));
+});
+
+for (const c of [A, B, C, admin]) c?.close();
+server.kill();
+fs.rmSync(DATA, { recursive: true, force: true });
+for (const r of results) console.log(r[0], r[1], r[2] ? `\n    ${r[2]}` : '');
+const failed = results.filter(r => r[0] === '✗').length;
+console.log(`\n${results.length - failed}/${results.length} сценариев прошли`);
+process.exit(failed ? 1 : 0);

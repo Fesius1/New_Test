@@ -73,6 +73,18 @@ CREATE TABLE IF NOT EXISTS rooms (
 );
 `);
 
+// Миграция: нормализованный логин (SQLite NOCASE не понимает кириллицу — «Анна» и «анна» были бы разными).
+export const normLogin = s => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/ё/g, 'е');
+{
+  const cols = new Set(db.prepare('PRAGMA table_info(users)').all().map(c => c.name));
+  if (!cols.has('login_norm')) {
+    db.exec('ALTER TABLE users ADD COLUMN login_norm TEXT');
+    const upd = db.prepare('UPDATE users SET login_norm = ? WHERE id = ?');
+    for (const u of db.prepare('SELECT id, login FROM users').all()) upd.run(normLogin(u.login), u.id);
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_login_norm ON users(login_norm)');
+}
+
 // Миграции: новые счётчики статистики.
 const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rounds', 'round_wins', 'kantrame', 'points', 'additions', 'bridge_takes', 'play_seconds', 'weekend_games'];
 {
@@ -81,9 +93,9 @@ const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rou
 }
 
 const q = {
-  userByLogin: db.prepare('SELECT * FROM users WHERE login = ?'),
+  userByLogin: db.prepare('SELECT * FROM users WHERE login_norm = ?'),
   userById: db.prepare('SELECT * FROM users WHERE id = ?'),
-  insertUser: db.prepare('INSERT INTO users (login, pass_hash, created_at) VALUES (?, ?, ?)'),
+  insertUser: db.prepare('INSERT INTO users (login, login_norm, pass_hash, created_at) VALUES (?, ?, ?, ?)'),
   insertStats: db.prepare('INSERT OR IGNORE INTO stats (user_id) VALUES (?)'),
   setPassword: db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?'),
   setBanned: db.prepare('UPDATE users SET banned = ? WHERE id = ?'),
@@ -108,10 +120,10 @@ const q = {
 };
 
 export const users = {
-  byLogin: login => q.userByLogin.get(login),
+  byLogin: login => q.userByLogin.get(normLogin(login)),
   byId: id => q.userById.get(id),
   create(login, passHash) {
-    const id = Number(q.insertUser.run(login, passHash, Date.now()).lastInsertRowid);
+    const id = Number(q.insertUser.run(login, normLogin(login), passHash, Date.now()).lastInsertRowid);
     q.insertStats.run(id);
     return q.userById.get(id);
   },

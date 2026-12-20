@@ -8,7 +8,8 @@
     "start": "node server/index.js",
     "test": "node --test test/*.test.js",
     "admin-setup": "node server/cli.js",
-    "geo-update": "node server/geo-update.js"
+    "geo-update": "node server/geo-update.js",
+    "e2e": "node test/e2e.js"
   },
   "engines": {
     "node": ">=22"
@@ -21,6 +22,7 @@
   },
   "type": "module",
   "devDependencies": {
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "socket.io-client": "^4.8.4"
   }
 }

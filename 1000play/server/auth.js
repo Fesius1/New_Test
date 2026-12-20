@@ -97,12 +97,13 @@ export function sessionCookie(token, maxAgeDays = 365) {
 
 export const isAdmin = user => !!user && isAdminLogin(user.login);
 
-/** Простое ограничение частоты попыток входа по IP. */
-const attempts = new Map();
-export function rateLimit(ip, limit = 10, windowMs = 10 * 60e3) {
-  const now = Date.now();
-  const list = (attempts.get(ip) || []).filter(t => now - t < windowMs);
-  if (list.length >= limit) fail('Слишком много попыток, попробуйте позже');
-  list.push(now);
-  attempts.set(ip, list);
+/** Ограничение подбора пароля: не больше 10 неудачных попыток с одного IP за 10 минут (удачные не считаются). */
+const failures = new Map();
+const WINDOW = 10 * 60e3;
+const recent = ip => (failures.get(ip) || []).filter(t => Date.now() - t < WINDOW);
+export function rateLimit(ip, limit = 10) {
+  if (recent(ip).length >= limit) fail('Слишком много неудачных попыток, подождите 10 минут');
+}
+export function noteFailure(ip) {
+  failures.set(ip, [...recent(ip), Date.now()]);
 }

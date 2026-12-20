@@ -245,3 +245,78 @@ test('боты не зацикливаются: каждая пара уровн
     }
   }
 });
+
+test('баннеры кабинета: 15 штук, выбор по доле побед', async () => {
+  const { pickBanner, BANNERS } = await import('../public/js/banners.js');
+  assert.equal(BANNERS.length, 15);
+  assert.equal(new Set(BANNERS.map(b => b.id)).size, 15);
+  assert.equal(pickBanner({ games: 0 }).id, 'no-games');
+  assert.equal(pickBanner({ games: 3, wins: 3 }).id, 'few-games');
+  assert.equal(pickBanner({ games: 10, wins: 10 }).id, 'perfect');
+  assert.equal(pickBanner({ games: 10, wins: 5 }).id, 'half');
+  assert.equal(pickBanner({ games: 20, wins: 1 }).id, 'r0');
+  assert.equal(pickBanner({ games: 20, wins: 13 }).id, 'r60');
+  assert.equal(pickBanner({ games: 20, wins: 19 }).id, 'r90');
+  assert.equal(pickBanner({ games: 20, wins: 12, win_streak: 6 }).id, 'streak');
+});
+
+test('достижения на подстроенных раскладах', async () => {
+  const { processEvents } = await import('../server/achievements.js');
+  const { users, unlocks } = await import('../server/db.js');
+  const has = (u, id) => unlocks.list(u.id).some(x => x.item === 'ach:' + id);
+  const setup = name => {
+    const u = users.create(name + Math.random().toString(36).slice(2, 6), 'x');
+    const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }], { rnd: () => 0 });
+    E.startRound(g);
+    const run = () => processEvents(g, E.drainEvents(g), seat => (g.players[seat].id === 'u' ? u.id : null));
+    return { u, g, run };
+  };
+
+  // Невидимая рука + кантраме: первый ход раунда, 13 карт, всё выложено, без добора.
+  {
+    const { u, g, run } = setup('рука');
+    const seat = g.state.turn;
+    g.players[seat].id = 'u'; g.players[1 - seat].id = 'b';
+    g.state.hands[seat] = [c('S', 10), c('S', 11), c('S', 12), c('S', 13), c('S', 1), c('H', 1), c('D', 1), c('C', 1), c('C', 5)];
+    E.meld(g, 'u', [{ type: 'seq', cards: ['0S10', '0S11', '0S12', '0S13', '0S1'] }, { type: 'set', cards: ['0H1', '0D1', '0C1'] }]);
+    E.discard(g, 'u', '0C5');
+    run();
+    for (const id of ['invisible_hand', 'kantrame', 'first_close', 'royal_suit', 'first_open', 'open_100', 'round_200', 'quick_exit'])
+      assert.ok(has(u, id), 'нет достижения ' + id);
+    assert.ok(!has(u, 'contra'), 'контры — только с добором');
+  }
+
+  // Контры: свой первый ход с добором, закрытие; через туза; туз-самозванец; четыре туза.
+  {
+    const { u, g, run } = setup('контры');
+    const first = g.state.turn;
+    const me = 1 - first;
+    g.players[me].id = 'u'; g.players[first].id = 'b';
+    E.discard(g, 'b', g.state.hands[first][0].id);
+    g.state.deck.push(c('C', 9, 1));
+    g.state.hands[me] = [c('H', 13), c('H', 1), c('H', 2), c('S', 1, 1), c('D', 1, 1), J(0), c('C', 1, 1)];
+    E.drawDeck(g, 'u');
+    E.meld(g, 'u', [{ type: 'seq', cards: ['0H13', '0H1', '0H2'] }, { type: 'set', cards: ['1S1', '1D1', 'J0', '1C1'] }]);
+    E.discard(g, 'u', '1C9');
+    run();
+    for (const id of ['contra', 'through_ace', 'fake_ace', 'four_aces', 'first_joker', 'kantrame'])
+      assert.ok(has(u, id), 'нет достижения ' + id);
+  }
+
+  // Мост целиком, ловкость рук.
+  {
+    const { u, g, run } = setup('мост');
+    const seat = g.state.turn;
+    g.players[seat].id = 'u'; g.players[1 - seat].id = 'b';
+    g.state.opened[seat] = true;
+    g.state.melds.push({ id: 99, owner: 1 - seat, type: 'seq', slots: [{ card: c('D', 5, 1), as: 5, by: 1 - seat }, { card: J(3), as: 6, by: 1 - seat }, { card: c('D', 7, 1), as: 7, by: 1 - seat }] });
+    E.discard(g, 'u', g.state.hands[seat][0].id);
+    E.drawDeck(g, 'b');
+    E.discard(g, 'b', g.state.hands[1 - seat][0].id);
+    E.takeBridge(g, 'u', 0);
+    g.state.hands[seat].push(c('D', 6, 1));
+    E.swapJoker(g, 'u', 99, 'J3', '1D6');
+    run();
+    for (const id of ['bridge_engineer', 'first_bridge', 'sleight']) assert.ok(has(u, id), 'нет достижения ' + id);
+  }
+});

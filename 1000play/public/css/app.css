@@ -219,3 +219,19 @@ select { max-width: 100%; text-overflow: ellipsis; }
 #botControls { flex-wrap: wrap; min-width: 0; }
 .panel { min-width: 0; }
 .row > input { min-width: 0; flex: 1; }
+
+/* Баннер личного кабинета */
+.banner { border-radius: 12px; padding: .9rem 1rem; margin-bottom: 1rem; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); }
+.banner b { display: block; font-size: 1.15rem; margin-bottom: .3rem; }
+.banner p { margin: 0 0 .4rem; line-height: 1.45; }
+.banner.tone-low { background: linear-gradient(135deg, rgba(226, 87, 76, .22), rgba(255, 255, 255, .04)); }
+.banner.tone-mid { background: linear-gradient(135deg, rgba(79, 143, 232, .22), rgba(255, 255, 255, .04)); }
+.banner.tone-good { background: linear-gradient(135deg, rgba(88, 194, 125, .24), rgba(255, 255, 255, .04)); }
+.banner.tone-great { background: linear-gradient(135deg, rgba(166, 107, 232, .26), rgba(255, 255, 255, .04)); }
+.banner.tone-legend { background: linear-gradient(135deg, rgba(227, 180, 72, .32), rgba(255, 255, 255, .04)); border-color: rgba(227, 180, 72, .5); }
+
+/* Строки столов и «Моих партий» на телефоне: название на всю ширину, кнопки ниже */
+@media (max-width: 760px) {
+  .room { flex-wrap: wrap; }
+  .room .info { flex: 1 1 100%; }
+}

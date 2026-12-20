@@ -51,9 +51,19 @@
     <button class="ghost" id="btnLogout">Выйти</button>
   </header>
   <div class="lobby">
-    <div class="panel">
-      <h2>Столы</h2>
-      <div id="roomList" class="room-list"></div>
+    <div class="stack">
+      <div id="myGamesPanel" class="panel hidden">
+        <h2>Мои партии</h2>
+        <p class="muted small">Отложенные и начатые партии — продолжите с того же места.</p>
+        <div id="myGamesList" class="room-list"></div>
+      </div>
+      <div class="panel">
+        <div class="row wrap"><h2 class="grow" style="margin:0">Столы</h2>
+          <input id="roomSearch" type="search" placeholder="Поиск: стол или игрок" aria-label="Поиск столов">
+          <label class="row small"><input type="checkbox" id="roomFree"> со свободными местами</label>
+        </div>
+        <div id="roomList" class="room-list" style="margin-top:.6rem"></div>
+      </div>
     </div>
     <div class="panel">
       <h2>Новый стол</h2>
@@ -95,6 +105,7 @@
     <b id="gameTitle"></b>
     <span id="roundInfo" class="muted small"></span>
     <span class="grow"></span>
+    <button class="ghost hidden" id="btnPause" title="Отложить партию и продолжить позже">Отложить</button>
     <button class="ghost" data-open="scores">Очки</button>
     <button class="ghost" id="btnChat">Чат<span id="chatBadge" class="badge hidden"></span></button>
     <button class="ghost" data-open="settings">Оформление</button>

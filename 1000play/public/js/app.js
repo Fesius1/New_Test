@@ -2,12 +2,13 @@
 import { setCatalog, applySettings, cardEl, backEl } from './cards.js';
 import { setSound, soundOn, play } from './sound.js';
 import { createTable, esc } from './table.js';
+import { pickBanner } from './banners.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['scrAuth', 'scrLobby', 'scrWait', 'scrGame'];
 const show = id => screens.forEach(s => $(s).classList.toggle('hidden', s !== id));
 
-const app = { profile: null, socket: null, room: null, lobby: [], chatSeen: 0, token: null };
+const app = { profile: null, socket: null, room: null, lobby: [], myGames: [], chatSeen: 0, token: null };
 
 // ---------- Telegram Mini App ----------
 // Внутри Telegram: полный экран, без закрытия свайпом (мешает перетаскивать карты), автовход по подписи Telegram.
@@ -109,7 +110,11 @@ const modals = {
         <div class="grow"><b>${hidden ? '???' : esc(a.name)}</b><div class="small muted">${hidden ? 'Секретное достижение' : esc(a.desc)}</div></div>
         ${a.unlocked ? '✓' : ''}</div>`;
     }).join('');
+    const banner = pickBanner(s);
+    const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
     openModal(`<h2>${esc(p.user.login)}</h2>
+      <div class="banner tone-${banner.tone}"><b>${esc(banner.title)}</b><p>${esc(banner.text)}</p>
+        ${s.games ? `<span class="small muted">Побед: ${rate} % (${s.wins} из ${s.games})</span>` : ''}</div>
       <div class="stats">
         <div><b>${s.games ?? 0}</b>партий</div><div><b>${s.wins ?? 0}</b>побед</div>
         <div><b>${s.round_wins ?? 0}</b>раундов закрыто</div><div><b>${s.kantrame ?? 0}</b>кантраме</div>
@@ -216,11 +221,48 @@ $('btnLogout').onclick = async () => {
 };
 
 // ---------- лобби ----------
+const fmtDate = t => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+function renderMyGames() {
+  const box = $('myGamesList');
+  box.replaceChildren();
+  $('myGamesPanel').classList.toggle('hidden', !app.myGames.length);
+  for (const g of app.myGames) {
+    const el = document.createElement('div');
+    el.className = 'room';
+    el.innerHTML = `<div class="info"><b></b><div class="players"></div></div>
+      <span class="tag ${g.paused ? '' : 'playing'}">${g.paused ? 'отложена' : 'идёт без вас'}</span>`;
+    el.querySelector('b').textContent = `${g.name} · раунд ${g.round}`;
+    el.querySelector('.players').textContent = g.players.map(p => `${p.name} ${p.total}`).join(' · ') + ` — ${fmtDate(g.updated)}`;
+    const go = document.createElement('button');
+    go.className = 'primary';
+    go.textContent = g.paused ? 'Продолжить' : 'Вернуться';
+    go.onclick = () => emit('resumeGame', { roomId: g.id }).then(r => !r.ok && toast(r.error));
+    el.appendChild(go);
+    if (g.paused && g.manager) {
+      const del = document.createElement('button');
+      del.className = 'ghost danger';
+      del.textContent = '✕';
+      del.title = 'Удалить партию';
+      del.onclick = () => confirm(`Удалить партию «${g.name}» навсегда?`) && emit('deleteGame', { roomId: g.id }).then(r => !r.ok && toast(r.error));
+      el.appendChild(del);
+    }
+    box.appendChild(el);
+  }
+}
+
 function renderLobby() {
+  renderMyGames();
   const box = $('roomList');
   box.replaceChildren();
+  const q = $('roomSearch').value.trim().toLowerCase();
+  const free = $('roomFree').checked;
+  const list = app.lobby.filter(r =>
+    (!q || r.name.toLowerCase().includes(q) || r.players.some(p => p.toLowerCase().includes(q))) &&
+    (!free || (r.status !== 'playing' && r.players.length < r.maxPlayers)));
   if (!app.lobby.length) box.innerHTML = '<p class="muted">Столов пока нет — создайте первый.</p>';
-  for (const r of app.lobby) {
+  else if (!list.length) box.innerHTML = '<p class="muted">Ничего не найдено.</p>';
+  for (const r of list) {
     const el = document.createElement('div');
     el.className = 'room';
     const status = { waiting: 'набор', playing: 'идёт игра', finished: 'окончена' }[r.status];
@@ -235,6 +277,11 @@ function renderLobby() {
     box.appendChild(el);
   }
 }
+$('roomSearch').oninput = renderLobby;
+$('roomFree').onchange = renderLobby;
+$('btnPause').onclick = () => confirm('Отложить партию? Все вернутся в лобби, а продолжить можно будет из «Моих партий» с того же места.') &&
+  emit('pauseGame').then(r => !r.ok && toast(r.error));
+
 $('createForm').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
@@ -304,13 +351,20 @@ $('chatForm').onsubmit = async e => {
 // ---------- игра ----------
 const table = createTable({ emit, toast, openModal, levels: () => app.profile?.botLevels || [] });
 
-function onRoom(room) {
+const LEFT_MESSAGES = {
+  paused: 'Партия отложена — продолжить можно из «Моих партий»',
+  removed: 'Вас убрали из-за стола (или заменили ботом)',
+  deleted: 'Стол удалён',
+  left: 'Вы вышли из-за стола',
+};
+
+function onRoom(room, reason) {
   const wasIn = !!app.room;
   app.room = room;
   if (!room) {
     $('chat').classList.add('hidden');
     closeModal();
-    if (wasIn) toast('Вы вышли из-за стола');
+    if (wasIn) toast(LEFT_MESSAGES[reason] || 'Вы больше не за столом');
     show('scrLobby');
     renderLobby();
     return;
@@ -318,6 +372,7 @@ function onRoom(room) {
   if (!wasIn) app.chatSeen = room.chat.length;
   renderChat(room);
   if (room.game && room.game.you != null) {
+    $('btnPause').classList.toggle('hidden', !room.manager || room.game.finished);
     show('scrGame');
     table.update(room);
   } else {
@@ -353,6 +408,7 @@ function connect() {
   });
   socket.on('lobby', list => { app.lobby = list; if (!app.room) renderLobby(); });
   socket.on('room', onRoom);
+  socket.on('myGames', list => { app.myGames = list; if (!app.room) renderMyGames(); });
   socket.on('unlocked', a => {
     play('unlock');
     notice(`<b>Достижение получено:</b> ${esc(a.name)}<div class="small muted">${esc(a.desc)}</div>`);

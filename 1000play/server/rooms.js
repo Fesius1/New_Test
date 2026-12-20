@@ -25,7 +25,37 @@ export function createRooms(io) {
     const p = game.players[seat];
     return p && !p.bot && p.id.startsWith('u:') ? Number(p.id.slice(2)) : null;
   };
-  const roomOfUser = userId => [...rooms.values()].find(r => r.members.some(m => m.id === memberId(userId)));
+  const isMember = (room, userId) => room.members.some(m => m.id === memberId(userId));
+  const humans = room => room.members.filter(m => !m.bot).map(m => Number(m.id.slice(2)));
+
+  // За каким столом игрок сейчас (активный стол). Отложенных партий у игрока может быть сколько угодно.
+  const active = new Map(); // userId -> roomId
+  for (const r of rooms.values()) {
+    if (!r.paused) for (const id of humans(r)) if (!active.has(id)) active.set(id, r.id);
+  }
+  const roomOfUser = userId => {
+    const r = rooms.get(active.get(userId));
+    return r && !r.paused && isMember(r, userId) ? r : undefined;
+  };
+
+  /** Мои партии: начатые и не законченные столы, за которыми я сейчас не сижу (в том числе отложенные). */
+  function myGames(userId) {
+    return [...rooms.values()]
+      .filter(r => isMember(r, userId) && r.game && !r.game.finished && (r.paused || active.get(userId) !== r.id))
+      .sort((a, b) => (b.updated || 0) - (a.updated || 0))
+      .map(r => ({
+        id: r.id, name: r.name, paused: !!r.paused, round: r.game.round, updated: r.updated || r.created,
+        manager: r.hostId === memberId(userId),
+        players: r.game.players.map(p => ({ name: p.name, total: p.total, bot: p.bot, out: p.out })),
+      }));
+  }
+  const sendMyGames = userId => io.to('user:' + userId).emit('myGames', myGames(userId));
+  /** Игрок больше не за этим столом (исключён или заменён ботом). */
+  function leaveSeat(userId, room) {
+    if (active.get(userId) === room.id) active.delete(userId);
+    io.to('user:' + userId).emit('room', null, 'removed');
+    sendMyGames(userId);
+  }
   const isOnline = m => m.bot || online.has(Number(m.id.slice(2)));
 
   /** Кто управляет столом: создатель, а если он не в сети — первый человек в сети. */
@@ -36,7 +66,7 @@ export function createRooms(io) {
   }
 
   // ---------- рассылка ----------
-  const lobby = () => [...rooms.values()].map(r => ({
+  const lobby = () => [...rooms.values()].filter(r => !r.paused).map(r => ({
     id: r.id, name: r.name, maxPlayers: r.maxPlayers,
     players: r.members.map(m => m.name),
     status: r.game ? (r.game.finished ? 'finished' : 'playing') : 'waiting',
@@ -66,8 +96,24 @@ export function createRooms(io) {
     lobbyTimer = setTimeout(() => io.to('lobby').emit('lobby', lobby()), 50);
   }
 
+  function pause(room, why) {
+    room.paused = true;
+    clearTimeout(botTimers.get(room.id));
+    for (const id of humans(room)) {
+      if (active.get(id) === room.id) { active.delete(id); io.to('user:' + id).emit('room', null, 'paused'); }
+    }
+    room.chat.push({ name: '—', text: why, at: Date.now() });
+    push(room); pushLobby();
+  }
+
   function push(room) {
-    for (const m of room.members) if (!m.bot) io.to('user:' + m.id.slice(2)).emit('room', payload(room, Number(m.id.slice(2))));
+    room.updated = Date.now();
+    if (room.members.some(m => !m.bot && isOnline(m))) room.seen = room.updated;
+    for (const id of humans(room)) {
+      // Стол получают только те, кто за ним сейчас сидит; остальным обновляется список «Мои партии».
+      if (!room.paused && active.get(id) === room.id) io.to('user:' + id).emit('room', payload(room, id));
+      else sendMyGames(id);
+    }
     io.to('god').emit('god:room', godView(room));
     roomStore.save(room);
     scheduleBot(room);
@@ -77,7 +123,10 @@ export function createRooms(io) {
     clearTimeout(botTimers.get(room.id));
     rooms.delete(room.id);
     roomStore.delete(room.id);
-    for (const m of room.members) if (!m.bot) io.to('user:' + m.id.slice(2)).emit('room', null);
+    for (const id of humans(room)) {
+      if (active.get(id) === room.id) { active.delete(id); io.to('user:' + id).emit('room', null, 'deleted'); }
+      sendMyGames(id);
+    }
     io.to('god').emit('god:removed', room.id);
     pushLobby();
   }
@@ -105,7 +154,7 @@ export function createRooms(io) {
     clearTimeout(botTimers.get(room.id));
     const g = room.game;
     const st = g?.state;
-    if (!g || g.finished || !st || st.roundOver || !g.players[st.turn].bot) return;
+    if (room.paused || !g || g.finished || !st || st.roundOver || !g.players[st.turn].bot) return;
     botTimers.set(room.id, setTimeout(() => {
       if (rooms.get(room.id) !== room || room.game !== g) return;
       try { botStep(g, g.state.turn); }
@@ -143,6 +192,7 @@ export function createRooms(io) {
         game: null, chat: [], created: Date.now(), recorded: false,
       };
       rooms.set(room.id, room);
+      active.set(user.id, room.id);
       push(room); pushLobby();
       return { roomId: room.id };
     },
@@ -150,20 +200,23 @@ export function createRooms(io) {
     joinRoom(user, { roomId } = {}) {
       const room = rooms.get(roomId) || fail('Стол не найден');
       const cur = roomOfUser(user.id);
-      if (cur && cur !== room) fail('Сначала выйдите из-за текущего стола');
-      if (!cur) {
+      if (cur && cur !== room) fail('Сначала выйдите из-за текущего стола или отложите партию');
+      if (room.paused) fail('Партия отложена — её можно продолжить из «Моих партий»');
+      if (!isMember(room, user.id)) {
         if (room.game && !room.game.finished) fail('Игра уже идёт');
         if (room.members.length >= room.maxPlayers) fail('Стол заполнен');
         room.members.push({ id: memberId(user.id), name: user.login, bot: false });
       }
+      active.set(user.id, room.id);
       push(room); pushLobby();
     },
 
     leaveRoom(user) {
       const room = mine(user);
-      if (room.game && !room.game.finished) fail('Идёт партия — выйти можно после её окончания');
+      if (room.game && !room.game.finished) fail('Идёт партия — её можно отложить и продолжить позже');
       room.members = room.members.filter(m => m.id !== memberId(user.id));
-      io.to('user:' + user.id).emit('room', null);
+      active.delete(user.id);
+      io.to('user:' + user.id).emit('room', null, 'left');
       if (!room.members.some(m => !m.bot)) return drop(room);
       if (room.hostId === memberId(user.id)) room.hostId = room.members.find(m => !m.bot).id;
       push(room); pushLobby();
@@ -183,7 +236,7 @@ export function createRooms(io) {
       if (id === memberId(user.id)) fail('Чтобы уйти, нажмите «Выйти»');
       const m = room.members.find(x => x.id === id) || fail('Нет такого игрока');
       room.members = room.members.filter(x => x !== m);
-      if (!m.bot) io.to('user:' + m.id.slice(2)).emit('room', null);
+      if (!m.bot) leaveSeat(Number(m.id.slice(2)), room);
       push(room); pushLobby();
     },
 
@@ -221,7 +274,7 @@ export function createRooms(io) {
       const m = room.members.find(x => x.id === humanId);
       if (m) Object.assign(m, { id: p.id, bot: true, name, level: p.level });
       if (room.hostId === humanId) room.hostId = room.members.find(x => !x.bot)?.id ?? room.hostId;
-      io.to('user:' + humanId.slice(2)).emit('room', null);
+      leaveSeat(Number(humanId.slice(2)), room);
       afterGameChange(room);
       push(room);
     },
@@ -242,6 +295,36 @@ export function createRooms(io) {
     addToMeld: (user, { meldId, low, high } = {}) => play(user, (g, id) => E.addToMeld(g, id, meldId, { low, high })),
     swapJoker: (user, { meldId, jokerId, cardId } = {}) => play(user, (g, id) => E.swapJoker(g, id, meldId, jokerId, cardId)),
     discard: (user, { cardId } = {}) => play(user, (g, id) => E.discard(g, id, cardId)),
+
+    /** Отложить партию: все возвращаются в лобби, стол сохраняется целиком до продолжения. */
+    pauseGame(user) {
+      const room = managed(user);
+      const g = gameOf(room);
+      if (g.finished) fail('Партия уже окончена');
+      pause(room, `${user.login} откладывает партию`);
+    },
+
+    /** Продолжить свою партию (отложенную или идущую без меня). Остальные свободные участники садятся тоже. */
+    resumeGame(user, { roomId } = {}) {
+      const room = rooms.get(roomId) || fail('Партия не найдена');
+      if (!isMember(room, user.id)) fail('Вы не участник этой партии');
+      const cur = roomOfUser(user.id);
+      if (cur && cur !== room) fail('Сначала отложите или закончите текущую партию');
+      if (room.paused) {
+        room.paused = false;
+        room.chat.push({ name: '—', text: `${user.login} продолжает партию`, at: Date.now() });
+        for (const id of humans(room)) if (id !== user.id && !roomOfUser(id)) active.set(id, room.id);
+      }
+      active.set(user.id, room.id);
+      push(room); pushLobby();
+    },
+
+    deleteGame(user, { roomId } = {}) {
+      const room = rooms.get(roomId) || fail('Партия не найдена');
+      if (room.hostId !== memberId(user.id)) fail('Удалить партию может только её создатель');
+      if (!room.paused) fail('Сначала отложите партию');
+      drop(room);
+    },
 
     chat(user, { text } = {}) {
       const room = mine(user);
@@ -281,7 +364,7 @@ export function createRooms(io) {
       const seat = g ? g.players.findIndex(p => p.id === id) : -1;
       if (g && !g.finished && seat >= 0 && !g.players[seat].out) E.removePlayer(g, seat);
       room.members = room.members.filter(m => m.id !== id);
-      if (id.startsWith('u:')) io.to('user:' + id.slice(2)).emit('room', null);
+      if (id.startsWith('u:')) leaveSeat(Number(id.slice(2)), room);
       if (!room.members.some(m => !m.bot)) return drop(room);
       if (room.hostId === id) room.hostId = room.members.find(m => !m.bot).id;
       if (g) afterGameChange(room);
@@ -324,8 +407,10 @@ export function createRooms(io) {
     socket.join('lobby');
     online.set(user.id, (online.get(user.id) || 0) + 1);
     socket.emit('lobby', lobby());
+    socket.emit('myGames', myGames(user.id));
     const room = roomOfUser(user.id);
-    if (room) push(room);
+    // При переподключении клиент должен узнать, что его уже нет за прежним столом (например, заменили ботом).
+    if (room) push(room); else socket.emit('room', null);
 
     for (const [name, fn] of Object.entries(actions)) socket.on(name, wrap(p => fn(user, p)));
     if (isAdmin(user)) {
@@ -344,12 +429,25 @@ export function createRooms(io) {
   // Восстановленные после перезапуска столы: запустить ботов.
   for (const r of rooms.values()) scheduleBot(r);
 
+  // Брошенная партия (10 минут никого из людей в сети) сама откладывается и уходит в «Мои партии».
+  setInterval(() => {
+    const now = Date.now();
+    for (const r of rooms.values()) {
+      const nobody = !r.members.some(m => !m.bot && isOnline(m));
+      if (!r.paused && nobody && r.game && !r.game.finished && now - (r.seen || r.updated || r.created) > 10 * 60e3) {
+        pause(r, 'Все вышли — партия отложена автоматически');
+      }
+    }
+  }, 60e3).unref();
+
   // Уборка: столы без людей в сети и без идущей партии старше суток.
   setInterval(() => {
     const now = Date.now();
     for (const r of rooms.values()) {
       const nobody = !r.members.some(m => !m.bot && isOnline(m));
       if (nobody && now - r.created > 24 * 3600e3 && (!r.game || r.game.finished)) drop(r);
+      // Отложенные партии живут полгода с последнего хода.
+      else if (r.paused && now - (r.updated || r.created) > 180 * 86400e3) drop(r);
     }
   }, 3600e3).unref();
 
