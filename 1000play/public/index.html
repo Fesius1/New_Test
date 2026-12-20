@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Тысяча Благого — онлайн</title>
+<meta name="description" content="Онлайн-карточная игра «Тысяча Благого» для 2–8 игроков">
+<link rel="icon" href="/img/joker.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="loading" class="loading"><img class="joker-img" alt="" data-joker><div id="loadingText">Подключение…</div></div>
+
+<!-- Вход -->
+<section id="scrLogin" class="screen hidden">
+  <div class="panel narrow">
+    <h1>Тысяча Благого</h1>
+    <p class="muted">Онлайн-карточная игра для 2–8 игроков</p>
+    <form id="loginForm">
+      <input id="loginName" maxlength="20" placeholder="Ваше имя" autocomplete="nickname" required>
+      <button class="primary">Войти</button>
+    </form>
+    <p><a href="/rules">Правила игры</a></p>
+  </div>
+</section>
+
+<!-- Лобби -->
+<section id="scrLobby" class="screen hidden">
+  <header class="bar">
+    <b>Тысяча Благого</b>
+    <span class="grow"></span>
+    <a href="/rules" target="_blank">Правила</a>
+    <span id="lobbyUser" class="muted"></span>
+  </header>
+  <div class="lobby">
+    <div class="panel">
+      <h2>Столы</h2>
+      <div id="roomList" class="room-list"></div>
+    </div>
+    <div class="panel">
+      <h2>Новый стол</h2>
+      <form id="createForm" class="stack">
+        <input id="roomName" maxlength="20" placeholder="Название стола">
+        <label>Игроков максимум
+          <select id="roomMax"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+        </label>
+        <label>Джокеров в колоде
+          <select id="roomJokers"><option>2</option><option selected>4</option><option>6</option></select>
+        </label>
+        <button class="primary">Создать</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- Ожидание игроков -->
+<section id="scrWait" class="screen hidden">
+  <div class="panel narrow">
+    <h2 id="waitTitle"></h2>
+    <div class="wait-joker"><img class="joker-img" alt="" data-joker></div>
+    <p class="muted">Ожидание игроков. Отправьте друзьям ссылку:</p>
+    <div class="row"><input id="inviteLink" readonly><button id="copyLink">Копировать</button></div>
+    <ul id="waitMembers" class="members"></ul>
+    <div class="row">
+      <button id="btnStart" class="primary">Начать игру</button>
+      <button id="btnLeave">Выйти</button>
+    </div>
+  </div>
+</section>
+
+<!-- Игра -->
+<section id="scrGame" class="screen hidden">
+  <header class="bar">
+    <b id="gameTitle"></b>
+    <span id="roundInfo" class="muted"></span>
+    <span class="grow"></span>
+    <button id="btnScores" class="ghost">Очки</button>
+    <button id="btnChat" class="ghost">Чат <span id="chatBadge" class="badge hidden"></span></button>
+    <button id="btnBack" class="ghost" title="Рубашка карт">Рубашка</button>
+    <a href="/rules" target="_blank">Правила</a>
+  </header>
+  <div id="opponents" class="opponents"></div>
+  <main class="table">
+    <div class="center">
+      <div class="pile">
+        <div id="deck" class="card back" data-drop="none" title="Взять из колоды"></div>
+        <div id="deckCount" class="muted small"></div>
+      </div>
+      <div class="bridge-wrap" data-drop="discard">
+        <div class="zone-label">Мост — нажмите карту, чтобы забрать её и все после неё. Перетащите сюда карту для сброса.</div>
+        <div id="bridge" class="bridge"></div>
+      </div>
+    </div>
+    <div id="melds" class="melds"></div>
+  </main>
+  <div id="status" class="status"></div>
+  <div class="me">
+    <div id="staging" class="staging"></div>
+    <div class="hand-tools">
+      <span id="myInfo" class="muted"></span>
+      <span class="grow"></span>
+      <button id="sortSuit" class="ghost">По масти</button>
+      <button id="sortRank" class="ghost">По достоинству</button>
+      <button id="btnStage">В комбинацию</button>
+      <button id="btnDiscard">Сбросить</button>
+    </div>
+    <div id="hand" class="hand" data-drop="hand"></div>
+  </div>
+</section>
+
+<div id="modal" class="modal hidden"><div class="panel" id="modalBody"></div></div>
+<aside id="chat" class="chat hidden">
+  <div id="chatLog" class="chat-log"></div>
+  <form id="chatForm" class="row"><input id="chatText" maxlength="300" placeholder="Сообщение"><button>➤</button></form>
+</aside>
+<div id="toast" class="toast hidden"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/cards.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
