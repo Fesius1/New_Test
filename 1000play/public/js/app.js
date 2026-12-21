@@ -88,10 +88,10 @@ function setProfile(p) {
   const sel = $('botLevel');
   const saved = Number(localStorage.getItem('botLevel')) || 3;
   showNotices(p.notices);
-  renderEvent(p.event);
   renderDaily(p.calendar);
   app.art = p.art;
   setArt(p.art);
+  renderEvent(p.event);
   $('quickLevel').innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === (Number(localStorage.getItem('botLevel')) || 3) ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
   sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}${l.note ? ` (${esc(l.note)})` : ''}</option>`).join('');
 }
