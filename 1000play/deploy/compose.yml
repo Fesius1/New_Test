@@ -1,0 +1,30 @@
+# Docker Compose: игра + Caddy (HTTPS). Живёт в /opt/1000play, рядом с другими проектами сервера.
+name: 1000play
+services:
+  game:
+    image: 1000play:live
+    restart: always
+    env_file: /opt/1000play/.env
+    environment:
+      TRUST_PROXY: uniquelocal
+    volumes:
+      - game_data:/data
+  caddy:
+    image: caddy:2
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - game
+volumes:
+  game_data:
+  caddy_data:
+  caddy_config:
