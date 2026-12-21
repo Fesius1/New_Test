@@ -456,6 +456,24 @@ function renderRecords(d) {
     : `<span class="small muted">${y && y.value != null ? `вчера: ${y.value} · ${esc(y.login)}` : 'пока никто'}</span>`}</div>`;
   $('recordsList').innerHTML = d.today.map((r, i) => row(r, d.yesterday[i])).join('');
 }
+// ---------- одиночная игра: лестница и кампания ----------
+async function loadSolo() {
+  const s = await emit('solo');
+  if (!s.ok) return;
+  $('ladderInfo').textContent = s.ladderWins ? `пройдена ${s.ladderWins} ${plural(s.ladderWins, 'раз', 'раза', 'раз')}` : s.ladderBest ? `лучшая ступень: ${s.ladderBest}` : '';
+  $('ladderSteps').innerHTML = [1, 2, 3, 4, 5].map(n => `<li class="${n < s.ladder ? 'done' : n === s.ladder ? 'today' : 'next'}"><b>${n}</b><span>${esc(app.profile?.botLevels?.find(l => l.level === n)?.name || '')}</span></li>`).join('');
+  $('btnLadder').textContent = `Играть ступень ${s.ladder}`;
+  $('campaignList').innerHTML = s.campaign.map(c => `<div class="stage ${c.done ? 'done' : c.open ? 'open' : 'locked'}">
+      <span class="num">${c.done ? '✓' : c.n}</span>
+      <div class="grow"><b>${esc(c.title)}</b>${c.chaos ? ' <span class="tag chaos">хаос</span>' : ''} <span class="small muted">· до ${c.target}</span>
+        ${c.open ? `<div class="small muted">${esc(c.story)}</div>` : ''}</div>
+      ${c.open ? `<button data-stage="${c.n}" class="${c.done ? '' : 'primary'}">${c.done ? 'Ещё раз' : 'Играть'}</button>` : ''}</div>`).join('');
+  $('campaignList').querySelectorAll('[data-stage]').forEach(b => {
+    b.onclick = async () => { const r = await emit('playCampaign', { stage: Number(b.dataset.stage) }); if (!r.ok) toast(r.error); };
+  });
+}
+$('btnLadder').onclick = async () => { const r = await emit('playLadder'); if (!r.ok) toast(r.error); };
+
 const loadRecords = () => api('/api/records').then(r => r.ok && renderRecords(r));
 
 // Быстрая игра: стол на двоих, бот выбранного уровня и сразу старт.
@@ -615,6 +633,7 @@ function onRoom(room, reason) {
     if (wasIn) toast(LEFT_MESSAGES[reason] || 'Вы больше не за столом');
     show('scrLobby');
     renderLobby();
+    loadSolo();
     return;
   }
   if (!wasIn) app.chatSeen = room.chat.length;
@@ -640,6 +659,7 @@ function connect() {
     $('loading').classList.add('hidden');
     emit('friends').then(r => { if (r.ok) { app.friends = r; updateFriendsBadge(); } });
     loadRecords();
+    loadSolo();
     if (!app.room) show('scrLobby');
     const roomId = new URLSearchParams(location.search).get('room');
     if (roomId) {

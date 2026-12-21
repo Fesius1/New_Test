@@ -172,9 +172,9 @@ await check('вход/выход: неверный пароль, сессия, �
   assert.equal((await x.api('/api/me')).user, null);
 });
 
-await check('личный кабинет: профиль, статистика, 164 достижения, колоды/рубашки/столы', async () => {
+await check('личный кабинет: профиль, статистика, 167 достижений, колоды/рубашки/столы', async () => {
   const p = await A.api('/api/me');
-  assert.equal(p.achievements.length, 164);
+  assert.equal(p.achievements.length, 167);
   assert.ok(p.decks.some(d => d.id === 'russian') && p.decks.some(d => d.id === 'mine'));
   assert.equal(p.settings.deck, 'mine', 'колода игрока — по умолчанию');
   assert.ok(p.backs.length >= 50 && p.tables.length === 15);
@@ -244,6 +244,21 @@ await check('аватарки: галерея, закрытая не стави�
   assert.equal(res.status, 200);
   assert.equal((await A.api('/api/me')).flair.avatar.url, r.avatar.url, 'аватарка в витрине');
   assert.ok((await A.api('/api/avatar', { id: 'none' })).ok);
+});
+
+await check('одиночная игра: кампания открывается по порядку, этап сразу начинает партию с персонажами', async () => {
+  const s = await C.emit('solo');
+  assert.ok(s.ok && s.campaign.length === 10 && s.ladder === 1);
+  assert.equal((await C.emit('playCampaign', { stage: 2 })).ok, false, 'второй этап закрыт');
+  const r = await C.emit('playCampaign', { stage: 1 });
+  assert.ok(r.ok, r.error);
+  await wait(() => C.room?.game?.state, 8000, 'партия кампании');
+  assert.ok(C.room.game.players.some(p => p.name === 'Бабушка Зина'));
+  assert.ok(!C.lobby.some(x => x.id === r.roomId), 'стол кампании не виден в лобби');
+  assert.ok((await C.emit('pauseGame')).ok);
+  await wait(() => C.room === null, 8000, 'вышли');
+  const del = await C.emit('deleteGame', { roomId: r.roomId });
+  assert.ok(del.ok, del.error);
 });
 
 let roomId;

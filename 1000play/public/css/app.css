@@ -462,3 +462,30 @@ input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px 
 .chaos-banner { position: relative; z-index: 3; padding: .4rem .9rem; font-size: .9rem; text-align: center; background: rgba(166, 107, 232, .2); border-bottom: 1px solid rgba(166, 107, 232, .5); }
 .chaos-banner b { color: #d9c2ff; }
 .tag.chaos { background: rgba(166, 107, 232, .3); color: #e6d6ff; }
+
+/* Реплика бота облачком над местом */
+.seat { position: relative; }
+.bubble { position: absolute; left: .8rem; right: .8rem; top: -.4rem; transform: translateY(-100%); z-index: 6; padding: .45rem .7rem; border-radius: 12px; background: #f4ecd8; color: #1b1404; font-size: .85rem; line-height: 1.35; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); animation: pop .35s var(--ease) both; }
+.bubble::after { content: ''; position: absolute; left: 1.4rem; bottom: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #f4ecd8; }
+.seats-top .bubble { top: auto; bottom: -.4rem; transform: translateY(100%); }
+.seats-top .bubble::after { bottom: auto; top: -6px; border-top: 0; border-bottom: 6px solid #f4ecd8; border-left-color: transparent; border-right-color: transparent; }
+@keyframes pop { from { opacity: 0; transform: translateY(-100%) scale(.92); } }
+.seats-top .bubble { animation-name: popdown; }
+@keyframes popdown { from { opacity: 0; transform: translateY(100%) scale(.92); } }
+/* Одиночная игра */
+.steps { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .35rem; padding: 0; margin: .6rem 0; }
+.steps li { display: flex; flex-direction: column; align-items: center; padding: .35rem .2rem; border-radius: 10px; border: 1px solid var(--brass-line); text-align: center; }
+.steps li b { font-size: 1rem; }
+.steps li span { font-size: .66rem; color: var(--muted); line-height: 1.1; }
+.steps li.done { background: rgba(201, 161, 59, .22); border-color: var(--brass); }
+.steps li.today { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass) inset; }
+.steps li.next { opacity: .6; }
+.campaign { display: flex; flex-direction: column; }
+.stage { display: flex; align-items: center; gap: .7rem; padding: .55rem 0; border-bottom: 1px solid var(--brass-line); }
+.stage:last-child { border-bottom: 0; }
+.stage .num { flex: none; width: 1.8rem; height: 1.8rem; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--brass-line); font-weight: 700; font-variant-numeric: tabular-nums; }
+.stage.done .num { background: rgba(201, 161, 59, .25); border-color: var(--brass); color: #f0d68a; }
+.stage.locked { opacity: .45; }
+.stage .grow { min-width: 0; }
+.stage button { flex: none; }
+input[type="checkbox"] { flex: none !important; }

@@ -206,9 +206,9 @@ test('достижения: реестр и прогон партии ботов
   process.env.DATA_DIR = (await import('node:fs')).mkdtempSync(path.join(os.tmpdir(), '1000play-test-'));
   const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
   const { users, unlocks, stats } = await import('../server/db.js');
-  assert.equal(ACHIEVEMENTS.length, 164);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 164);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 164);
+  assert.equal(ACHIEVEMENTS.length, 167);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 167);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 167);
   const u = users.create('Тестер', 'x');
   const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }]);
   while (!g.finished) {
@@ -592,4 +592,30 @@ test('режимы стола: партия до 500 заканчивается 
     while (!k.state.roundOver && n++ < 30000) botStep(k, k.state.turn);
     assert.ok(k.state.roundOver, `раунд с «${m.name}» закончился`);
   }
+});
+
+test('одиночная игра: лестница идёт 1→5 и сбрасывается после поражения, этапы кампании открываются по порядку', async () => {
+  const { soloOf, soloResult, CAMPAIGN } = await import('../server/solo.js');
+  const { users, unlocks } = await import('../server/db.js');
+  const u = users.create('Одиночка', 'x');
+  assert.equal(soloOf(u.id).ladder, 1);
+  soloResult(u.id, { kind: 'ladder', level: 1 }, true);
+  soloResult(u.id, { kind: 'ladder', level: 2 }, true);
+  assert.equal(soloOf(u.id).ladder, 3);
+  assert.equal(soloResult(u.id, { kind: 'ladder', level: 2 }, true).text, null, 'чужая ступень не считается');
+  soloResult(u.id, { kind: 'ladder', level: 3 }, false);
+  assert.equal(soloOf(u.id).ladder, 1);
+  for (let l = 1; l <= 5; l++) soloResult(u.id, { kind: 'ladder', level: l }, true);
+  assert.equal(soloOf(u.id).ladderWins, 1);
+  assert.ok(unlocks.list(u.id).some(x => x.item === 'ach:ladder_top'));
+  assert.equal(soloOf(u.id).campaign.filter(c => c.open).length, 1);
+  for (let n = 1; n <= CAMPAIGN.length; n++) soloResult(u.id, { kind: 'campaign', stage: n }, true);
+  assert.ok(soloOf(u.id).campaign.every(c => c.done));
+  assert.ok(unlocks.list(u.id).some(x => x.item === 'ach:campaign_done'));
+});
+
+test('персонажи ботов: у каждого уровня есть персонажи, реплики есть на все события', async () => {
+  const { PERSONAS, lineFor } = await import('../server/bot/personas.js');
+  for (let l = 1; l <= 5; l++) assert.ok(PERSONAS.some(p => p.level === l), `уровень ${l}`);
+  for (const p of PERSONAS) for (const ev of ['greet', 'open', 'bigBridge', 'swap', 'close', 'kantrame', 'rivalKantrame', 'win', 'lose']) assert.ok(lineFor(p, ev), `${p.name}: ${ev}`);
 });

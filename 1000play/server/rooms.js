@@ -5,6 +5,8 @@ import { botStep, BOT_LEVELS, DEFAULT_LEVEL } from './bot/index.js';
 import { processEvents } from './achievements.js';
 import { updateMedals } from './medals.js';
 import { updateRecords, records, RECORDS } from './daily.js';
+import { PERSONAS, personaById, personaFor, lineFor } from './bot/personas.js';
+import { CAMPAIGN, soloOf, soloResult } from './solo.js';
 import { flairOf, forgetFlair } from './flair.js';
 import * as F from './friends.js';
 import { resetAvatar } from './avatars.js';
@@ -71,7 +73,7 @@ export function createRooms(io) {
   }
 
   // ---------- рассылка ----------
-  const lobby = () => [...rooms.values()].filter(r => !r.paused).map(r => ({
+  const lobby = () => [...rooms.values()].filter(r => !r.paused && !r.mode).map(r => ({
     id: r.id, name: r.name, maxPlayers: r.maxPlayers,
     players: r.members.map(m => m.name),
     target: r.target || 1000, chaos: !!r.chaos,
@@ -177,8 +179,20 @@ export function createRooms(io) {
     if (events.some(e => e.type === 'roundEnd' || e.type === 'gameEnd')) {
       for (const n of updateMedals()) { forgetFlair(n.userId); io.to('user:' + n.userId).emit('notice', n); }
     }
+    chatter(room, events);
     if (g.finished && !room.recorded) {
       room.recorded = true;
+      // Одиночная игра (кампания, лестница): прогресс и уведомление.
+      if (room.mode) {
+        const human = room.members.find(m => !m.bot);
+        const uidNum = human && Number(human.id.slice(2));
+        const seat = g.players.findIndex(p => p.id === human?.id);
+        if (uidNum && seat >= 0) {
+          const r = soloResult(uidNum, room.mode, g.winners.includes(seat));
+          if (r.text) io.to('user:' + uidNum).emit('notice', { text: r.text });
+          for (const a of r.unlocked) { forgetFlair(uidNum); io.to('user:' + uidNum).emit('unlocked', a); }
+        }
+      }
       history.add(room.name, g.round, {
         players: g.players.map(p => ({ name: p.name, total: p.total, bot: p.bot, out: p.out })),
         winners: g.winners.map(i => g.players[i].name),
@@ -204,6 +218,65 @@ export function createRooms(io) {
   }
 
   const botLevel = level => (BOT_LEVELS.some(l => l.level === Number(level)) ? Number(level) : DEFAULT_LEVEL);
+
+  /** Бот уровня level: персонаж этого уровня (если свободен) или «Бот Имя». */
+  function newBot(room, level, personaId) {
+    const taken = new Set([...room.members.map(m => m.name), ...(room.game?.players.map(p => p.name) || [])]);
+    const persona = personaId ? personaById(personaId) : personaFor(level, taken);
+    return { id: 'bot:' + uid(), name: persona && !taken.has(persona.name) ? persona.name : botName(room), bot: true, level: persona?.level ?? level, persona: persona?.id };
+  }
+
+  // ---------- болтливые боты ----------
+  /** Реплика бота в чат стола; не чаще раза в 6 секунд на стол (кроме конца партии). */
+  function botSay(room, seat, event, force = false) {
+    const g = room.game;
+    const p = g?.players[seat];
+    if (!p?.bot || room.quiet) return;
+    if (!force && (Date.now() - (room.lastChatter || 0) < 6000 || Math.random() > 0.4)) return;
+    const member = room.members.find(m => m.id === p.id);
+    const text = lineFor(personaById(member?.persona), event);
+    if (!text) return;
+    room.lastChatter = Date.now();
+    room.chat.push({ name: p.name, text, at: Date.now(), bot: true });
+    room.chat = room.chat.slice(-100);
+  }
+  function chatter(room, events) {
+    const g = room.game;
+    const bots = g.players.map((p, i) => i).filter(i => g.players[i].bot && !g.players[i].out);
+    if (!bots.length) return;
+    for (const ev of events) {
+      if (ev.type === 'open') botSay(room, ev.seat, 'open');
+      else if (ev.type === 'bridge' && ev.count >= 6) botSay(room, ev.seat, 'bigBridge');
+      else if (ev.type === 'swap') botSay(room, ev.seat, 'swap');
+      else if (ev.type === 'roundEnd' && ev.winner != null) {
+        if (g.players[ev.winner].bot) botSay(room, ev.winner, ev.kantrame ? 'kantrame' : 'close', ev.kantrame);
+        else if (ev.kantrame) botSay(room, bots[Math.floor(Math.random() * bots.length)], 'rivalKantrame', true);
+      } else if (ev.type === 'gameEnd') {
+        const b = bots[Math.floor(Math.random() * bots.length)];
+        botSay(room, b, ev.winners.includes(b) ? 'win' : 'lose', true);
+      }
+    }
+  }
+
+  function startSolo(user, mode, name, bots, target, chaos) {
+    if (roomOfUser(user.id)) fail('Сначала выйдите из-за текущего стола или отложите партию');
+    const room = {
+      id: uid(), name, hostId: memberId(user.id), maxPlayers: bots.length + 1,
+      members: [{ id: memberId(user.id), name: user.login, bot: false }],
+      game: null, chat: [], created: Date.now(), recorded: false, target, chaos: !!chaos, mode,
+    };
+    for (const b of bots) room.members.push(newBot(room, b.level ?? personaById(b.persona).level, b.persona));
+    rooms.set(room.id, room);
+    active.set(user.id, room.id);
+    room.game = E.newGame(room.members, { target, chaos });
+    room.game.startedAt = Date.now();
+    E.startRound(room.game);
+    const greeter = room.game.players.findIndex(p => p.bot);
+    botSay(room, greeter, 'greet', true);
+    afterGameChange(room);
+    push(room);
+    return { roomId: room.id };
+  }
 
   function botName(room) {
     const taken = new Set([...room.members.map(m => m.name), ...(room.game?.players.map(p => p.name) || [])]);
@@ -266,7 +339,7 @@ export function createRooms(io) {
       const room = managed(user);
       if (room.game && !room.game.finished) fail('Идёт партия');
       if (room.members.length >= room.maxPlayers) fail('Стол заполнен');
-      room.members.push({ id: 'bot:' + uid(), name: botName(room), bot: true, level: botLevel(level) });
+      room.members.push(newBot(room, botLevel(level)));
       push(room); pushLobby();
     },
 
@@ -278,6 +351,23 @@ export function createRooms(io) {
       room.members = room.members.filter(x => x !== m);
       if (!m.bot) leaveSeat(Number(m.id.slice(2)), room);
       push(room); pushLobby();
+    },
+
+    solo(user) { return soloOf(user.id); },
+
+    /** Кампания «Путь к Тысяче»: стол с персонажами этапа и сразу партия. */
+    playCampaign(user, { stage } = {}) {
+      const n = Number(stage);
+      const s = soloOf(user.id);
+      const st = CAMPAIGN[n - 1] || fail('Нет такого этапа');
+      if (n > s.stage) fail('Этот этап ещё закрыт: сначала пройдите предыдущий');
+      return startSolo(user, { kind: 'campaign', stage: n }, `Путь к Тысяче · ${st.title}`, st.bots.map(id => ({ persona: id })), st.target, st.chaos);
+    },
+
+    /** Лестница ботов: дуэль до 500 с ботом текущей ступени. */
+    playLadder(user) {
+      const s = soloOf(user.id);
+      return startSolo(user, { kind: 'ladder', level: s.ladder }, `Лестница · ступень ${s.ladder}`, [{ level: s.ladder }], 500, false);
     },
 
     startGame(user) {

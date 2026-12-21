@@ -21,6 +21,8 @@ export function createTable({ emit, toast, openModal, levels }) {
     lastResultShown: null,
     lastHandIds: null,
     lastClosed: null,
+    bubbles: new Map(),    // имя бота → { text, until } — реплика облачком над местом
+    chatSeenAt: Date.now(),
     newIds: new Set(),     // только что взятые карты — подсвечиваются
   };
 
@@ -206,6 +208,13 @@ export function createTable({ emit, toast, openModal, levels }) {
         ${i === g.dealer ? '<span class="tag">сдаёт</span>' : ''}
       </div>
       <div class="seat-melds"></div>`;
+    const bubble = ui.bubbles.get(p.name);
+    if (bubble && bubble.until > Date.now()) {
+      const b = document.createElement('div');
+      b.className = 'bubble';
+      b.textContent = bubble.text;
+      el.appendChild(b);
+    }
     fillMelds(el.querySelector('.seat-melds'), i);
     if (offline && !p.out && ui.room.manager && !g.finished) {
       const a = document.createElement('div');
@@ -570,6 +579,14 @@ export function createTable({ emit, toast, openModal, levels }) {
       const prevRound = ui.lastRound;
       ui.room = room;
       ui.g = room.game;
+      // Новые реплики ботов — облачком над их местом на 5 секунд.
+      for (const m of room.chat || []) {
+        if (m.bot && m.at > ui.chatSeenAt) {
+          ui.bubbles.set(m.name, { text: m.text, until: Date.now() + 5000 });
+          setTimeout(render, 5100);
+        }
+      }
+      ui.chatSeenAt = Math.max(ui.chatSeenAt, ...(room.chat || []).map(m => m.at || 0));
       ui.seat = ui.g.you ?? -1;
       const s = st();
       if (s) {
