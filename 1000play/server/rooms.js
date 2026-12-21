@@ -10,11 +10,13 @@ import { CAMPAIGN, soloOf, soloResult } from './solo.js';
 import { frame, saveGame } from './history.js';
 import * as C from './compete.js';
 import * as W from './watch.js';
+import * as K from './collect.js';
 import { unlocks } from './db.js';
 import { flairOf, forgetFlair } from './flair.js';
 import * as F from './friends.js';
 import { resetAvatar } from './avatars.js';
-import { roomStore, history, users as usersDb } from './db.js';
+import { roomStore, history, users as usersDb, stats as statsDb } from './db.js';
+const statsOf = id => statsDb.get(id);
 import { isAdmin } from './auth.js';
 import { config } from './config.js';
 
@@ -226,6 +228,21 @@ export function createRooms(io) {
         for (const a of s.unlocked) io.to('user:' + u).emit('unlocked', a.achievement);
       });
       for (const b of W.settleBets(room)) io.to('user:' + b.userId).emit('notice', { text: b.text });
+      // Коллекции: золотые карты, путешествие, талисман, праздник.
+      g.players.forEach((p, i) => {
+        const u = userIdOf(g, i);
+        const userRow = u && usersDb.byId(u);
+        if (!userRow) return;
+        const won = g.winners.includes(i);
+        const album = K.albumDrop(u, won);
+        const names = album.got.map(c => (c === 'JB' ? 'чёрный джокер' : c === 'JR' ? 'красный джокер' : `${{ 1: 'туз', 11: 'валет', 12: 'дама', 13: 'король' }[c.slice(1)] || c.slice(1)} ${{ S: '♠', H: '♥', D: '♦', C: '♣' }[c[0]]}`));
+        tell(u, `В альбом: золот${album.got.length > 1 ? 'ые карты' : 'ая карта'} — ${names.join(', ')}.`);
+        const travel = K.travelCheck(u);
+        const mascot = K.mascotCheck(userRow, Math.max(0, (statsOf(u)?.games || 1) - 1));
+        for (const t of [...travel.notes, ...mascot.notes]) tell(u, t);
+        for (const a of [...album.unlocked, ...travel.unlocked, ...mascot.unlocked, ...K.eventCheck(u)]) io.to('user:' + u).emit('unlocked', a);
+        forgetFlair(u);
+      });
       if (room.mode?.kind === 'cup') {
         const w = g.winners.length === 1 ? userIdOf(g, g.winners[0]) : null;
         if (w) {

@@ -52,8 +52,14 @@
     <a class="icon-btn" href="/rules" target="_blank" title="Правила с учебной партией"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></svg><span>Правила</span></a>
     <button class="ghost icon-btn" id="btnLogout" title="Выйти"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg><span>Выйти</span></button>
   </header>
+  <div id="eventBanner" class="event-banner hidden" role="status"></div>
   <div class="lobby">
     <div class="stack">
+      <div class="panel puzzle-panel">
+        <div class="row"><h2 class="grow" style="margin:0">Задача дня</h2><span id="puzzleStreak" class="small muted"></span></div>
+        <p id="puzzleNote" class="small muted" style="margin:.5rem 0">Позиция из партии Мастеров: какую карту сбросить? Ответ — по оценке Гроссмейстера.</p>
+        <button id="btnPuzzle" class="primary">Решить задачу</button>
+      </div>
       <div id="myGamesPanel" class="panel hidden">
         <h2>Мои партии</h2>
         <p class="muted small">Отложенные и начатые партии — продолжите с того же места.</p>

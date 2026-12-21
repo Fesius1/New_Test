@@ -183,3 +183,16 @@ await badges();
 await avatars();
 await medals();
 await ranks();
+// Талисманы по ступеням (fox-baby.png …), открытки остановок (RU.png …), праздничные баннеры (newyear.png …).
+for (const [dir, size, q] of [['mascots', { width: 160, height: 160 }, 86], ['postcards', { width: 640, height: 400 }, 80], ['events', { width: 1600, height: 400 }, 78]]) {
+  const from = path.join(src, dir);
+  if (!fs.existsSync(from)) continue;
+  const out = path.join(pub, dir);
+  fs.mkdirSync(out, { recursive: true });
+  let n = 0;
+  for (const name of fs.readdirSync(from).filter(f => f.endsWith('.png'))) {
+    await sharp(path.join(from, name)).resize({ ...size, fit: 'cover' }).webp({ quality: q }).toFile(path.join(out, name.replace(/\.png$/, '.webp')));
+    n++;
+  }
+  console.log(`${dir}: ${n}`);
+}

@@ -580,3 +580,51 @@ input[type="checkbox"] { flex: none !important; }
 @keyframes float-up { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -140%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .reaction { animation-duration: 1.6s; } }
 #betForm input[name=stake] { flex: none; width: 6.5rem; }
+
+/* Золотые карты: фольга поверх лица карты */
+.card.gold { box-shadow: 0 0 0 2px #e3b341, 0 0 12px rgba(227, 179, 65, .55), 0 1px 3px rgba(0, 0, 0, .45); }
+.card.gold::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  background: linear-gradient(115deg, rgba(255, 215, 120, 0) 30%, rgba(255, 228, 150, .45) 45%, rgba(255, 215, 120, 0) 60%); background-size: 250% 100%; animation: foil 3.5s linear infinite; mix-blend-mode: screen; }
+@keyframes foil { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@media (prefers-reduced-motion: reduce) { .card.gold::before { animation: none; } }
+.album { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 3px; }
+.album .card { --cw: 100%; width: 100%; height: auto; aspect-ratio: 1 / var(--card-aspect, 1.452); }
+.album .card.missing { opacity: .22; filter: grayscale(1); }
+.album .card[data-count]::after { content: attr(data-count); position: absolute; right: 1px; bottom: 1px; z-index: 2; font-size: .55rem; padding: 0 2px; border-radius: 3px; background: #1b1404; color: #f0d68a; }
+@media (max-width: 760px) { .album { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+/* Талисман и путешествие */
+.mascots { display: flex; gap: .4rem; flex-wrap: wrap; }
+.mascots button { width: 48px; height: 48px; padding: 2px; border-radius: 50%; }
+.mascots button.on { outline: 2px solid var(--brass); }
+.mascots img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.pet { flex: none; border-radius: 50%; object-fit: cover; }
+.pet-baby { width: 14px; height: 14px; } .pet-teen { width: 17px; height: 17px; } .pet-adult { width: 20px; height: 20px; }
+.pet-legend { width: 22px; height: 22px; box-shadow: 0 0 0 1.5px #e3b341; }
+.route { list-style: none; display: flex; padding: 0; margin: .4rem 0; overflow-x: auto; }
+.route li { flex: 1 0 4.6rem; display: flex; flex-direction: column; align-items: center; gap: .25rem; position: relative; font-size: .72rem; color: var(--muted); text-align: center; }
+.route li::before { content: ''; position: absolute; top: 6px; left: -50%; width: 100%; height: 2px; background: var(--brass-line); z-index: 0; }
+.route li:first-child::before { display: none; }
+.route li i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brass-line); background: var(--felt-dark); z-index: 1; }
+.route li.done { color: var(--ink); }
+.route li.done i { background: var(--brass); border-color: var(--brass); }
+.route li.done::before { background: var(--brass); }
+/* Праздник и задача дня */
+.event-banner { max-width: 1100px; margin: .8rem auto 0; padding: .6rem 1rem; border-radius: 12px; border: 1px solid var(--brass); background: rgba(40, 30, 8, .45); }
+.event-banner b { color: #f0d68a; margin-right: .4rem; }
+body.snow::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: .5;
+  background-image: radial-gradient(2px 2px at 20px 30px, #fff, transparent), radial-gradient(2px 2px at 140px 80px, #fff, transparent), radial-gradient(1.5px 1.5px at 260px 160px, #fff, transparent), radial-gradient(2px 2px at 330px 40px, #fff, transparent);
+  background-size: 360px 220px; animation: snow 14s linear infinite; }
+@keyframes snow { from { background-position: 0 0; } to { background-position: 60px 660px; } }
+.pz-cards { display: flex; flex-wrap: wrap; gap: 4px; margin: .3rem 0 .6rem; }
+.pz-cards .card { --cw: 56px; }
+.pz-cards.meld .card { --cw: 40px; margin-right: -22px; }
+.pz-melds { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; }
+.pz-cards.hand .card { --cw: clamp(52px, 8vw, 76px); }
+.pz-cards .card.pickable { cursor: pointer; transition: transform .15s var(--ease); }
+.pz-cards .card.pickable:hover { transform: translateY(-8px); }
+.pz-cards .card.best { box-shadow: 0 0 0 3px var(--ok), 0 4px 10px rgba(0, 0, 0, .4); transform: translateY(-8px); }
+.pz-cards .card.picked:not(.best) { box-shadow: 0 0 0 3px var(--danger); }
+.pz-result { margin-top: .4rem; } .pz-result .ok { color: #8ee0a5; } .pz-result .bad { color: #ff9d94; }
+.event-banner { background-size: cover; background-position: center; }
+.route li[data-postcard] { cursor: pointer; }
+.postcard img { width: 100%; max-width: 420px; border-radius: 10px; border: 1px solid var(--brass); margin: .3rem 0 .6rem; }

@@ -175,9 +175,9 @@ await check('вход/выход: неверный пароль, сессия, �
   assert.equal((await x.api('/api/me')).user, null);
 });
 
-await check('личный кабинет: профиль, статистика, 171 достижение, колоды/рубашки/столы', async () => {
+await check('личный кабинет: профиль, статистика, 180 достижений, колоды/рубашки/столы', async () => {
   const p = await A.api('/api/me');
-  assert.equal(p.achievements.length, 171);
+  assert.equal(p.achievements.length, 180);
   assert.ok(p.decks.some(d => d.id === 'russian') && p.decks.some(d => d.id === 'mine'));
   assert.equal(p.settings.deck, 'mine', 'колода игрока — по умолчанию');
   assert.ok(p.backs.length >= 50 && p.tables.length === 15);
@@ -375,6 +375,12 @@ await check('после партии: статистика, достижения
   assert.equal((await A.api('/api/h2h')).opponents[0].login, B.login, 'личные встречи');
   const comp = await A.api('/api/compete');
   assert.ok(comp.elo.games === 1 && comp.season.games === 1, 'Эло и сезон после партии');
+  const col = await A.api('/api/collect');
+  assert.ok(Object.keys(col.album).length >= 1 && col.travel.reached >= 1, 'золотые карты и первая остановка');
+  const pz = await A.api('/api/puzzle');
+  assert.ok(pz.puzzle && pz.puzzle.hand.length >= 5, 'задача дня');
+  const ans = await A.api('/api/puzzle', { card: pz.puzzle.hand[0].id });
+  assert.ok(ans.ok && ans.puzzle.answered, 'ответ принят');
   const lb = await A.api('/api/leaderboard');
   assert.ok(lb.leaderboard.some(x => x.login === A.login));
 });

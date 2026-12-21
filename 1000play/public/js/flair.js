@@ -2,9 +2,9 @@
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const COLORS = ['#e3b341', '#c4ccd8', '#c07a43'];
 const PLACE = ['золото', 'серебро', 'бронза'];
-let ranks = new Set();
-/** Какие нашивки званий уже нарисованы (rank-01 … rank-30). */
-export const setArt = art => { ranks = new Set(art?.ranks || []); };
+let ranks = new Set(), mascots = new Set();
+/** Какие нашивки званий и талисманы по ступеням уже нарисованы. */
+export const setArt = art => { ranks = new Set(art?.ranks || []); mascots = new Set(art?.mascots || []); };
 const RAR = { common: 'обычное', rare: 'редкое', epic: 'эпическое', legendary: 'легендарное' };
 
 /** Венок: кольцо из сегментов по медалям (сначала золото), без медалей — тонкое нейтральное кольцо. */
@@ -38,5 +38,8 @@ export function playerHtml(name, f, size = 'm') {
     ? `<img class="lvl-img" src="/ranks/${rk}.webp" alt="Уровень ${f.level}" title="Уровень ${f.level} · ${esc(f.title)}">`
     : `<span class="lvl" title="${esc(f.title)}">${f.level}</span>`;
   const sub = f?.subtitle && size !== 's' ? `<small class="subtitle">${esc(f.subtitle)}</small>` : '';
-  return `<span class="player">${avatarHtml(name, f, size)}<span class="pname">${esc(name)}${sub}</span>${lvl}${showcaseHtml(f)}</span>`;
+  const m = f?.mascot;
+  const petSrc = m && (mascots.has(`${m.id}-${m.stage}`) ? `/mascots/${m.id}-${m.stage}.webp` : `/avatars/${m.id}.webp`);
+  const pet = m ? `<img class="pet pet-${m.stage}" src="${esc(petSrc)}" alt="" title="Талисман · ${esc(m.stageName)}">` : '';
+  return `<span class="player">${avatarHtml(name, f, size)}<span class="pname">${esc(name)}${sub}</span>${lvl}${pet}${showcaseHtml(f)}</span>`;
 }

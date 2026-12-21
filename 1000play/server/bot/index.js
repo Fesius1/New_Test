@@ -415,3 +415,23 @@ export function botStep(game, seat, rnd = Math.random, deckRnd = rnd) {
 }
 
 export { bestMelds };
+
+/**
+ * Оценка каждого возможного сброса с точки зрения игрока (без подглядывания в чужие руки) —
+ * для «задачи дня». Возвращает [{ card, s }] от лучшего к худшему.
+ */
+export function discardScores(game, seat) {
+  const st = game.state;
+  const hand = st.hands[seat];
+  const w = TRAINED[game.players.filter(x => !x.out).length <= 2 ? 'duel' : 'table'];
+  const ctx = { w, opened: st.opened[seat], melds: st.melds, seen: visibleCounts(st, seat), risk: endRisk(game, seat) };
+  const pool = unseenPool(ctx.seen, st, seat);
+  const out = [];
+  for (const card of hand) {
+    if (card.joker && hand.some(c => !c.joker)) continue;
+    const rest = hand.filter(c => c !== card);
+    const s = expectedAfterDraw(rest, ctx, pool) - w.danger * discardDanger(card, ctx) - w.danger * 0.5 * opponentNeed(card, st, seat);
+    out.push({ card, s });
+  }
+  return out.sort((a, b) => b.s - a.s);
+}

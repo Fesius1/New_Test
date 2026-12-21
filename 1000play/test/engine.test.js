@@ -206,9 +206,9 @@ test('достижения: реестр и прогон партии ботов
   process.env.DATA_DIR = (await import('node:fs')).mkdtempSync(path.join(os.tmpdir(), '1000play-test-'));
   const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
   const { users, unlocks, stats } = await import('../server/db.js');
-  assert.equal(ACHIEVEMENTS.length, 171);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 171);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 171);
+  assert.equal(ACHIEVEMENTS.length, 180);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 180);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 180);
   const u = users.create('Тестер', 'x');
   const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }]);
   while (!g.finished) {
@@ -707,4 +707,30 @@ test('зрители: шансы в сумме 100 %, ставку игрок н
   assert.equal(W.chipsOf(fan.id), mid + 50);
   assert.equal(W.reactionFor(fan.id, 'crown'), null, 'закрытая реакция');
   assert.ok(W.reactionFor(fan.id, 'like'));
+});
+
+test('коллекции: золотые карты падают, маршрут открывает региональные рубашки, талисман растёт, задача дня отвечается один раз, праздники по датам', async () => {
+  const K = await import('../server/collect.js');
+  const { users, stats, unlocks } = await import('../server/db.js');
+  const u = users.create('Коллекционер', 'x');
+  const d1 = K.albumDrop(u.id, true, () => 0.1);
+  assert.equal(d1.got.length, 2);
+  assert.ok(Object.keys(K.albumOf(u.id)).length >= 1);
+  stats.add(u.id, { games: 9 });
+  const tr = K.travelCheck(u.id);
+  assert.ok(tr.notes.length === 3 && unlocks.list(u.id).some(x => x.item === 'region:GE'), 'Москва, Минск, Тбилиси');
+  users.saveSettings(u.id, { mascot: 'fox' });
+  stats.add(u.id, { games: 1 });
+  const m = K.mascotCheck(users.byId(u.id), 9);
+  assert.equal(K.mascotOf(users.byId(u.id)).stage, 'teen');
+  assert.equal(m.notes.length, 1, 'подрос с 9 до 10 партий');
+  const p = K.puzzleView(u.id, '2026-12-21');
+  assert.ok(p.hand.length >= 5 && !p.answered && !('best' in p), 'ответ скрыт до решения');
+  const wrong = p.hand.map(c => c.id).find(id => !K.puzzleFor('2026-12-21').best.includes(id));
+  const r = K.answerPuzzle(u.id, wrong, '2026-12-21');
+  assert.equal(r.answered.correct, false);
+  assert.equal(K.answerPuzzle(u.id, K.puzzleFor('2026-12-21').best[0], '2026-12-21').answered.correct, false, 'второй ответ не принимается');
+  assert.equal(K.eventToday(new Date('2027-01-03T12:00:00Z')).id, 'newyear');
+  assert.equal(K.eventToday(new Date('2027-03-08T12:00:00Z')).id, 'march8');
+  assert.equal(K.eventToday(new Date('2027-06-15T12:00:00Z')), null);
 });

@@ -2,7 +2,7 @@
 import { setCatalog, applySettings, cardEl, backEl } from './cards.js';
 import { setSound, soundOn, play, setSoundPack, SOUND_PACKS } from './sound.js';
 import { EFFECTS, setEffect, celebrate } from './effects.js';
-import { createTable, esc } from './table.js';
+import { createTable, esc, albumKey } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
 import { playerHtml, avatarHtml, showcaseHtml, setArt } from './flair.js';
@@ -88,6 +88,7 @@ function setProfile(p) {
   const sel = $('botLevel');
   const saved = Number(localStorage.getItem('botLevel')) || 3;
   showNotices(p.notices);
+  renderEvent(p.event);
   renderDaily(p.calendar);
   app.art = p.art;
   setArt(p.art);
@@ -226,6 +227,7 @@ const modals = {
         <div><b>${s.points ?? 0}</b>очков всего</div><div><b>${s.best_game ?? '—'}</b>лучшая партия</div>
       </div>
       <div id="competeBox" class="compete"></div>
+      <div id="collectBox" class="collect"></div>
       <div class="row wrap" style="margin:.2rem 0 1rem"><button id="btnYear">Итоги ${new Date().getFullYear()} года</button></div>
       <h3>Личные встречи</h3><div id="h2hList" class="h2h"><p class="small muted">Загрузка…</p></div>
       <h3 style="margin-top:1rem">История партий</h3><div id="historyList" class="history"><p class="small muted">Загрузка…</p></div>
@@ -234,6 +236,7 @@ const modals = {
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`);
     $('btnYear').onclick = () => modals.year(new Date().getFullYear());
     renderCompete();
+    renderCollect();
     api('/api/h2h').then(r => {
       const list = (r.opponents || []).slice(0, 10);
       $('h2hList').innerHTML = list.length ? list.map(o => `<div class="h2h-row"><span class="grow">${esc(o.login)}</span><b class="score">${o.wins} : ${o.losses}</b><span class="small muted">${o.games} ${plural(o.games, 'партия', 'партии', 'партий')}</span></div>`).join('')
@@ -273,6 +276,47 @@ const modals = {
         if (next.length > 3) return toast('На витрине помещается три достижения: сначала уберите одно');
         await saveSettings({ showcase: next });
         modals.profile();
+      };
+    });
+  },
+
+  async puzzle() {
+    const r = await api('/api/puzzle');
+    const p = r.puzzle;
+    if (!p) return toast('Задачи на сегодня нет');
+    const cardsHtml = (cards, cls = '') => `<div class="pz-cards ${cls}">${cards.map(c => `<span data-card="${c.id}"></span>`).join('')}</div>`;
+    const a = p.answered;
+    openModal(`<h2>Задача дня</h2>
+      <p>${p.opened ? 'Вы открыты.' : 'Вы ещё не открылись.'} Карта взята, выкладывать больше нечего. <b>Какую карту сбросить?</b></p>
+      <div class="pz-info small muted">Счёт: вы ${p.scores[0]}, соперник ${p.scores[1]} · у соперника ${p.opponentCards} карт · в колоде ${p.deck}${p.bridgeTop ? ' · верх моста:' : ''}</div>
+      ${p.bridgeTop ? cardsHtml([p.bridgeTop], 'one') : ''}
+      ${p.melds.length ? `<h3>На столе</h3><div class="pz-melds">${p.melds.filter(m => !m.closed).map(m => `<div><small class="muted">${m.owner}</small>${cardsHtml(m.cards, 'meld')}</div>`).join('')}</div>` : ''}
+      <h3>Ваша рука</h3>${cardsHtml(p.hand, 'hand')}
+      <div id="pzResult" class="pz-result">${a ? (a.correct ? `<b class="ok">Верно!</b> Лучший сброс найден.` : `<b class="bad">Не лучший ход.</b> Ваш выбор — ${a.place}-й по оценке.`) + ' Подсвечен лучший сброс.' : 'Нажмите на карту, которую сбросили бы.'}</div>
+      <div class="row" style="margin-top:1rem;justify-content:space-between"><span class="small muted">Решено задач: ${p.solved} · серия: ${p.streak}</span><button data-act="close">Закрыть</button></div>`, {}, 'puzzle');
+    const all = [...(p.bridgeTop ? [p.bridgeTop] : []), ...p.melds.flatMap(m => m.cards), ...p.hand];
+    $('modalBody').querySelectorAll('[data-card]').forEach(slot => {
+      const c = all.find(x => x.id === slot.dataset.card);
+      slot.replaceWith(cardEl(c));
+    });
+    const mark = (best, mine) => $('modalBody').querySelectorAll('.pz-cards.hand .card').forEach(el => {
+      el.classList.toggle('best', best.includes(el.dataset.id));
+      el.classList.toggle('picked', el.dataset.id === mine);
+    });
+    if (a) mark(a.best, a.answer);
+    else $('modalBody').querySelectorAll('.pz-cards.hand .card').forEach(el => {
+      el.classList.add('pickable');
+      el.onclick = async () => {
+        const res = await api('/api/puzzle', { card: el.dataset.id });
+        if (!res.ok) return toast(res.error);
+        const x = res.puzzle;
+        mark(x.answered.best, x.answered.answer);
+        $('pzResult').innerHTML = x.answered.correct ? '<b class="ok">Верно!</b> Это лучший сброс по оценке Гроссмейстера.' : `<b class="bad">Не лучший ход.</b> Ваш выбор — ${x.answered.place}-й по оценке. Лучший подсвечен.`;
+        $('modalBody').querySelectorAll('.pz-cards.hand .card').forEach(e => { e.onclick = null; e.classList.remove('pickable'); });
+        play(x.answered.correct ? 'win' : 'error');
+        if (x.answered.correct) celebrate(1);
+        for (const u of x.unlocked || []) notice(`<b>Достижение получено:</b> ${esc(u.name)}`);
+        loadPuzzleInfo();
       };
     });
   },
@@ -524,6 +568,43 @@ $('btnPause').onclick = async () => (await ask('Отложить партию? �
   emit('pauseGame').then(r => !r.ok && toast(r.error));
 
 // ---------- награда дня и рекорды дня ----------
+/** Профиль: талисман, путешествие, альбом золотых карт. */
+async function renderCollect() {
+  const box = $('collectBox');
+  if (!box) return;
+  const c = await api('/api/collect');
+  if (!c.ok) return;
+  const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж' };
+  const m = c.mascot;
+  const owned = Object.keys(c.album).length;
+  const t = c.travel;
+  box.innerHTML = `<h3>Талисман</h3>
+    <div class="mascots">${c.mascots.map(id => `<button class="ghost${m?.id === id ? ' on' : ''}" data-mascot="${id}" title="${AN[id]}"><img src="/avatars/${id}.webp" alt="${AN[id]}"></button>`).join('')}</div>
+    <p class="small muted">${m ? `${AN[m.id]} · <b>${esc(m.stageName)}</b>${m.next ? ` — до «${esc(m.next.name)}» ещё ${m.next.left} ${plural(m.next.left, 'партия', 'партии', 'партий')}` : ' — высшая ступень'}` : 'Выберите талисмана: он стоит рядом с вашим именем и растёт от сыгранных партий.'}</p>
+    <h3>Путешествие</h3>
+    <ol class="route">${t.stops.map(s => `<li class="${s.done ? 'done' : ''}" ${s.done && (app.art?.postcards || []).includes(s.region === '*' ? 'world' : s.region) ? `data-postcard="${s.region === '*' ? 'world' : s.region}" title="Открытка: нажмите"` : ''}><i></i><span>${esc(s.city)}</span></li>`).join('')}</ol>
+    <div id="postcard" class="postcard hidden"></div>
+    <p class="small muted">${t.next ? `Следующая остановка — ${esc(t.next.city)}: ещё ${t.next.left} ${plural(t.next.left, 'партия', 'партии', 'партий')}. На каждой остановке открывается рубашка этой страны.` : 'Маршрут пройден — вы объехали весь свет!'}</p>
+    <h3>Альбом золотых карт · ${owned} из ${c.albumCards.length}</h3>
+    <p class="small muted">За партию — золотая карта, за победу — две. Ваши золотые карты сверкают у вас в руке.</p>
+    <div id="albumGrid" class="album"></div>`;
+  const grid = $('albumGrid');
+  const SUIT = { S: 'S', H: 'H', D: 'D', C: 'C' };
+  for (const key of c.albumCards) {
+    const card = key[0] === 'J' ? { id: 'a' + key, joker: true, color: key === 'JR' ? 'red' : 'black' } : { id: 'a' + key, suit: SUIT[key[0]], rank: Number(key.slice(1)) };
+    const el = cardEl(card);
+    el.classList.add(c.album[key] ? 'gold' : 'missing');
+    if (c.album[key] > 1) el.dataset.count = '×' + c.album[key];
+    grid.appendChild(el);
+  }
+  box.querySelectorAll('[data-postcard]').forEach(li => {
+    li.onclick = () => { const pc = $('postcard'); pc.innerHTML = `<img src="/postcards/${li.dataset.postcard}.webp" alt="Открытка">`; pc.classList.remove('hidden'); };
+  });
+  box.querySelectorAll('[data-mascot]').forEach(b => {
+    b.onclick = async () => { const r = await api('/api/mascot', { id: b.dataset.mascot }); if (!r.ok) return toast(r.error); renderCollect(); };
+  });
+}
+
 /** Профиль: лига, сезон и клуб. */
 async function renderCompete() {
   const box = $('competeBox');
@@ -599,6 +680,26 @@ async function loadSolo() {
     b.onclick = async () => { const r = await emit('playCampaign', { stage: Number(b.dataset.stage) }); if (!r.ok) toast(r.error); };
   });
 }
+// ---------- праздники ----------
+function renderEvent(e) {
+  const b = $('eventBanner');
+  b.classList.toggle('hidden', !e);
+  document.body.classList.toggle('snow', !!e?.snow && !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (e) b.innerHTML = `<b>${esc(e.name)}</b> ${esc(e.text)}`;
+  b.style.backgroundImage = e && (app.art?.events || []).includes(e.id) ? `linear-gradient(90deg, rgba(3,14,9,.85), rgba(3,14,9,.35)), url("/events/${e.id}.webp")` : '';
+}
+
+// ---------- задача дня ----------
+async function loadPuzzleInfo() {
+  const r = await api('/api/puzzle');
+  const p = r.puzzle;
+  if (!p) return;
+  $('puzzleStreak').textContent = p.streak ? `серия: ${p.streak}` : p.solved ? `решено: ${p.solved}` : '';
+  $('btnPuzzle').textContent = p.answered ? (p.answered.correct ? 'Решено! Посмотреть' : 'Посмотреть разбор') : 'Решить задачу';
+  $('btnPuzzle').className = p.answered ? '' : 'primary';
+}
+$('btnPuzzle').onclick = () => modals.puzzle();
+
 // ---------- кубок ----------
 async function loadCups() {
   const r = await emit('cups');
@@ -787,7 +888,7 @@ $('chatForm').onsubmit = async e => {
 };
 
 // ---------- игра ----------
-const table = createTable({ emit, toast, openModal, levels: () => app.profile?.botLevels || [] });
+const table = createTable({ emit, toast, openModal, levels: () => app.profile?.botLevels || [], album: () => app.profile?.album || {} });
 
 const LEFT_MESSAGES = {
   paused: 'Партия отложена — продолжить можно из «Моих партий»',
@@ -900,6 +1001,7 @@ function connect() {
     loadRecords();
     loadSolo();
     loadCups();
+    loadPuzzleInfo();
     if (!app.room) show('scrLobby');
     const roomId = new URLSearchParams(location.search).get('room');
     if (roomId) {

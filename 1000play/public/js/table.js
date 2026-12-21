@@ -9,7 +9,10 @@ import { celebrate } from './effects.js';
 
 const $ = id => document.getElementById(id);
 
-export function createTable({ emit, toast, openModal, levels }) {
+/** Ключ карты в альбоме золотых карт: «S1» … «C13», джокеры «JB»/«JR». */
+export const albumKey = c => (c.joker ? (c.color === 'red' ? 'JR' : 'JB') : c.suit + c.rank);
+
+export function createTable({ emit, toast, openModal, levels, album = () => ({}) }) {
   const ui = {
     room: null,
     g: null,
@@ -453,6 +456,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     for (const c of cards) {
       const el = cardEl(c);
       if (ui.selected.has(c.id)) el.classList.add('sel');
+      if (album()[albumKey(c)]) el.classList.add('gold');
       if (ui.newIds.has(c.id)) { el.classList.add('new'); el.title = 'Только что взята'; }
       el.addEventListener('pointerdown', e => startPress(e, dragIds(c.id), 'hand'));
       box.appendChild(el);

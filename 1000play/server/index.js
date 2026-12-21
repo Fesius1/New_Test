@@ -15,6 +15,7 @@ import { flairOf, cleanShowcase, cleanSubtitle, forgetFlair } from './flair.js';
 import { calendar, claim, records } from './daily.js';
 import * as C from './compete.js';
 import { chipsOf, reactionsOf } from './watch.js';
+import * as K from './collect.js';
 import { myGames as gameHistory, replayFor, headToHead, yearSummary } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
 import { BOT_LEVELS } from './bot/index.js';
@@ -30,7 +31,7 @@ const BADGES = new Set(fs.readdirSync(path.join(PUBLIC, 'badges')).map(f => f.re
 const ODDS = fs.existsSync(path.join(config.root, 'server', 'ach-odds.json')) ? JSON.parse(fs.readFileSync(path.join(config.root, 'server', 'ach-odds.json'), 'utf8')).odds : {};
 // Нарисованные медали и нашивки званий (если уже импортированы): какие файлы есть.
 const listArt = dir => (fs.existsSync(path.join(PUBLIC, dir)) ? fs.readdirSync(path.join(PUBLIC, dir)).map(f => f.replace(/\.webp$/, '')) : []);
-const ART = { medals: listArt('medals'), ranks: listArt('ranks') };
+const ART = { medals: listArt('medals'), ranks: listArt('ranks'), mascots: listArt('mascots'), postcards: listArt('postcards'), events: listArt('events') };
 const SECRET = new Set(ACHIEVEMENTS.filter(a => a.secret).map(a => a.id));
 const DEFAULT_SETTINGS = { deck: 'mine', back: 'mine', table: 'felt-green', sound: true, soundPack: 'classic', effect: 'confetti' };
 const SOUND_PACKS = ['classic', 'casino', 'retro'];
@@ -108,6 +109,8 @@ function profile(user) {
     medals: myMedals(user.id),
     calendar: calendar(user.id),
     chips: chipsOf(user.id),
+    album: K.albumOf(user.id),
+    event: K.eventToday(),
     reactions: reactionsOf(user.id),
     art: ART,
     avatars: gallery(user.id),
@@ -255,6 +258,23 @@ app.get('/api/compete', competeCall(user => ({
 app.post('/api/club/create', competeCall((user, b) => ({ club: C.createClub(user.id, b.name) })));
 app.post('/api/club/join', competeCall((user, b) => ({ club: C.joinClub(user.id, b.code) })));
 app.post('/api/club/leave', competeCall(user => { C.leaveClub(user.id); return { club: null }; }));
+app.get('/api/collect', api(async req => {
+  const user = needUser(req);
+  return { album: K.albumOf(user.id), albumCards: K.ALBUM, travel: K.travelOf(user.id), mascot: K.mascotOf(users.byId(user.id)), mascots: K.MASCOTS, stages: K.MASCOT_STAGES };
+}));
+app.post('/api/mascot', api(async req => {
+  const user = needUser(req);
+  const id = String(req.body?.id ?? '');
+  if (!K.MASCOTS.includes(id)) throw new auth.AuthError('Нет такого талисмана');
+  users.saveSettings(user.id, { ...users.settings(user), mascot: id });
+  forgetFlair(user.id);
+  return { mascot: K.mascotOf(users.byId(user.id)) };
+}));
+app.get('/api/puzzle', api(async req => ({ puzzle: K.puzzleView(needUser(req).id) })));
+app.post('/api/puzzle', api(async req => {
+  const user = needUser(req);
+  try { return { puzzle: K.answerPuzzle(user.id, String(req.body?.card ?? '')) }; } catch (e) { throw new auth.AuthError(e.message); }
+}));
 app.get('/api/history', api(async req => ({ games: gameHistory(needUser(req).id, 30) })));
 app.get('/api/h2h', api(async req => ({ opponents: headToHead(needUser(req).id) })));
 app.get('/api/year/:year', api(async req => yearSummary(needUser(req).id, Number(req.params.year) || new Date().getFullYear())));
