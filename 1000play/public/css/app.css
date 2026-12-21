@@ -589,6 +589,11 @@ input[type="checkbox"] { flex: none !important; }
 @media (prefers-reduced-motion: reduce) { .reaction { animation-duration: 1.6s; } }
 #betForm input[name=stake] { flex: none; width: 6.5rem; }
 
+/* Слои эффектов (золото, блик, точка новой карты) не выходят за пределы своей карты и не просвечивают сквозь соседние */
+.card { isolation: isolate; }
+.hand .card.gold, .meld .card.gold { animation-name: gold-glow-tight; }
+@keyframes gold-glow-tight { 0%, 100% { box-shadow: 0 0 0 2.5px #f5d061, 0 0 0 4px #9a6b12, 0 2px 4px rgba(0, 0, 0, .5); }
+  50% { box-shadow: 0 0 0 2.5px #fff0a8, 0 0 0 4px #b8860b, 0 -6px 10px 0 rgba(255, 205, 70, .8), 0 2px 4px rgba(0, 0, 0, .5); } }
 /* Золотые карты: карта «в золоте» (золотой слой умножением — белое становится золотом, тёмное остаётся тёмным),
    по ней бежит блик, вокруг пульсирует сияние */
 .card.gold { box-shadow: 0 0 0 2.5px #f5d061, 0 0 0 4px #9a6b12, 0 0 18px 4px rgba(255, 200, 60, .75), 0 2px 4px rgba(0, 0, 0, .5); animation: gold-glow 2.2s ease-in-out infinite; }
