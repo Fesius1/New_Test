@@ -4,6 +4,7 @@ import { setSound, soundOn, play } from './sound.js';
 import { createTable, esc } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
+import { playerHtml, avatarHtml, showcaseHtml } from './flair.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['scrAuth', 'scrLobby', 'scrWait', 'scrGame'];
@@ -116,17 +117,18 @@ const modals = {
     const p = app.profile;
     const s = p.stats || {};
     const got = p.achievements.filter(a => a.unlocked).length;
+    const showcase = p.settings.showcase || [];
     const ach = p.achievements.map(a => {
       const hidden = a.secret && !a.unlocked;
       const icon = a.badge && !hidden ? `<img class="badge" src="/badges/${a.id}.webp" alt="">` : `<span class="dot" title="${RARITY[a.rarity] || ''}"></span>`;
       return `<div class="ach r-${a.rarity || 'common'} ${a.unlocked ? '' : 'locked'}">${icon}
         <div class="grow"><b>${hidden ? '???' : esc(a.name)}</b><div class="small muted">${hidden ? 'Секретное достижение' : esc(a.desc)}</div></div>
-        ${a.unlocked ? '✓' : ''}</div>`;
+        ${a.unlocked ? `<button class="ghost pick${showcase.includes(a.id) ? ' on' : ''}" data-pick="${a.id}" title="На витрину рядом с именем (до трёх)">${showcase.includes(a.id) ? '★' : '☆'}</button>` : ''}</div>`;
     }).join('');
     const banner = pickBanner(s);
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
     const medals = (p.medals || []).map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${MEDAL[m.place]} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('');
-    openModal(`<h2>${esc(p.user.login)}</h2>
+    openModal(`<h2 class="player">${avatarHtml(p.user.login, p.flair, 'l')}<span>${esc(p.user.login)}</span>${showcaseHtml(p.flair)}</h2>
       ${p.user.creator ? creatorBadge() : ''}
       ${medals ? `<h3>Живые медали</h3><div class="medals">${medals}</div>` : ''}
       <div class="banner tone-${banner.tone}"><b>${esc(banner.title)}</b><p>${esc(banner.text)}</p>
@@ -136,13 +138,23 @@ const modals = {
         <div><b>${s.round_wins ?? 0}</b>раундов закрыто</div><div><b>${s.kantrame ?? 0}</b>кантраме</div>
         <div><b>${s.points ?? 0}</b>очков всего</div><div><b>${s.best_game ?? '—'}</b>лучшая партия</div>
       </div>
-      <h3>Достижения ${got}/${p.achievements.length}</h3>${ach}
+      <h3>Достижения ${got}/${p.achievements.length}</h3>
+      <p class="small muted">★ — достижения на витрине рядом с вашим именем (до трёх). Если не выбрать, показываются самые редкие.</p>${ach}
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`);
+    $('modalBody').querySelectorAll('[data-pick]').forEach(b => {
+      b.onclick = async () => {
+        const id = b.dataset.pick;
+        let next = showcase.includes(id) ? showcase.filter(x => x !== id) : [...showcase, id];
+        if (next.length > 3) return toast('На витрине помещается три достижения: сначала уберите одно');
+        await saveSettings({ showcase: next });
+        modals.profile();
+      };
+    });
   },
 
   async leaders() {
     const r = await api('/api/leaderboard');
-    const rows = (r.leaderboard || []).map((x, i) => `<tr><td>${i + 1}. ${esc(x.login)}</td><td>${x.wins}</td><td>${x.games}</td><td>${x.round_wins}</td><td>${x.points}</td></tr>`).join('');
+    const rows = (r.leaderboard || []).map((x, i) => `<tr><td>${i + 1}. ${playerHtml(x.login, x.flair, 's')}</td><td>${x.wins}</td><td>${x.games}</td><td>${x.round_wins}</td><td>${x.points}</td></tr>`).join('');
     const board = (r.medals || []).map(n => `<div class="nom"><b>${esc(n.name)}</b><span class="small muted">${esc(n.unit)}</span>
       ${n.holders.length ? n.holders.map(h => `<div class="medal ${MEDAL_CLASS[h.place]}">${MEDAL[h.place]} ${esc(h.login)} <span class="small muted">${h.value}</span></div>`).join('') : '<div class="small muted">свободно</div>'}</div>`).join('');
     openModal(`<h2>Рейтинг</h2>
@@ -324,7 +336,7 @@ function renderWait(room) {
   for (const m of room.members) {
     const li = document.createElement('li');
     li.innerHTML = `<span class="grow"></span>${m.bot ? `<span class="tag bot">бот · ${esc(levelName(m.level))}</span>` : ''}${m.id === room.hostId ? '<span class="tag">создатель</span>' : ''}${!m.online ? '<span class="tag off">не в сети</span>' : ''}`;
-    li.querySelector('.grow').textContent = m.name;
+    li.querySelector('.grow').innerHTML = playerHtml(m.name, m.bot ? null : room.flair?.[m.id]);
     if (room.manager && m.id !== room.me) {
       const b = document.createElement('button');
       b.className = 'ghost danger';

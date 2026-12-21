@@ -1,0 +1,33 @@
+// Аватарка с венком живых медалей и витрина из трёх достижений.
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const COLORS = ['#e3b341', '#c4ccd8', '#c07a43'];
+const PLACE = ['золото', 'серебро', 'бронза'];
+const RAR = { common: 'обычное', rare: 'редкое', epic: 'эпическое', legendary: 'легендарное' };
+
+/** Венок: кольцо из сегментов по медалям (сначала золото), без медалей — тонкое нейтральное кольцо. */
+function ring(f) {
+  if (f?.creator) return 'conic-gradient(#e3b341 0 25%, #3a5fc8 0 50%, #e3b341 0 75%, #3a5fc8 0)';
+  const m = [...(f?.medals || [])].sort((a, b) => a.place - b.place);
+  if (!m.length) return 'none';
+  const step = 100 / m.length;
+  return `conic-gradient(${m.map((x, i) => `${COLORS[x.place]} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
+}
+
+export function avatarHtml(name, f, size = 'm') {
+  const medals = f?.medals || [];
+  const title = [f?.creator ? 'Создатель Тысячи' : '', ...medals.map(m => `${PLACE[m.place]}: ${m.name}`)].filter(Boolean).join('\n');
+  const initial = esc((String(name).trim()[0] || '?').toUpperCase());
+  return `<span class="ava ava-${size}${medals.length || f?.creator ? ' has-ring' : ''}" style="--ring:${ring(f)}" title="${esc(title)}">${initial}${medals.length > 1 ? `<i>${medals.length}</i>` : ''}</span>`;
+}
+
+export function showcaseHtml(f) {
+  if (!f?.show?.length) return '';
+  return `<span class="showcase">${f.show.map(a => (a.badge
+    ? `<img src="/badges/${esc(a.id)}.webp" alt="" title="${esc(a.name)} (${RAR[a.rarity]})">`
+    : `<span class="sdot r-${a.rarity}" title="${esc(a.name)} (${RAR[a.rarity]})"></span>`)).join('')}</span>`;
+}
+
+/** Имя с аватаркой и витриной одной строкой. */
+export function playerHtml(name, f, size = 'm') {
+  return `<span class="player">${avatarHtml(name, f, size)}<span class="pname">${esc(name)}</span>${showcaseHtml(f)}</span>`;
+}

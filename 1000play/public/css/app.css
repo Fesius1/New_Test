@@ -266,3 +266,25 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .creator img, .creator-mark { width: 64px; height: 64px; flex: none; }
 .creator-mark { display: grid; place-items: center; font-size: 2.2rem; border-radius: 50%; background: rgba(201, 161, 59, .35); }
 .creator b { color: #e8c766; font-size: 1.1rem; }
+
+/* Аватарка с венком медалей и витрина достижений */
+.player { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; }
+.player .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ava { position: relative; flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: 700;
+  color: #fff; background: #2d4a3e; isolation: isolate; box-shadow: 0 0 0 2px rgba(255, 255, 255, .18); }
+.ava.has-ring { box-shadow: none; }
+.ava.has-ring::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: var(--ring); z-index: -1; }
+.ava-s { width: 22px; height: 22px; font-size: .7rem; }
+.ava-m { width: 28px; height: 28px; font-size: .85rem; }
+.ava-l { width: 56px; height: 56px; font-size: 1.5rem; }
+.ava-l.has-ring::before { inset: -5px; }
+.ava i { position: absolute; right: -6px; bottom: -4px; font-style: normal; font-size: .6rem; line-height: 1; padding: 1px 3px;
+  border-radius: 6px; background: #e3b341; color: #222; }
+.showcase { display: inline-flex; gap: 2px; flex: none; }
+.showcase img { width: 18px; height: 18px; }
+.showcase .sdot { width: 10px; height: 10px; border-radius: 50%; align-self: center; background: var(--common); }
+.showcase .sdot.r-rare { background: var(--rare, #4a90e2); }
+.showcase .sdot.r-epic { background: var(--epic, #a35ee0); }
+.showcase .sdot.r-legendary { background: var(--legendary, #e3b341); }
+.ach .pick { margin-left: auto; padding: .1rem .45rem; font-size: .9rem; }
+.ach .pick.on { color: #e3b341; }

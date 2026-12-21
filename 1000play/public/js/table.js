@@ -4,6 +4,7 @@ import { bestMelds } from '/shared/analysis.js';
 import { cardEl, backEl, sortHand, label, rankLabel } from './cards.js';
 import { play } from './sound.js';
 import { ask } from './dialog.js';
+import { playerHtml } from './flair.js';
 
 const $ = id => document.getElementById(id);
 
@@ -185,7 +186,7 @@ export function createTable({ emit, toast, openModal, levels }) {
         ${p.opened ? '<span class="tag">открыт</span>' : ''}${p.bot ? `<span class="tag bot" title="Бот">${esc(levels().find(l => l.level === p.level)?.name || 'бот')}</span>` : ''}
         ${offline ? '<span class="tag off">не в сети</span>' : ''}${p.out ? '<span class="tag">выбыл</span>' : ''}
         ${i === g.dealer ? '<span class="tag" title="Сдающий">сдаёт</span>' : ''}</div>`;
-      el.querySelector('.name').textContent = (i === ui.seat ? 'Вы · ' : '') + p.name;
+      el.querySelector('.name').innerHTML = playerHtml((i === ui.seat ? 'Вы · ' : '') + p.name, p.bot ? null : ui.room.flair?.[p.id], 's');
       if (offline && !p.out && ui.room.manager && !g.finished) {
         const a = document.createElement('div');
         a.className = 'actions';

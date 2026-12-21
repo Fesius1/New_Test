@@ -11,6 +11,7 @@ import { initGeo, countryOf, regionUnlock } from './geo.js';
 import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
 import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
+import { flairOf, cleanShowcase, forgetFlair } from './flair.js';
 import { BOT_LEVELS } from './bot/index.js';
 import { verifyInitData, startBot } from './telegram.js';
 
@@ -88,6 +89,7 @@ function profile(user) {
   return {
     user: { id: user.id, login: user.login, admin: auth.isAdmin(user), creator: auth.isAdmin(user), country: user.country, telegram: users.hasTelegram(user.id) },
     medals: myMedals(user.id),
+    flair: flairOf(user.id),
     notices: notices.unseen(user.id),
     settings: { ...DEFAULT_SETTINGS, ...users.settings(user) },
     stats: stats.get(user.id),
@@ -164,7 +166,7 @@ app.post('/api/settings', api(async req => {
   const user = needUser(req);
   const p = profile(user);
   const s = { ...p.settings };
-  const { deck, back, table, sound } = req.body || {};
+  const { deck, back, table, sound, showcase } = req.body || {};
   if (deck !== undefined) {
     if (!DECKS.includes(deck)) throw new auth.AuthError('Нет такой колоды');
     s.deck = deck;
@@ -182,11 +184,15 @@ app.post('/api/settings', api(async req => {
     s.table = table;
   }
   if (sound !== undefined) s.sound = !!sound;
+  if (showcase !== undefined) {
+    s.showcase = cleanShowcase(user.id, showcase) ?? (() => { throw new auth.AuthError('Неверная витрина'); })();
+    forgetFlair(user.id);
+  }
   users.saveSettings(user.id, s);
   return { settings: s };
 }));
 
-app.get('/api/leaderboard', api(async () => ({ leaderboard: stats.leaderboard(), medals: medalBoard() })));
+app.get('/api/leaderboard', api(async () => ({ leaderboard: stats.leaderboard().map(r => ({ ...r, flair: flairOf(r.user_id) })), medals: medalBoard() })));
 
 app.post('/api/notices/seen', api(async req => {
   const user = needUser(req);

@@ -177,6 +177,12 @@ await check('оформление: смена колоды и рубашки, з
   assert.equal((await A.api('/api/settings', { back: 'wins_100' })).ok, false);
   assert.equal((await A.api('/api/settings', { deck: 'нет-такой' })).ok, false);
   await A.api('/api/settings', { deck: 'russian' });
+  // витрина: неполученные достижения отбрасываются, пустая витрина — допустима
+  assert.deepEqual((await A.api('/api/settings', { showcase: ['wins_100', 'нет-такого'] })).settings.showcase, []);
+  const me = await A.api('/api/me');
+  assert.ok(me.flair && Array.isArray(me.flair.medals) && Array.isArray(me.flair.show), 'витрина в профиле');
+  const lb = await A.api('/api/leaderboard');
+  assert.ok(Array.isArray(lb.medals) && lb.medals.length === 12, 'номинации живых медалей');
 });
 
 await check('сокет без входа отклоняется', async () => {
@@ -204,6 +210,7 @@ await check('лобби: создание стола, он виден други
   assert.ok((await B.emit('joinRoom', { roomId })).ok);
   assert.ok((await A.emit('addBot', { level: 4 })).ok);
   assert.equal(A.room.members.length, 3);
+  assert.ok(A.room.flair && Object.keys(A.room.flair).length === 2, "витрина людей за столом");
   assert.ok((await A.emit('chat', { text: 'привет <b>всем</b>' })).ok);
   await wait(() => B.room?.chat.some(m => m.text.includes('привет')));
   assert.ok(!B.room.chat.at(-1).text.includes('<'), 'html в чате вычищен');

@@ -4,6 +4,7 @@ import * as E from './engine.js';
 import { botStep, BOT_LEVELS, DEFAULT_LEVEL } from './bot/index.js';
 import { processEvents } from './achievements.js';
 import { updateMedals } from './medals.js';
+import { flairOf, forgetFlair } from './flair.js';
 import { roomStore, history, users as usersDb } from './db.js';
 import { isAdmin } from './auth.js';
 import { config } from './config.js';
@@ -82,6 +83,7 @@ export function createRooms(io) {
       members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, online: isOnline(m) })),
       chat: room.chat.slice(-60),
       game: room.game ? E.view(room.game, seat) : null,
+      flair: Object.fromEntries(room.members.filter(m => !m.bot).map(m => [m.id, flairOf(Number(m.id.slice(2)))])),
     };
   }
 
@@ -140,10 +142,10 @@ export function createRooms(io) {
     if (E.canUndo(g)) return;
     const events = E.drainEvents(g);
     const unlocked = processEvents(g, events, seat => userIdOf(g, seat));
-    for (const u of unlocked) io.to('user:' + u.userId).emit('unlocked', u.achievement);
+    for (const u of unlocked) { forgetFlair(u.userId); io.to('user:' + u.userId).emit('unlocked', u.achievement); }
     // Живые медали: пересчёт после раунда, когда меняются счётчики.
     if (events.some(e => e.type === 'roundEnd' || e.type === 'gameEnd')) {
-      for (const n of updateMedals()) io.to('user:' + n.userId).emit('notice', n);
+      for (const n of updateMedals()) { forgetFlair(n.userId); io.to('user:' + n.userId).emit('notice', n); }
     }
     if (g.finished && !room.recorded) {
       room.recorded = true;

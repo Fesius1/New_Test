@@ -1,0 +1,45 @@
+// «Витрина» игрока рядом с его именем: живые медали (венок вокруг аватарки) и до трёх достижений —
+// выбранных в профиле или, по умолчанию, самых редких из полученных.
+import fs from 'node:fs';
+import { unlocks, users } from './db.js';
+import { ACHIEVEMENTS } from './achievements.js';
+import { myMedals } from './medals.js';
+import { isAdmin } from './auth.js';
+
+const BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
+const RANK = { legendary: 0, epic: 1, rare: 2, common: 3 };
+const badgesDir = new URL('../public/badges/', import.meta.url);
+const badges = () => new Set(fs.readdirSync(badgesDir).map(f => f.replace(/\.webp$/, '')));
+let BADGES = badges();
+export const SHOWCASE_MAX = 3;
+
+const cache = new Map(); // userId → { at, value }
+const TTL = 15e3;
+export const forgetFlair = userId => cache.delete(userId);
+
+export function flairOf(userId) {
+  const hit = cache.get(userId);
+  if (hit && Date.now() - hit.at < TTL) return hit.value;
+  const user = users.byId(userId);
+  if (!user) return null;
+  const own = unlocks.list(userId).filter(u => u.item.startsWith('ach:')).map(u => ({ id: u.item.slice(4), at: u.at })).filter(o => BY_ID.has(o.id));
+  const has = new Set(own.map(o => o.id));
+  let show = (users.settings(user).showcase || []).filter(id => has.has(id)).slice(0, SHOWCASE_MAX);
+  if (!show.length) {
+    show = own.sort((x, y) => RANK[BY_ID.get(x.id).rarity] - RANK[BY_ID.get(y.id).rarity] || y.at - x.at).slice(0, SHOWCASE_MAX).map(o => o.id);
+  }
+  const value = {
+    creator: isAdmin(user),
+    medals: myMedals(userId).map(m => ({ place: m.place, name: m.name })),
+    show: show.map(id => { const a = BY_ID.get(id); return { id, name: a.name, rarity: a.rarity, badge: BADGES.has(id) }; }),
+  };
+  cache.set(userId, { at: Date.now(), value });
+  return value;
+}
+
+/** Проверка выбора витрины из профиля: только полученные достижения, не больше трёх. */
+export function cleanShowcase(userId, list) {
+  if (!Array.isArray(list)) return null;
+  const has = new Set(unlocks.list(userId).map(u => u.item));
+  return [...new Set(list.map(String))].filter(id => BY_ID.has(id) && has.has('ach:' + id)).slice(0, SHOWCASE_MAX);
+}
