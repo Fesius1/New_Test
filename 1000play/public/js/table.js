@@ -3,6 +3,7 @@ import { arrangements, planExtension, canSwapJoker, OPEN_MIN } from '/shared/rul
 import { bestMelds } from '/shared/analysis.js';
 import { cardEl, backEl, sortHand, label, rankLabel } from './cards.js';
 import { play } from './sound.js';
+import { ask } from './dialog.js';
 
 const $ = id => document.getElementById(id);
 
@@ -195,7 +196,7 @@ export function createTable({ emit, toast, openModal, levels }) {
         b1.onclick = () => act('replaceWithBot', { seat: i, level: Number(lvl.value) });
         a.appendChild(lvl);
         const b2 = document.createElement('button'); b2.textContent = 'Без него';
-        b2.onclick = () => confirm(`Продолжить без игрока ${p.name}? Его карты уйдут под колоду.`) && act('continueWithout', { seat: i });
+        b2.onclick = async () => (await ask(`Продолжить без игрока ${p.name}? Его карты уйдут под колоду.`, { ok: 'Продолжить без него' })) && act('continueWithout', { seat: i });
         a.append(b1, b2);
         el.appendChild(a);
       }
@@ -225,9 +226,10 @@ export function createTable({ emit, toast, openModal, levels }) {
       el.style.gridColumn = (row % 2 ? cols - col : col + 1); // змейка
       el.style.zIndex = i;
       el.title = label(c);
-      if (canTake) el.onclick = () => {
+      if (canTake) el.onclick = async () => {
         const n = s.bridge.length - i;
-        if (confirm(`Забрать ${label(c)} и все карты после неё (${n} шт.)?`)) takeBridge(i);
+        const text = n === 1 ? `Забрать ${label(c)} из моста?` : `Забрать ${label(c)} и все карты после неё (${n} шт.)?`;
+        if (await ask(text, { ok: 'Забрать' })) takeBridge(i);
       };
       box.appendChild(el);
     });
@@ -340,7 +342,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     for (const c of cards) {
       const el = cardEl(c);
       if (ui.selected.has(c.id)) el.classList.add('sel');
-      if (ui.newIds.has(c.id)) el.classList.add('new');
+      if (ui.newIds.has(c.id)) { el.classList.add('new'); el.title = 'Только что взята'; }
       el.addEventListener('pointerdown', e => startPress(e, dragIds(c.id), 'hand'));
       box.appendChild(el);
     }
@@ -427,6 +429,16 @@ export function createTable({ emit, toast, openModal, levels }) {
     if (!me().opened && best.value < OPEN_MIN) toast(`На открытие пока не хватает: ${best.value} из ${OPEN_MIN}`);
   };
   $('btnDiscard').onclick = () => ui.selected.size === 1 && discard([...ui.selected][0]);
+  // Enter — сбросить выделенную карту (если сейчас ваш ход и карта уже взята).
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.repeat || e.isComposing) return;
+    if (e.target.closest?.('input, textarea, select, button')) return;
+    if (document.querySelector('.modal:not(.hidden)') || $('scrGame').classList.contains('hidden')) return;
+    if (!myTurn() || st().phase !== 'play') return;
+    if (ui.selected.size !== 1) { toast('Выделите одну карту для сброса'); return; }
+    e.preventDefault();
+    discard([...ui.selected][0]);
+  });
   let resizeFrame = 0;
   window.addEventListener('resize', () => {
     cancelAnimationFrame(resizeFrame);

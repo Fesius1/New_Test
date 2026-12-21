@@ -1,6 +1,7 @@
 // Панель администратора God Eye: все столы и руки в реальном времени, игроки, история.
 import { setCatalog, applySettings, cardEl } from './cards.js';
 import { esc } from './table.js';
+import { ask } from './dialog.js';
 
 const $ = id => document.getElementById(id);
 const state = { rooms: new Map(), users: [], history: [], socket: null };
@@ -40,13 +41,13 @@ function renderRooms() {
     if (g) {
       const end = document.createElement('button');
       end.textContent = 'Завершить партию';
-      end.onclick = () => confirm('Завершить партию без результата?') && act('god:endGame', { roomId: room.id });
+      end.onclick = async () => (await ask('Завершить партию без результата?', { ok: 'Завершить', danger: true })) && act('god:endGame', { roomId: room.id });
       head.appendChild(end);
     }
     const del = document.createElement('button');
     del.className = 'danger';
     del.textContent = 'Удалить стол';
-    del.onclick = () => confirm(`Удалить стол «${room.name}»?`) && act('god:deleteRoom', { roomId: room.id });
+    del.onclick = async () => (await ask(`Удалить стол «${room.name}»?`, { ok: 'Удалить', danger: true })) && act('god:deleteRoom', { roomId: room.id });
     head.appendChild(del);
 
     const players = el.querySelector('.players');
@@ -71,7 +72,7 @@ function renderRooms() {
       const kick = document.createElement('button');
       kick.className = 'ghost danger';
       kick.textContent = 'Исключить';
-      kick.onclick = () => confirm(`Исключить ${p.name}?`) && act('god:kick', { roomId: room.id, memberId: p.id });
+      kick.onclick = async () => (await ask(`Исключить ${p.name}?`, { ok: 'Исключить', danger: true })) && act('god:kick', { roomId: room.id, memberId: p.id });
       row.appendChild(kick);
       players.appendChild(row);
     }

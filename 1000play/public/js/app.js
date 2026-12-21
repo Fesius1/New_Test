@@ -3,6 +3,7 @@ import { setCatalog, applySettings, cardEl, backEl } from './cards.js';
 import { setSound, soundOn, play } from './sound.js';
 import { createTable, esc } from './table.js';
 import { pickBanner } from './banners.js';
+import { ask } from './dialog.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['scrAuth', 'scrLobby', 'scrWait', 'scrGame'];
@@ -213,7 +214,7 @@ $('authForm').onsubmit = async e => {
   connect();
 };
 $('btnLogout').onclick = async () => {
-  if (tg && app.profile?.user.telegram && !confirm('Выйти и отвязать Telegram от аккаунта? Автовход перестанет работать.')) return;
+  if (tg && app.profile?.user.telegram && !(await ask('Выйти и отвязать Telegram от аккаунта? Автовход перестанет работать.', { ok: 'Выйти' }))) return;
   if (tg) await api('/api/telegram/unlink', {});
   await api('/api/logout', {});
   app.socket?.disconnect();
@@ -244,7 +245,8 @@ function renderMyGames() {
       del.className = 'ghost danger';
       del.textContent = '✕';
       del.title = 'Удалить партию';
-      del.onclick = () => confirm(`Удалить партию «${g.name}» навсегда?`) && emit('deleteGame', { roomId: g.id }).then(r => !r.ok && toast(r.error));
+      del.onclick = async () => (await ask(`Удалить партию «${g.name}» навсегда?`, { ok: 'Удалить', danger: true })) &&
+        emit('deleteGame', { roomId: g.id }).then(r => !r.ok && toast(r.error));
       el.appendChild(del);
     }
     box.appendChild(el);
@@ -279,7 +281,7 @@ function renderLobby() {
 }
 $('roomSearch').oninput = renderLobby;
 $('roomFree').onchange = renderLobby;
-$('btnPause').onclick = () => confirm('Отложить партию? Все вернутся в лобби, а продолжить можно будет из «Моих партий» с того же места.') &&
+$('btnPause').onclick = async () => (await ask('Отложить партию? Все вернутся в лобби, а продолжить можно будет из «Моих партий» с того же места.', { ok: 'Отложить' })) &&
   emit('pauseGame').then(r => !r.ok && toast(r.error));
 
 $('createForm').onsubmit = async e => {

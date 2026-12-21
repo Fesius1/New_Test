@@ -47,12 +47,15 @@ button, input, select {
 }
 input, select { background: rgba(0, 0, 0, .25); min-width: 0; }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-button { cursor: pointer; transition: background .15s; }
-button:hover:not(:disabled) { background: rgba(255, 255, 255, .16); }
+button { cursor: pointer; transition: background-color .15s; }
+/* Только цвет: сокращённое свойство background сбросило бы масштаб картинки у кнопок-карт (колода). */
+button:hover:not(:disabled) { background-color: rgba(255, 255, 255, .16); }
 button:disabled { opacity: .45; cursor: default; }
-button.primary { background: var(--accent); color: #1b1404; border-color: transparent; font-weight: 600; }
-button.primary:hover:not(:disabled) { background: #f0c45c; }
-button.ghost { background: transparent; border-color: transparent; }
+button.primary { background-color: var(--accent); color: #1b1404; border-color: transparent; font-weight: 600; }
+button.primary:hover:not(:disabled) { background-color: #f0c45c; }
+button.primary.danger-fill { background-color: var(--danger); color: #fff; }
+button.ghost { background-color: transparent; border-color: transparent; }
+.card.back, .card.back:hover { background-size: 100% 100%; background-repeat: no-repeat; }
 button.danger { color: var(--danger); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 1.2rem; backdrop-filter: blur(6px); }
@@ -97,7 +100,8 @@ button.danger { color: var(--danger); }
 .card.small { --cw: calc(var(--base-cw, 78px) * .62); }
 .card .as { position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); font-size: .7rem; font-weight: 700; color: #1b1404; background: var(--accent); border-radius: 4px; padding: 0 .25rem; }
 .card.sel { transform: translateY(-14px); box-shadow: 0 0 0 3px var(--accent), 0 6px 12px rgba(0, 0, 0, .5); }
-.card.new { box-shadow: 0 0 0 3px var(--ok), 0 1px 3px rgba(0, 0, 0, .45); }
+/* Только что взятая карта: небольшой значок в углу (до конца хода). */
+.card.new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px rgba(0, 0, 0, .35); }
 
 /* Стол */
 .game { display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden; }
@@ -124,11 +128,11 @@ button.danger { color: var(--danger); }
 .bridge.can .card:hover { transform: translateY(-4px); }
 
 .melds { display: flex; flex-direction: column; gap: .5rem; }
-.meld-row { display: flex; gap: .5rem; align-items: flex-start; flex-wrap: wrap; }
+.meld-row { display: flex; gap: 1.1rem .9rem; align-items: flex-start; flex-wrap: wrap; }
 .meld-owner { font-size: .8rem; color: var(--muted); width: 100%; }
-.meld { display: flex; padding: .3rem .4rem .3rem .3rem; border-radius: var(--r); background: rgba(0, 0, 0, .18); position: relative; }
+.meld { display: flex; padding: .35rem .5rem .35rem .4rem; border-radius: var(--r); background: rgba(0, 0, 0, .28); border: 1px solid var(--line); position: relative; }
 .meld .card { --cw: calc(var(--base-cw, 78px) * .72); margin-right: calc(var(--cw) * -.55); }
-.meld .card:last-child { margin-right: 0; }
+.meld .card:last-of-type { margin-right: 0; } /* после карт идёт значок очков (span) */
 .meld .pts { position: absolute; top: -8px; right: -6px; font-size: .7rem; background: rgba(0, 0, 0, .6); padding: 0 .3rem; border-radius: 6px; }
 .meld .card.joker-slot.drop { box-shadow: 0 0 0 3px var(--ok); }
 
@@ -235,3 +239,9 @@ select { max-width: 100%; text-overflow: ellipsis; }
   .room { flex-wrap: wrap; }
   .room .info { flex: 1 1 100%; }
 }
+
+/* Подтверждение внутри игры */
+.modal.confirm { z-index: 70; }
+.modal.confirm .panel { max-width: 380px; }
+.modal.confirm p { margin: 0 0 1rem; line-height: 1.45; }
+.modal.confirm .row { justify-content: flex-end; }
