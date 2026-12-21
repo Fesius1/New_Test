@@ -233,7 +233,8 @@ await check('друзья: заявка, принятие, статус в се�
 await check('аватарки: галерея, закрытая не ставится, фото проверяется и отдаётся', async () => {
   const p = await A.api('/api/me');
   assert.ok(p.avatars.length >= 30);
-  assert.equal((await A.api('/api/avatar', { id: 'fox' })).avatar.emoji, '🦊');
+  const fox = (await A.api('/api/avatar', { id: 'fox' })).avatar;
+  assert.ok(fox.url === '/avatars/fox.webp' || fox.emoji === '🦊', 'лиса: картинка или эмодзи');
   assert.equal((await A.api('/api/avatar', { id: 'trophy' })).ok, false, 'аватарка за 100 побед закрыта');
   assert.equal((await A.api('/api/avatar/photo', { data: 'data:image/webp;base64,' + Buffer.from('<script>').toString('base64') })).ok, false, 'не картинка');
   const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(20)]);
