@@ -5,7 +5,8 @@ import { EFFECTS, setEffect, celebrate } from './effects.js';
 import { createTable, esc, albumKey } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
-import { playerHtml, avatarHtml, showcaseHtml, setArt, petHtml } from './flair.js';
+import { playerHtml, avatarHtml, showcaseHtml, setArt, petHtml, rankSrc } from './flair.js';
+import { TITLES, REFS, xpFor, MAX_LEVEL } from '/shared/levels.js';
 import * as MS from '/shared/mascot.js';
 import { mountReplay } from './replay.js';
 
@@ -204,9 +205,10 @@ const modals = {
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
     const medals = (p.medals || []).map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${medalIcon(m.id, m.place)} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('');
     openModal(`<h2 class="player">${avatarHtml(p.user.login, p.flair, 'l')}<span class="pname">${esc(p.user.login)}<small class="subtitle">${esc(p.flair?.subtitle || '')}</small></span>${showcaseHtml(p.flair)}</h2>
-      ${p.flair?.level ? `<div class="level"><b>Уровень ${p.flair.level}</b> · ${esc(p.flair.title)}
+      ${p.flair?.level ? `<div class="level level-open" role="button" data-rank="${p.flair.level}" data-xp="${p.flair.xp}" title="Путь званий">
+        ${rankSrc(p.flair.level) ? `<img class="level-img" src="${rankSrc(p.flair.level)}" alt="">` : ''}<div class="grow"><b>Уровень ${p.flair.level}</b> · ${esc(p.flair.title)} <span class="open-path">Путь званий ›</span>
         <div class="xpbar"><span style="width:${p.flair.next ? Math.min(100, Math.round(100 * (p.flair.xp - p.flair.cur) / (p.flair.next - p.flair.cur))) : 100}%"></span></div>
-        <span class="small muted">${p.flair.next ? `опыт ${p.flair.xp} из ${p.flair.next} до уровня ${p.flair.level + 1}` : `опыт ${p.flair.xp}: высшее звание`}</span></div>` : ''}
+        <span class="small muted">${p.flair.next ? `опыт ${p.flair.xp} из ${p.flair.next} до уровня ${p.flair.level + 1}` : `опыт ${p.flair.xp}: высшее звание`}</span></div></div>` : ''}
       <label class="row small" style="gap:.5rem;margin:-.4rem 0 1rem">Титул под ником
         <select id="subtitleSel"><option value="rank">Звание: ${esc(p.flair?.title || '')}</option>
         ${p.user.creator ? `<option value="creator" ${p.settings.subtitle === 'creator' ? 'selected' : ''}>Создатель Тысячи</option>` : ''}
@@ -279,6 +281,29 @@ const modals = {
         modals.profile();
       };
     });
+  },
+
+  /** Путь званий: все 30 уровней с нашивками, отсылками и опытом; текущий подсвечен. */
+  rankPath(level, xp) {
+    const XP_GAME = 35; // примерно столько опыта даёт средняя партия
+    const items = TITLES.map((t, i) => {
+      const L = i + 1, need = xpFor(L), next = L < MAX_LEVEL ? xpFor(L + 1) : null;
+      const state = L < level ? 'done' : L === level ? 'cur' : 'todo';
+      const src = rankSrc(L);
+      const pic = src ? `<img src="${src}" alt="">` : `<span class="rp-num">${L}</span>`;
+      const bar = state === 'cur' && next && xp !== null
+        ? `<div class="xpbar"><span style="width:${Math.min(100, Math.round((100 * (xp - need)) / (next - need)))}%"></span></div>
+           <small>опыт ${xp} из ${next} — до следующего звания ещё ≈ ${Math.max(1, Math.ceil((next - xp) / XP_GAME))} партий</small>` : '';
+      return `<li class="rp rp-${state}"${state === 'cur' ? ' id="rpCur"' : ''}><span class="rp-pic">${pic}</span>
+        <div class="grow"><b><span class="rp-l">${L}</span> ${esc(t)}</b>${state === 'cur' ? ' <em class="rp-here">вы здесь</em>' : ''}
+        <small class="muted">${esc(REFS[i] || '')}</small>
+        <small class="muted">${L === 1 ? 'с первой партии' : `${need.toLocaleString('ru')} опыта · ≈ ${Math.round(need / XP_GAME)} партий`}</small>${bar}</div></li>`;
+    }).join('');
+    openModal(`<h2>Путь званий</h2>
+      <p class="small muted">Опыт: партия +20, победа +30, закрытый раунд +5, кантраме +25, достижения +10…100 по редкости, плюс награды календаря. Всего 30 званий — от «Зелёного сукна» до «Легенды Тысячи».</p>
+      <ol class="rank-path">${items}</ol>
+      <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'ranks');
+    $('rpCur')?.scrollIntoView({ block: 'center' });
   },
 
   petLevels(m) {
@@ -1076,3 +1101,11 @@ function connect() {
   if (r.ok && r.user) { setProfile(r); connect(); }
   else { $('loading').classList.add('hidden'); show('scrAuth'); }
 })();
+
+// Звание и талисман у имени раскрываются по нажатию: путь всех уровней.
+document.addEventListener('click', e => {
+  const r = e.target.closest('[data-rank]');
+  if (r) { e.stopPropagation(); return modals.rankPath(Number(r.dataset.rank), r.dataset.xp === '' ? null : Number(r.dataset.xp)); }
+  const p = e.target.closest('[data-pet]');
+  if (p) { e.stopPropagation(); modals.petLevels({ id: p.dataset.pet, level: Number(p.dataset.petLevel) }); }
+}, true);

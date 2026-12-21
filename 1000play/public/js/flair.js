@@ -40,14 +40,19 @@ export function petHtml(m, size = 's', locked = false) {
     <img src="${esc(src)}" alt=""><b class="pet-lvl">${m.level}</b>${size === 'l' ? `<i class="pet-stars">${stars}</i>` : ''}</span>`;
 }
 
+/** Звание раскрывается по нажатию: путь всех 30 уровней. */
+const rankData = f => `role="button" data-rank="${f.level}" data-xp="${f.xp ?? ''}"`;
+/** Нашивка звания уровня L (или null, если ещё не нарисована). */
+export const rankSrc = L => (ranks.has(`rank-${String(L).padStart(2, '0')}`) ? `/ranks/rank-${String(L).padStart(2, '0')}.webp` : null);
+
 /** Имя с аватаркой и витриной одной строкой. */
 export function playerHtml(name, f, size = 'm') {
   const rk = f?.level ? `rank-${String(f.level).padStart(2, '0')}` : '';
   const lvl = !f?.level ? '' : ranks.has(rk)
-    ? `<img class="lvl-img" src="/ranks/${rk}.webp" alt="Уровень ${f.level}" title="Уровень ${f.level} · ${esc(f.title)}">`
-    : `<span class="lvl" title="${esc(f.title)}">${f.level}</span>`;
+    ? `<img class="lvl-img" src="/ranks/${rk}.webp" alt="Уровень ${f.level}" title="Уровень ${f.level} · ${esc(f.title)} — нажмите, чтобы увидеть путь" ${rankData(f)}>`
+    : `<span class="lvl" title="${esc(f.title)} — нажмите, чтобы увидеть путь" ${rankData(f)}>${f.level}</span>`;
   const sub = f?.subtitle && size !== 's' ? `<small class="subtitle">${esc(f.subtitle)}</small>` : '';
   const m = f?.mascot;
-  const pet = m ? petHtml(m) : '';
+  const pet = m ? petHtml(m).replace('<span class="pet ', `<span data-pet="${esc(m.id)}" data-pet-level="${m.level}" role="button" class="pet `) : '';
   return `<span class="player">${avatarHtml(name, f, size)}<span class="pname">${esc(name)}${sub}</span>${lvl}${pet}${showcaseHtml(f)}</span>`;
 }
