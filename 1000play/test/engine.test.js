@@ -206,9 +206,9 @@ test('достижения: реестр и прогон партии ботов
   process.env.DATA_DIR = (await import('node:fs')).mkdtempSync(path.join(os.tmpdir(), '1000play-test-'));
   const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
   const { users, unlocks, stats } = await import('../server/db.js');
-  assert.equal(ACHIEVEMENTS.length, 159);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 159);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 159);
+  assert.equal(ACHIEVEMENTS.length, 162);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 162);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 162);
   const u = users.create('Тестер', 'x');
   const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }]);
   while (!g.finished) {
@@ -527,4 +527,41 @@ test('уровни: 30 разных званий, опыт растёт моно
   const perGame = xpOf({ games: 1, wins: 0.4, round_wins: 2.5 });
   assert.ok(levelOf(perGame * 40).level >= 9 && levelOf(perGame * 40).level <= 11, 'уровень 10 — около 40 партий');
   assert.ok(levelOf(perGame * 1100).level >= 29);
+});
+
+test('календарь входа: серия по дням, сброс после пропуска, достижение на 7-й день, опыт в уровне', async () => {
+  const { claim, calendar, DAY_XP } = await import('../server/daily.js');
+  const { users, stats, unlocks } = await import('../server/db.js');
+  const u = users.create('Календарь', 'x');
+  const day = d => `2027-01-${String(d).padStart(2, '0')}`;
+  let total = 0;
+  for (let d = 1; d <= 7; d++) {
+    const r = claim(u.id, day(d));
+    assert.equal(r.streak, d);
+    assert.equal(r.xp, DAY_XP[d - 1]);
+    total += r.xp;
+    assert.ok(claim(u.id, day(d)).already, 'второй раз за день нельзя');
+  }
+  assert.ok(unlocks.list(u.id).some(x => x.item === 'ach:login_7'));
+  assert.equal(stats.get(u.id).bonus_xp, total);
+  assert.equal(calendar(u.id, day(9)).streak, 1, 'пропуск дня — серия заново');
+  assert.equal(calendar(u.id, day(8)).streak, 8);
+  assert.equal(calendar(u.id, day(8)).xp, DAY_XP[0], 'восьмой день — новая неделя');
+});
+
+test('рекорды дня: только люди, держится максимум, побивший получает достижение, на следующий день — заново', async () => {
+  const { updateRecords, records } = await import('../server/daily.js');
+  const { users, unlocks } = await import('../server/db.js');
+  const a = users.create('РекордА', 'x'), b = users.create('РекордБ', 'x');
+  const ids = [a.id, b.id, null];
+  const ev = (seat, count) => ({ type: 'bridge', seat, count });
+  const day = '2027-02-01';
+  updateRecords(null, [ev(0, 6), ev(2, 15)], s => ids[s], day);
+  assert.equal(records(day).today.find(r => r.kind === 'bridge').value, 6, 'бот рекорд не ставит');
+  const r = updateRecords(null, [ev(1, 9), ev(0, 9)], s => ids[s], day);
+  assert.equal(r.beaten.length, 1, 'равенство рекорд не побивает');
+  assert.equal(records(day).today.find(x => x.kind === 'bridge').login, 'РекордБ');
+  assert.ok(unlocks.list(b.id).some(x => x.item === 'ach:day_record'));
+  assert.equal(records('2027-02-02').today.find(x => x.kind === 'bridge').value, null);
+  assert.equal(records('2027-02-02').yesterday.find(x => x.kind === 'bridge').value, 9);
 });

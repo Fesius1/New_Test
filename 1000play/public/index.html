@@ -67,6 +67,17 @@
         <div id="roomList" class="room-list" style="margin-top:.6rem"></div>
       </div>
     </div>
+    <div class="stack">
+    <div class="panel daily" id="dailyPanel">
+      <div class="row"><h2 class="grow" style="margin:0">Награда дня</h2><span id="dailyStreak" class="small muted"></span></div>
+      <ol id="dailyWeek" class="week" aria-label="Неделя наград"></ol>
+      <div class="row"><span id="dailyNote" class="small muted grow"></span><button id="btnClaim" class="primary">Забрать</button></div>
+    </div>
+    <div class="panel records">
+      <h2>Рекорды дня</h2>
+      <div id="recordsList" class="rec-list"></div>
+      <p id="recordsNote" class="small muted" style="margin:.5rem 0 0">Обнуляются в полночь по Москве.</p>
+    </div>
     <div class="panel">
       <h2>Новый стол</h2>
       <form id="createForm" class="stack">
@@ -83,6 +94,7 @@
         <p class="muted small">Стол на двоих с ботом, сразу в игру.</p>
         <div class="row"><select id="quickLevel" aria-label="Уровень бота"></select><button id="btnQuick">Играть с ботом</button></div>
       </div>
+    </div>
     </div>
   </div>
 </section>

@@ -87,7 +87,7 @@ export const normLogin = s => String(s ?? '').trim().replace(/\s+/g, ' ').toLowe
 }
 
 // Миграции: новые счётчики статистики.
-const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rounds', 'round_wins', 'kantrame', 'points', 'additions', 'bridge_takes', 'play_seconds', 'weekend_games', 'swaps', 'best_round', 'best_streak'];
+const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rounds', 'round_wins', 'kantrame', 'points', 'additions', 'bridge_takes', 'play_seconds', 'weekend_games', 'swaps', 'best_round', 'best_streak', 'bonus_xp'];
 {
   const have = new Set(db.prepare('PRAGMA table_info(stats)').all().map(c => c.name));
   for (const c of STAT_COLUMNS) if (!have.has(c)) db.exec(`ALTER TABLE stats ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);

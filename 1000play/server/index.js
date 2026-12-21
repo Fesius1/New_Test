@@ -12,6 +12,7 @@ import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
 import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
 import { flairOf, cleanShowcase, cleanSubtitle, forgetFlair } from './flair.js';
+import { calendar, claim, records } from './daily.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
 import { BOT_LEVELS } from './bot/index.js';
 import { verifyInitData, startBot } from './telegram.js';
@@ -99,6 +100,7 @@ function profile(user) {
   return {
     user: { id: user.id, login: user.login, admin: auth.isAdmin(user), creator: auth.isAdmin(user), avatarId: user.avatar?.startsWith('g:') ? user.avatar.slice(2) : null, country: user.country, telegram: users.hasTelegram(user.id) },
     medals: myMedals(user.id),
+    calendar: calendar(user.id),
     art: ART,
     avatars: gallery(user.id),
     avatar: avatarOf(user),
@@ -219,6 +221,14 @@ const avatarCall = fn => api(async req => {
 });
 app.post('/api/avatar', avatarCall((user, b) => chooseAvatar(user.id, String(b.id ?? ''))));
 app.post('/api/avatar/photo', avatarCall((user, b) => savePhoto(user.id, b.data)));
+
+app.post('/api/daily/claim', api(async req => {
+  const user = needUser(req);
+  const r = claim(user.id);
+  forgetFlair(user.id);
+  return { ...r, calendar: calendar(user.id) };
+}));
+app.get('/api/records', api(async () => records()));
 
 app.post('/api/notices/seen', api(async req => {
   const user = needUser(req);

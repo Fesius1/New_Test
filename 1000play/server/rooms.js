@@ -4,6 +4,7 @@ import * as E from './engine.js';
 import { botStep, BOT_LEVELS, DEFAULT_LEVEL } from './bot/index.js';
 import { processEvents } from './achievements.js';
 import { updateMedals } from './medals.js';
+import { updateRecords, records, RECORDS } from './daily.js';
 import { flairOf, forgetFlair } from './flair.js';
 import * as F from './friends.js';
 import { resetAvatar } from './avatars.js';
@@ -162,6 +163,15 @@ export function createRooms(io) {
     const events = E.drainEvents(g);
     const unlocked = processEvents(g, events, seat => userIdOf(g, seat));
     for (const u of unlocked) { forgetFlair(u.userId); io.to('user:' + u.userId).emit('unlocked', u.achievement); }
+    // Рекорды дня: новый владелец получает уведомление, прежний — что рекорд побили; лобби обновляет панель.
+    const rec = updateRecords(g, events, seat => userIdOf(g, seat));
+    for (const u of rec.unlocked) { forgetFlair(u.userId); io.to('user:' + u.userId).emit('unlocked', u.achievement); }
+    for (const b of rec.beaten) {
+      const r = RECORDS.find(x => x.kind === b.kind);
+      io.to('user:' + b.userId).emit('notice', { text: `Рекорд дня! ${r.name}: ${b.value} ${r.unit}.` });
+      if (b.prevUser && b.prevUser !== b.userId) io.to('user:' + b.prevUser).emit('notice', { text: `${rec.login(b.userId)} побил ваш рекорд дня «${r.name}»: ${b.value} ${r.unit}.` });
+    }
+    if (rec.beaten.length) io.to('lobby').emit('records', records());
     // Живые медали: пересчёт после раунда, когда меняются счётчики.
     if (events.some(e => e.type === 'roundEnd' || e.type === 'gameEnd')) {
       for (const n of updateMedals()) { forgetFlair(n.userId); io.to('user:' + n.userId).emit('notice', n); }

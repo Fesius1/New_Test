@@ -439,3 +439,21 @@ input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px 
 .ach .pick { margin-left: .3rem; }
 .medal-img { width: 22px; height: 22px; vertical-align: -6px; }
 .lvl-img { width: 20px; height: 20px; flex: none; }
+
+/* Награда дня: неделя из семи клеток */
+.week { list-style: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; padding: 0; margin: .8rem 0; }
+.week li { display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .4rem 0; border-radius: 10px; border: 1px solid var(--brass-line); font-variant-numeric: tabular-nums; }
+.week li span { font-size: .7rem; color: var(--muted); }
+.week li b { font-size: .85rem; }
+.week li.done { background: rgba(201, 161, 59, .22); border-color: var(--brass); }
+.week li.done b { color: #f0d68a; }
+.week li.today { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass) inset; animation: breathe 2.4s var(--ease) infinite; }
+.week li.next { opacity: .6; }
+.week li:nth-child(7) b { color: #f0d68a; }
+/* Рекорды дня */
+.rec-list { display: flex; flex-direction: column; }
+.rec { display: flex; align-items: baseline; gap: .35rem; padding: .45rem 0; border-bottom: 1px solid var(--brass-line); }
+.rec:last-child { border-bottom: 0; }
+.rec b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.rec .who { margin-left: .4rem; color: #f0d68a; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .week li.today { animation: none; } }

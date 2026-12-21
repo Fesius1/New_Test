@@ -10,10 +10,10 @@ export const TITLES = [
 export const MAX_LEVEL = TITLES.length;
 export const ACH_XP = { common: 10, rare: 25, epic: 50, legendary: 100 };
 
-/** Опыт: партия +20, победа +30, закрытый раунд +5, кантраме +25, достижения — по редкости. */
+/** Опыт: партия +20, победа +30, закрытый раунд +5, кантраме +25, достижения — по редкости, плюс награды календаря входа. */
 export function xpOf(stats = {}, rarities = []) {
   const s = k => Number(stats[k]) || 0;
-  return s('games') * 20 + s('wins') * 30 + s('round_wins') * 5 + s('kantrame') * 25 + rarities.reduce((a, r) => a + (ACH_XP[r] || 0), 0);
+  return s('games') * 20 + s('wins') * 30 + s('round_wins') * 5 + s('kantrame') * 25 + s('bonus_xp') + rarities.reduce((a, r) => a + (ACH_XP[r] || 0), 0);
 }
 
 /** Сколько опыта нужно для уровня L (1 — с нуля). Уровень 10 ≈ 40 партий, 20 ≈ 300, 30 ≈ 1000. */

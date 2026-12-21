@@ -30,7 +30,7 @@ const OUTSIDE = {
   night_owl: 'время суток', week: 'календарь', t_lodger: 'календарь', t_tea: 'календарь', t_dacha: 'календарь',
   t_summer: 'календарь', t_newyear: 'календарь', t_veteran: 'календарь', t_cabinetmaker: 'время за столом',
   t_gentleman: 'время за столом', t_fellow: 'живые соперники', big_table: 'стол на 6+', full_table: 'стол на 8',
-  bridge_twice: 'боты так не ходят',
+  bridge_twice: 'боты так не ходят', login_7: 'календарь', login_30: 'календарь', day_record: 'соперники',
 };
 
 const fmtP = (x, n) => {

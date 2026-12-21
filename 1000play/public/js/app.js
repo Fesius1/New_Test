@@ -84,6 +84,7 @@ function setProfile(p) {
   const sel = $('botLevel');
   const saved = Number(localStorage.getItem('botLevel')) || 3;
   showNotices(p.notices);
+  renderDaily(p.calendar);
   app.art = p.art;
   setArt(p.art);
   $('quickLevel').innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === (Number(localStorage.getItem('botLevel')) || 3) ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
@@ -420,6 +421,42 @@ $('roomFree').onchange = renderLobby;
 $('btnPause').onclick = async () => (await ask('Отложить партию? Все вернутся в лобби, а продолжить можно будет из «Моих партий» с того же места.', { ok: 'Отложить' })) &&
   emit('pauseGame').then(r => !r.ok && toast(r.error));
 
+// ---------- награда дня и рекорды дня ----------
+function renderDaily(c) {
+  if (!c) return;
+  app.calendar = c;
+  $('dailyStreak').textContent = c.streak > 1 || c.claimed ? `серия: ${c.streak} ${plural(c.streak, 'день', 'дня', 'дней')}` : '';
+  $('dailyWeek').innerHTML = c.week.map((d, i) => `<li class="${d.state}"><span>${i + 1}</span><b>+${d.xp}</b></li>`).join('');
+  $('btnClaim').disabled = c.claimed;
+  $('btnClaim').textContent = c.claimed ? 'Забрано' : `Забрать +${c.xp}`;
+  $('dailyNote').textContent = c.claimed
+    ? (c.streak >= 30 ? 'Месяц подряд — вы легенда стола. Завтра — снова награда.' : `Завтра — следующая награда. До «Месяца за столом»: ${c.toMonth} ${plural(c.toMonth, 'день', 'дня', 'дней')}.`)
+    : 'Опыт для уровня. Седьмой день подряд — достижение и рубашка.';
+}
+const plural = (n, one, few, many) => {
+  const a = n % 10, b = n % 100;
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
+};
+$('btnClaim').onclick = async () => {
+  const r = await api('/api/daily/claim', {});
+  if (!r.ok) return toast(r.error);
+  renderDaily(r.calendar);
+  if (!r.already) {
+    play('unlock');
+    notice(`<b>Награда дня: +${r.xp} опыта</b><div class="small muted">Серия: ${r.streak} ${plural(r.streak, 'день', 'дня', 'дней')}</div>`);
+    for (const a of r.unlocked || []) setTimeout(() => notice(`<b>Достижение получено:</b> ${esc(a.name)}<div class="small muted">${esc(a.desc)}</div>`), 2500);
+  }
+};
+
+function renderRecords(d) {
+  if (!d) return;
+  const row = (r, y) => `<div class="rec"><span class="grow">${esc(r.name)}</span>${r.value != null
+    ? `<b>${r.value}</b><span class="small muted"> ${esc(r.unit)}</span><span class="who">${esc(r.login)}</span>`
+    : `<span class="small muted">${y && y.value != null ? `вчера: ${y.value} · ${esc(y.login)}` : 'пока никто'}</span>`}</div>`;
+  $('recordsList').innerHTML = d.today.map((r, i) => row(r, d.yesterday[i])).join('');
+}
+const loadRecords = () => api('/api/records').then(r => r.ok && renderRecords(r));
+
 // Быстрая игра: стол на двоих, бот выбранного уровня и сразу старт.
 $('btnQuick').onclick = async () => {
   const level = Number($('quickLevel').value) || 3;
@@ -601,6 +638,7 @@ function connect() {
   socket.on('connect', async () => {
     $('loading').classList.add('hidden');
     emit('friends').then(r => { if (r.ok) { app.friends = r; updateFriendsBadge(); } });
+    loadRecords();
     if (!app.room) show('scrLobby');
     const roomId = new URLSearchParams(location.search).get('room');
     if (roomId) {
@@ -618,6 +656,7 @@ function connect() {
     if (err.message === 'unauthorized') { socket.disconnect(); $('loading').classList.add('hidden'); show('scrAuth'); }
   });
   socket.on('lobby', list => { app.lobby = list; if (!app.room) renderLobby(); });
+  socket.on('records', renderRecords);
   socket.on('room', onRoom);
   socket.on('myGames', list => { app.myGames = list; if (!app.room) renderMyGames(); });
   socket.on('notice', n => { play('unlock'); notice(esc(n.text)); api('/api/notices/seen', { upTo: n.id }); });
