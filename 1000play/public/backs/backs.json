@@ -551,5 +551,40 @@
   "file": "login_7.webp",
   "group": "achievement",
   "achievement": "login_7"
+ },
+ {
+  "id": "album_full",
+  "name": "Полный альбом",
+  "file": "album_full.webp",
+  "group": "achievement",
+  "achievement": "album_full"
+ },
+ {
+  "id": "campaign_done",
+  "name": "Путь к Тысяче",
+  "file": "campaign_done.webp",
+  "group": "achievement",
+  "achievement": "campaign_done"
+ },
+ {
+  "id": "cup_winner",
+  "name": "Обладатель кубка",
+  "file": "cup_winner.webp",
+  "group": "achievement",
+  "achievement": "cup_winner"
+ },
+ {
+  "id": "ladder_top",
+  "name": "Покоритель лестницы",
+  "file": "ladder_top.webp",
+  "group": "achievement",
+  "achievement": "ladder_top"
+ },
+ {
+  "id": "season_champion",
+  "name": "Чемпион сезона",
+  "file": "season_champion.webp",
+  "group": "achievement",
+  "achievement": "season_champion"
  }
 ]
