@@ -1,7 +1,8 @@
 // «Витрина» игрока рядом с его именем: живые медали (венок вокруг аватарки) и до трёх достижений —
 // выбранных в профиле или, по умолчанию, самых редких из полученных.
 import fs from 'node:fs';
-import { unlocks, users } from './db.js';
+import { unlocks, users, stats } from './db.js';
+import { xpOf, levelOf } from '../shared/levels.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { myMedals } from './medals.js';
 import { isAdmin } from './auth.js';
@@ -30,6 +31,7 @@ export function flairOf(userId) {
   }
   const value = {
     creator: isAdmin(user),
+    ...levelOf(xpOf(stats.get(userId), own.map(o => BY_ID.get(o.id).rarity))),
     medals: myMedals(userId).map(m => ({ place: m.place, name: m.name })),
     show: show.map(id => { const a = BY_ID.get(id); return { id, name: a.name, rarity: a.rarity, badge: BADGES.has(id) }; }),
   };

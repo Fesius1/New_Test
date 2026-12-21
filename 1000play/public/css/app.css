@@ -272,12 +272,11 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .player .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ava { position: relative; flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: 700;
   color: #fff; background: #2d4a3e; isolation: isolate; box-shadow: 0 0 0 2px rgba(255, 255, 255, .18); }
-.ava.has-ring { box-shadow: none; }
-.ava.has-ring::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: var(--ring); z-index: -1; }
+.ava.has-ring { box-shadow: none; border: 3px solid transparent; background: linear-gradient(#2d4a3e, #2d4a3e) padding-box, var(--ring) border-box; }
 .ava-s { width: 22px; height: 22px; font-size: .7rem; }
 .ava-m { width: 28px; height: 28px; font-size: .85rem; }
 .ava-l { width: 56px; height: 56px; font-size: 1.5rem; }
-.ava-l.has-ring::before { inset: -5px; }
+.ava-l.has-ring { border-width: 5px; }
 .ava i { position: absolute; right: -6px; bottom: -4px; font-style: normal; font-size: .6rem; line-height: 1; padding: 1px 3px;
   border-radius: 6px; background: #e3b341; color: #222; }
 .showcase { display: inline-flex; gap: 2px; flex: none; }
@@ -288,3 +287,9 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .showcase .sdot.r-legendary { background: var(--legendary, #e3b341); }
 .ach .pick { margin-left: auto; padding: .1rem .45rem; font-size: .9rem; }
 .ach .pick.on { color: #e3b341; }
+
+/* Уровень и звание */
+.lvl { flex: none; font-size: .65rem; font-weight: 700; line-height: 1; padding: 2px 4px; border-radius: 5px; background: rgba(227, 179, 65, .22); color: #e8c766; }
+.level { margin: -.3rem 0 1rem; }
+.xpbar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); margin: .35rem 0 .2rem; overflow: hidden; }
+.xpbar span { display: block; height: 100%; background: linear-gradient(90deg, #c9a13b, #e8c766); }

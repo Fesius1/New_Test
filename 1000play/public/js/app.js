@@ -129,6 +129,9 @@ const modals = {
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
     const medals = (p.medals || []).map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${MEDAL[m.place]} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('');
     openModal(`<h2 class="player">${avatarHtml(p.user.login, p.flair, 'l')}<span>${esc(p.user.login)}</span>${showcaseHtml(p.flair)}</h2>
+      ${p.flair?.level ? `<div class="level"><b>Уровень ${p.flair.level}</b> · ${esc(p.flair.title)}
+        <div class="xpbar"><span style="width:${p.flair.next ? Math.min(100, Math.round(100 * (p.flair.xp - p.flair.cur) / (p.flair.next - p.flair.cur))) : 100}%"></span></div>
+        <span class="small muted">${p.flair.next ? `опыт ${p.flair.xp} из ${p.flair.next} до уровня ${p.flair.level + 1}` : `опыт ${p.flair.xp}: высшее звание`}</span></div>` : ''}
       ${p.user.creator ? creatorBadge() : ''}
       ${medals ? `<h3>Живые медали</h3><div class="medals">${medals}</div>` : ''}
       <div class="banner tone-${banner.tone}"><b>${esc(banner.title)}</b><p>${esc(banner.text)}</p>

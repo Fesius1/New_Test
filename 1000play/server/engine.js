@@ -49,12 +49,12 @@ export function newGame(players, { rnd = Math.random } = {}) {
 const gameTrack = () => ({
   roundWins: 0, streak: 0, maxStreak: 0, kantrame: 0, negRound: false, maxBehind: 0, firstReach: null, bridgeTakes: 0,
   posStreak: 0, maxPosStreak: 0, noOpenStreak: 0, maxNoOpen: 0, lastKantrame: 0, kantrameRow: false,
-  ledAll: true, lastAfter5: false, firstRound: null, hit995: false, hit500: false,
+  ledAll: true, lastAfter5: false, firstRound: null, hit995: false, hit500: false, roundStreak: 0, maxRoundStreak: 0, foreignAceSets: 0,
 });
 const roundTrack = () => ({ turns: 0, bridgeTakes: 0, addsOthers: 0, swaps: 0, jokersMelded: 0, deckDraws: 0, bridgeCards: 0, setsClosed: 0 });
 const freshTurn = (startHand = 0) => ({
   drew: null, newMelds: 0, adds: 0, meldValue: 0,
-  bridgeTakes: 0, bridgeCards: 0, swaps: 0, newSets: 0, newSeqs: 0, startHand,
+  bridgeTakes: 0, bridgeCards: 0, swaps: 0, newSets: 0, newSeqs: 0, jokers: 0, startHand,
 });
 
 const active = game => game.players.map((p, i) => i).filter(i => !game.players[i].out);
@@ -159,6 +159,7 @@ function onJokersPlaced(game, seat, cards) {
   for (const c of cards) {
     if (!c.joker) continue;
     st.track[seat].jokersMelded++;
+    st.turnInfo.jokers++;
     const since = st.jokerHeld[seat][c.id];
     if (since != null && st.track[seat].turns - since >= 10) emit(game, { type: 'jokerKept', seat });
     delete st.jokerHeld[seat][c.id];
@@ -227,8 +228,9 @@ function closeFullSets(game, seat) {
     if (!m.closed && m.type === 'set' && m.slots.length === 4 && m.slots.every(s => !s.card.joker)) {
       m.closed = true;
       game.state.track[seat].setsClosed++;
+      if (m.owner !== seat && m.slots[0].as === 1) game.track[seat].foreignAceSets++;
       log(game, `Сет ${m.slots.map(s => cardLabel(s.card)).join(' ')} собран и закрыт.`);
-      emit(game, { type: 'setClosed', seat, owner: m.owner, rank: m.slots[0].as, roundClosed: game.state.track[seat].setsClosed });
+      emit(game, { type: 'setClosed', seat, owner: m.owner, rank: m.slots[0].as, roundClosed: game.state.track[seat].setsClosed, foreignAceSets: game.track[seat].foreignAceSets });
     }
   }
 }
@@ -510,6 +512,8 @@ function endRound(game, winner) {
     if (game.round === 1) t.firstRound = scores[i].score;
     if (p.total === 995) t.hit995 = true;
     if (p.total === 500) t.hit500 = true;
+    t.roundStreak = p.total > 0 && p.total % 100 === 0 ? t.roundStreak + 1 : 0;
+    t.maxRoundStreak = Math.max(t.maxRoundStreak, t.roundStreak);
   });
   st.roundOver = true;
   st.roundResult = { winner, kantrame, scores };

@@ -101,7 +101,7 @@ export const ACHIEVEMENTS = [
   A('steady_12', 'Стабильность', '12 раундов подряд в плюсе в одной партии', 'epic', 'Очки'),
   A('turnaround', 'Разворот', 'Выиграть партию, получив в первом раунде −100 или меньше', 'legendary', 'Очки', { back: true }),
   A('last_to_first', 'Из последних в первые', 'Выиграть партию, будучи последним после 5-го раунда', 'epic', 'Победы'),
-  A('wire_to_wire', 'От звонка до звонка', 'Выиграть, единолично лидируя после каждого раунда партии', 'epic', 'Победы', { back: true }),
+  A('wire_to_wire', 'От звонка до звонка', 'Выиграть партию из 8+ раундов, единолично лидируя после каждого раунда', 'epic', 'Победы', { back: true }),
   A('win_by_500', 'Недосягаемый', 'Выиграть с отрывом 500+ очков от второго места', 'epic', 'Победы'),
   A('dark_horse', 'Тёмная лошадка', 'Выиграть, будучи последним перед финальным раундом (3+ игрока)', 'legendary', 'Победы', { back: true }),
   A('shared_win', 'Одна вершина на двоих', 'Разделить победу в партии', 'legendary', 'Победы', { back: true }),
@@ -110,7 +110,7 @@ export const ACHIEVEMENTS = [
   A('everyone_closed', 'Всем поровну', 'Партия на 4+ игроков, где каждый закрыл не меньше трёх раундов', 'rare', 'Разное'),
   A('ultramarathon', 'Ультрамарафон', 'Сыграть партию из 30+ раундов', 'epic', 'Разное'),
   A('frozen_3', 'Заморозка', 'Три раунда подряд не открыться в одной партии', 'rare', 'Разное'),
-  A('first_three', 'Тройной старт', 'Закрыть первые три раунда партии', 'epic', 'Раунды'),
+  A('first_four', 'С порога', 'Закрыть первые четыре раунда партии', 'epic', 'Раунды'),
   A('kantrame_row', 'Кантраме дуплетом', 'Кантраме в двух раундах подряд', 'legendary', 'Раунды', { back: true }),
   A('kantrame_300', 'Кантраме на триста', 'Набрать кантраме 300+ очков за раунд', 'epic', 'Раунды', { back: true }),
   A('kantrame_clean', 'Кантраме без шуток', 'Кантраме, не выложив за раунд ни одного джокера', 'rare', 'Раунды'),
@@ -128,14 +128,14 @@ export const ACHIEVEMENTS = [
   A('seq_20', 'Змей Горыныч', 'Последовательность из 20+ карт', 'legendary', 'Выкладки', { back: true }),
   A('eight_aces', 'Восемь тузов', 'Выложить в одном раунде два сета тузов', 'legendary', 'Выкладки', { back: true }),
   A('seq_100', 'Длинная сотня', 'Довести последовательность до 100+ очков', 'epic', 'Выкладки'),
-  A('architect', 'Архитектор', '9 своих комбинаций на столе в одном раунде', 'epic', 'Выкладки'),
+  A('architect', 'Архитектор', '11 своих комбинаций на столе в одном раунде', 'epic', 'Выкладки'),
   A('patron', 'Меценат', 'Дополнить чужие выкладки 10 раз за раунд', 'epic', 'Выкладки'),
-  A('finishing_touch', 'Последний штрих', 'Закрыть чужой сет тузов четвёртым тузом', 'rare', 'Выкладки'),
+  A('finishing_touch', 'Последний штрих', 'Дважды за партию закрыть чужой сет тузов четвёртым тузом', 'rare', 'Выкладки'),
   A('set_collector', 'Коллекционер сетов', 'Закрыть 5 сетов за раунд', 'epic', 'Выкладки'),
   A('conveyor', 'Конвейер', 'Выложить 3 новых сета за один ход', 'epic', 'Выкладки'),
   A('chain_reaction', 'Цепная реакция', 'Выложить 3 новые последовательности за один ход', 'epic', 'Выкладки'),
   A('three_jokers_meld', 'Три шута в ряд', 'Комбинация с тремя и больше джокерами', 'rare', 'Джокеры'),
-  A('joker_ball', 'Джокерный бал', 'Выложить за раунд 4 джокера', 'legendary', 'Джокеры', { back: true }),
+  A('joker_ball', 'Джокерный бал', 'Выложить 3 джокера за один ход', 'legendary', 'Джокеры', { back: true }),
   A('three_jokers_hand', 'Тройка шутов', 'Держать на руках 3 джокера одновременно', 'rare', 'Джокеры'),
   A('double_swap', 'Двойная подмена', 'Забрать двух джокеров со стола за один ход', 'epic', 'Джокеры'),
   A('illusionist', 'Иллюзионист', 'Забрать джокера со стола 10 раз', 'rare', 'Джокеры'),
@@ -147,7 +147,7 @@ export const ACHIEVEMENTS = [
 
   // --- Красивые числа (все очки кратны 5, поэтому только такие) ---
   A('total_555', 'Три пятёрки', 'После раунда иметь ровно 555 очков', 'epic', 'Числа', { back: true }),
-  A('palindrome', 'Палиндром', 'После раунда иметь 505, 515, 525 … 595 очков: число читается одинаково в обе стороны', 'rare', 'Числа'),
+  A('round_streak', 'Круглый счёт', 'Три раунда подряд заканчивать с круглым счётом: 100, 200 … (кратным сотне)', 'rare', 'Числа'),
   A('total_365', 'Год за столом', 'После раунда иметь ровно 365 очков', 'rare', 'Числа'),
   A('win_1005', 'Впритык', 'Закончить партию ровно с 1005 очками', 'epic', 'Числа'),
   A('zero_round', 'Ноль в ноль', 'Раунд с выкладками, в котором штраф за руку съел все очки: ровно 0', 'rare', 'Числа'),
@@ -301,7 +301,7 @@ export function processEvents(game, events, userIdOf) {
         }
         when(s, m.type === 'seq' && slotsValue(m.type, m.slots) >= 100, 'seq_100');
         when(s, jokersMine > 0 && m.slots.filter(x => x.card.joker).length >= 3, 'three_jokers_meld');
-        when(s, ev.ownMelds >= 9, 'architect');
+        when(s, ev.ownMelds >= 11, 'architect');
         if (ev.created && m.type === 'set' && m.slots[0].as === 1) {
           const aceSets = (game.state?.melds || []).filter(x => x.owner === s && x.type === 'set' && x.slots[0].as === 1).length;
           when(s, aceSets >= 2, 'eight_aces');
@@ -343,7 +343,7 @@ export function processEvents(game, events, userIdOf) {
       case 'fourJokers': give(s, 'circus'); break;
       case 'jokersInHand': give(s, 'three_jokers_hand'); break;
       case 'setClosed':
-        when(s, ev.owner !== s && ev.rank === 1, 'finishing_touch');
+        when(s, ev.foreignAceSets >= 2, 'finishing_touch');
         when(s, ev.roundClosed >= 5, 'set_collector');
         break;
       case 'jokerKept': give(s, 'joker_keeper'); break;
@@ -354,6 +354,7 @@ export function processEvents(game, events, userIdOf) {
         when(s, t.meldValue >= 150, 'blessed_move');
         when(s, t.newSets >= 3, 'conveyor');
         when(s, t.newSeqs >= 3, 'chain_reaction');
+        when(s, t.jokers >= 3, 'joker_ball');
         break;
       }
 
@@ -373,11 +374,10 @@ export function processEvents(game, events, userIdOf) {
           when(sc.seat, gt.maxNoOpen >= 3, 'frozen_3');
           const tot = game.players[sc.seat].total;
           when(sc.seat, tot === 555, 'total_555');
-          when(sc.seat, tot >= 505 && tot <= 595 && tot % 10 === 5, 'palindrome');
+          when(sc.seat, gt.maxRoundStreak >= 3, 'round_streak');
           when(sc.seat, tot === 365, 'total_365');
           when(sc.seat, sc.table > 0 && sc.score === 0, 'zero_round');
           when(sc.seat, tot !== 0 && game.players.some((o, i) => i !== sc.seat && !o.out && o.total === tot), 'mirror');
-          when(sc.seat, game.state?.track?.[sc.seat]?.jokersMelded >= 4, 'joker_ball');
           when(sc.seat, ev.jokersInHand[sc.seat], 'joker_pocket');
           cumulative(sc.seat);
         }
@@ -405,7 +405,7 @@ export function processEvents(game, events, userIdOf) {
           when(w, c.turnsBefore >= 24, 'patience');
           when(w, ev.scores.filter(x => !x.out).length >= 3 && ev.scores.every((x, i) => i === w || x.out || !ev.opened[i]), 'dry_round');
           when(w, c.ownJokers >= 4, 'all_jokers_out');
-          when(w, game.round === 3 && t.roundWins === 3, 'first_three');
+          when(w, game.round === 4 && t.roundWins === 4, 'first_four');
         }
         break;
       }
@@ -464,7 +464,7 @@ export function processEvents(game, events, userIdOf) {
             when(seat, closedLast && threatened, 'unexpected_rescue');
             when(seat, t.firstRound != null && t.firstRound <= -100, 'turnaround');
             when(seat, t.lastAfter5 && game.round > 5, 'last_to_first');
-            when(seat, t.ledAll, 'wire_to_wire');
+            when(seat, t.ledAll && game.round >= 8, 'wire_to_wire');
             when(seat, sorted.length > 1 && p.total - sorted[1] >= 500, 'win_by_500');
             const prev = game.players.map((o, i) => o.total - (lastRound[i] || 0));
             when(seat, n >= 3 && game.round > 1 && game.players.every((o, i) => i === seat || o.out || prev[seat] < prev[i]), 'dark_horse');

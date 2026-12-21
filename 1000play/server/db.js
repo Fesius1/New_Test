@@ -90,6 +90,7 @@ const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rou
 {
   const have = new Set(db.prepare('PRAGMA table_info(stats)').all().map(c => c.name));
   for (const c of STAT_COLUMNS) if (!have.has(c)) db.exec(`ALTER TABLE stats ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  db.exec('UPDATE stats SET best_streak = win_streak WHERE best_streak < win_streak'); // серия, начатая до появления рекорда
 }
 
 // Подготовленные запросы кешируются: каждый новый db.prepare держит нативную память до сборки мусора,

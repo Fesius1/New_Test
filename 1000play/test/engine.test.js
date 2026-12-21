@@ -517,3 +517,14 @@ test('тестовая партия на странице правил совп�
   assert.equal(sc[boris].score, step.score[1].total, 'очки Бориса');
   assert.equal(g.state.roundResult.kantrame, false);
 });
+
+test('уровни: 30 разных званий, опыт растёт монотонно, 1000 партий ≈ высший уровень', async () => {
+  const { TITLES, xpFor, levelOf, xpOf } = await import('../shared/levels.js');
+  assert.equal(new Set(TITLES).size, 30);
+  for (let L = 2; L <= 30; L++) assert.ok(xpFor(L) > xpFor(L - 1));
+  assert.equal(levelOf(0).level, 1);
+  assert.equal(levelOf(xpFor(10)).level, 10);
+  const perGame = xpOf({ games: 1, wins: 0.4, round_wins: 2.5 });
+  assert.ok(levelOf(perGame * 40).level >= 9 && levelOf(perGame * 40).level <= 11, 'уровень 10 — около 40 партий');
+  assert.ok(levelOf(perGame * 1100).level >= 29);
+});
