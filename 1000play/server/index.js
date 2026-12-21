@@ -10,6 +10,7 @@ import { users, stats, unlocks } from './db.js';
 import { initGeo, countryOf, regionUnlock } from './geo.js';
 import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
+import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
 import { BOT_LEVELS } from './bot/index.js';
 import { verifyInitData, startBot } from './telegram.js';
 
@@ -85,7 +86,9 @@ function profile(user) {
   });
   const tables = TABLES.map(t => ({ ...t, unlocked: opened(t) }));
   return {
-    user: { id: user.id, login: user.login, admin: auth.isAdmin(user), country: user.country, telegram: users.hasTelegram(user.id) },
+    user: { id: user.id, login: user.login, admin: auth.isAdmin(user), creator: auth.isAdmin(user), country: user.country, telegram: users.hasTelegram(user.id) },
+    medals: myMedals(user.id),
+    notices: notices.unseen(user.id),
     settings: { ...DEFAULT_SETTINGS, ...users.settings(user) },
     stats: stats.get(user.id),
     achievements: ACHIEVEMENTS.map(a => ({ ...a, unlocked: has.has('ach:' + a.id), badge: BADGES.has(a.id) })),
@@ -183,7 +186,13 @@ app.post('/api/settings', api(async req => {
   return { settings: s };
 }));
 
-app.get('/api/leaderboard', api(async () => ({ leaderboard: stats.leaderboard() })));
+app.get('/api/leaderboard', api(async () => ({ leaderboard: stats.leaderboard(), medals: medalBoard() })));
+
+app.post('/api/notices/seen', api(async req => {
+  const user = needUser(req);
+  notices.markSeen(user.id, Number(req.body?.upTo) || 0);
+  return {};
+}));
 
 // ---------- WebSocket ----------
 const server = http.createServer(app);
@@ -200,5 +209,6 @@ io.use((socket, next) => {
 
 io.on('connection', socket => rooms.attach(socket, socket.data.user));
 
+updateMedals();
 server.listen(config.port, () => console.log(`1000play слушает :${config.port}`));
 startBot({ token: config.telegramToken, url: config.publicUrl });

@@ -251,3 +251,18 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .closed-pile .stack { position: relative; display: flex; }
 .closed-pile .card { --cw: calc(var(--base-cw, 78px) * .5); margin-right: calc(var(--cw) * -.85); cursor: default; }
 .closed-pile .card:last-child { margin-right: 0; }
+
+/* Живые медали и награда создателя */
+.medals { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+.medal { padding: .25rem .6rem; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); }
+.medal.gold { border-color: #c9a13b; background: rgba(201, 161, 59, .16); }
+.medal.silver { border-color: #b8c0cc; background: rgba(184, 192, 204, .12); }
+.medal.bronze { border-color: #b0703c; background: rgba(176, 112, 60, .14); }
+.noms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: .6rem; margin-bottom: 1rem; }
+.nom { display: flex; flex-direction: column; gap: .3rem; padding: .6rem; border-radius: 10px; background: rgba(255, 255, 255, .05); }
+.nom .medal { align-self: flex-start; }
+.creator { display: flex; gap: .8rem; align-items: center; padding: .8rem 1rem; margin-bottom: 1rem; border-radius: 12px;
+  border: 1px solid #c9a13b; background: linear-gradient(135deg, rgba(201, 161, 59, .28), rgba(31, 63, 143, .18)); }
+.creator img, .creator-mark { width: 64px; height: 64px; flex: none; }
+.creator-mark { display: grid; place-items: center; font-size: 2.2rem; border-radius: 50%; background: rgba(201, 161, 59, .35); }
+.creator b { color: #e8c766; font-size: 1.1rem; }

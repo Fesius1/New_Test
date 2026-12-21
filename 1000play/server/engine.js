@@ -42,11 +42,20 @@ export function newGame(players, { rnd = Math.random } = {}) {
     winners: null,
     events: [],
     // Статистика партии для достижений.
-    track: players.map(() => ({ roundWins: 0, streak: 0, maxStreak: 0, kantrame: 0, negRound: false, maxBehind: 0, firstReach: null, bridgeTakes: 0 })),
+    track: players.map(() => gameTrack()),
   };
 }
 
-const freshTurn = () => ({ drew: null, newMelds: 0, adds: 0, meldValue: 0 });
+const gameTrack = () => ({
+  roundWins: 0, streak: 0, maxStreak: 0, kantrame: 0, negRound: false, maxBehind: 0, firstReach: null, bridgeTakes: 0,
+  posStreak: 0, maxPosStreak: 0, noOpenStreak: 0, maxNoOpen: 0, lastKantrame: 0, kantrameRow: false,
+  ledAll: true, lastAfter5: false, firstRound: null, hit995: false, hit500: false,
+});
+const roundTrack = () => ({ turns: 0, bridgeTakes: 0, addsOthers: 0, swaps: 0, jokersMelded: 0, deckDraws: 0, bridgeCards: 0, setsClosed: 0 });
+const freshTurn = (startHand = 0) => ({
+  drew: null, newMelds: 0, adds: 0, meldValue: 0,
+  bridgeTakes: 0, bridgeCards: 0, swaps: 0, newSets: 0, newSeqs: 0, startHand,
+});
 
 const active = game => game.players.map((p, i) => i).filter(i => !game.players[i].out);
 
@@ -86,14 +95,17 @@ export function startRound(game, rnd = Math.random) {
     roundOver: false,
     roundResult: null,
     // Статистика раунда для достижений.
-    turnInfo: freshTurn(),
+    turnInfo: freshTurn(13),
     undo: [],             // снимки для отмены действий текущего хода (взятие из колоды отменить нельзя)
     reshuffles: 0,
-    track: game.players.map(() => ({ turns: 0, bridgeTakes: 0, addsOthers: 0, swaps: 0, jokersMelded: 0 })),
+    track: game.players.map(() => roundTrack()),
     jokerHeld: game.players.map(() => ({})), // id джокера → номер хода, с которого он на руках
     fromBridge: game.players.map(() => []),  // открытая информация: что каждый забирал из моста
   };
-  for (const i of active(game)) for (const c of hands[i]) if (c.joker) game.state.jokerHeld[i][c.id] = 0;
+  for (const i of active(game)) {
+    for (const c of hands[i]) if (c.joker) game.state.jokerHeld[i][c.id] = 0;
+    jokerCount(game, i);
+  }
   return game;
 }
 
@@ -132,7 +144,13 @@ const log = (game, text) => game.state.log.push(text);
 function onCardsTaken(game, seat, cards) {
   const st = game.state;
   for (const c of cards) if (c.joker) st.jokerHeld[seat][c.id] = st.track[seat].turns;
-  if (st.hands[seat].filter(c => c.joker).length >= 4) emit(game, { type: 'fourJokers', seat });
+  jokerCount(game, seat);
+}
+
+function jokerCount(game, seat) {
+  const n = game.state.hands[seat].filter(c => c.joker).length;
+  if (n >= 3) emit(game, { type: 'jokersInHand', seat, count: n });
+  if (n >= 4) emit(game, { type: 'fourJokers', seat });
 }
 
 /** Джокеры, ушедшие из руки на стол: учёт для достижений. */
@@ -174,10 +192,12 @@ export function migrate(game) {
   const st = game.state;
   if (st) {
     st.undo ??= [];
-    st.turnInfo ??= { drew: null, newMelds: 0, adds: 0, meldValue: 0 };
+    st.turnInfo = { ...freshTurn(), ...st.turnInfo };
     st.fromBridge ??= game.players.map(() => []);
     st.reshuffles ??= 0;
+    st.track = game.players.map((_, i) => ({ ...roundTrack(), ...st.track?.[i] }));
   }
+  game.track = game.players.map((_, i) => ({ ...gameTrack(), ...game.track?.[i] }));
   return game;
 }
 
@@ -202,11 +222,13 @@ export function undo(game, playerId) {
  * Полный сет из четырёх настоящих карт (4-4-4-4) закрывается: очки остаются у тех, кто клал карты,
  * а сами карты переворачиваются и уходят в общую стопку закрытых выкладок.
  */
-function closeFullSets(game) {
+function closeFullSets(game, seat) {
   for (const m of game.state.melds) {
     if (!m.closed && m.type === 'set' && m.slots.length === 4 && m.slots.every(s => !s.card.joker)) {
       m.closed = true;
+      game.state.track[seat].setsClosed++;
       log(game, `Сет ${m.slots.map(s => cardLabel(s.card)).join(' ')} собран и закрыт.`);
+      emit(game, { type: 'setClosed', seat, owner: m.owner, rank: m.slots[0].as, roundClosed: game.state.track[seat].setsClosed });
     }
   }
 }
@@ -234,6 +256,7 @@ export function drawDeck(game, playerId, rnd = Math.random) {
   st.hands[seat].push(card);
   st.phase = 'play';
   st.turnInfo.drew = 'deck';
+  st.track[seat].deckDraws++;
   st.undo = []; // взятие из колоды не отменяется
   log(game, `${name(game, seat)} берёт из колоды.`);
   onCardsTaken(game, seat, [card]);
@@ -258,18 +281,24 @@ function doTakeBridge(game, seat, index) {
   st.phase = 'play';
   st.turnInfo.drew = 'bridge';
   st.turnInfo.takenIds = [...(st.turnInfo.takenIds || []), ...taken.map(c => c.id)];
+  st.turnInfo.bridgeTakes++;
+  st.turnInfo.bridgeCards += taken.length;
+  st.track[seat].bridgeCards += taken.length;
   st.fromBridge[seat].push(...taken);
   st.track[seat].bridgeTakes++;
   game.track[seat].bridgeTakes++;
   log(game, `${name(game, seat)} забирает из моста: ${taken.length} шт.`);
-  emit(game, { type: 'bridge', seat, count: taken.length, all, roundTakes: st.track[seat].bridgeTakes });
+  emit(game, {
+    type: 'bridge', seat, count: taken.length, all, roundTakes: st.track[seat].bridgeTakes,
+    turnTakes: st.turnInfo.bridgeTakes, turnCards: st.turnInfo.bridgeCards, roundCards: st.track[seat].bridgeCards,
+  });
   onCardsTaken(game, seat, taken);
   return null;
 }
 
 /** groups: [{ type: 'set'|'seq', cards: [id, ...] (в порядке выкладки) }] */
 export function meld(game, playerId, groups) {
-  return withUndo(game, () => { doMeld(game, playerId, groups); closeFullSets(game); });
+  return withUndo(game, () => { doMeld(game, playerId, groups); closeFullSets(game, game.state.turn); });
 }
 
 function doMeld(game, playerId, groups) {
@@ -298,6 +327,8 @@ function doMeld(game, playerId, groups) {
     emit(game, { type: 'meld', seat, meld: m, created: true, ownMelds: st.melds.filter(x => x.owner === seat).length });
   }
   st.turnInfo.newMelds += results.length;
+  st.turnInfo.newSets += results.filter(r => r.type === 'set').length;
+  st.turnInfo.newSeqs += results.filter(r => r.type === 'seq').length;
   st.turnInfo.meldValue += total;
   st.opened[seat] = true;
   if (opening) {
@@ -311,7 +342,7 @@ function doMeld(game, playerId, groups) {
 
 /** Дополнение любой выкладки: low — карты в начало, high — в конец (для сета всё равно). */
 export function addToMeld(game, playerId, meldId, { low = [], high = [] } = {}) {
-  return withUndo(game, () => { doAddToMeld(game, playerId, meldId, { low, high }); closeFullSets(game); });
+  return withUndo(game, () => { doAddToMeld(game, playerId, meldId, { low, high }); closeFullSets(game, game.state.turn); });
 }
 
 function doAddToMeld(game, playerId, meldId, { low = [], high = [] } = {}) {
@@ -344,7 +375,7 @@ function doAddToMeld(game, playerId, meldId, { low = [], high = [] } = {}) {
 
 /** Забрать джокера со стола, положив вместо него карту, которую он изображает. */
 export function swapJoker(game, playerId, meldId, jokerId, cardId) {
-  return withUndo(game, () => { doSwapJoker(game, playerId, meldId, jokerId, cardId); closeFullSets(game); });
+  return withUndo(game, () => { doSwapJoker(game, playerId, meldId, jokerId, cardId); closeFullSets(game, game.state.turn); });
 }
 
 function doSwapJoker(game, playerId, meldId, jokerId, cardId) {
@@ -364,8 +395,9 @@ function doSwapJoker(game, playerId, meldId, jokerId, cardId) {
   removeCards(hand, [card]);
   hand.push(joker);
   st.track[seat].swaps++;
+  st.turnInfo.swaps++;
   log(game, `${name(game, seat)} забирает джокера со стола.`);
-  emit(game, { type: 'swap', seat, roundSwaps: st.track[seat].swaps });
+  emit(game, { type: 'swap', seat, roundSwaps: st.track[seat].swaps, turnSwaps: st.turnInfo.swaps });
   onCardsTaken(game, seat, [joker]);
   return null;
 }
@@ -384,14 +416,16 @@ export function discard(game, playerId, cardId) {
     st.closeInfo = {
       turnsBefore: st.track[seat].turns, drew: st.turnInfo.drew, deckLeft: st.deck.length,
       lastCard: card, reshuffles: st.reshuffles, jokersMelded: st.track[seat].jokersMelded,
+      startHand: st.turnInfo.startHand, bridgeCards: st.turnInfo.bridgeCards, deckDraws: st.track[seat].deckDraws,
+      ownJokers: st.melds.filter(m => m.owner === seat).reduce((a, m) => a + m.slots.filter(s => s.card.joker).length, 0),
     };
     return endRound(game, seat);
   }
   st.track[seat].turns++;
-  st.turnInfo = freshTurn();
   st.undo = [];
   for (const m of st.melds) for (const s of m.slots) st.onTable[s.by] = true;
   st.turn = nextSeat(game, seat);
+  st.turnInfo = freshTurn(st.hands[st.turn].length);
   st.phase = 'draw';
   return null;
 }
@@ -461,6 +495,21 @@ function endRound(game, winner) {
     if (scores[i].score < 0) t.negRound = true;
     t.maxBehind = Math.max(t.maxBehind, leader - p.total);
     if (t.firstReach == null && p.total >= TARGET) t.firstReach = t.roundWins;
+    // Для редких достижений.
+    t.posStreak = scores[i].score > 0 ? t.posStreak + 1 : 0;
+    t.maxPosStreak = Math.max(t.maxPosStreak, t.posStreak);
+    t.noOpenStreak = st.opened[i] ? 0 : t.noOpenStreak + 1;
+    t.maxNoOpen = Math.max(t.maxNoOpen, t.noOpenStreak);
+    if (i === winner && kantrame) {
+      if (t.lastKantrame === game.round - 1 && game.round > 1) t.kantrameRow = true;
+      t.lastKantrame = game.round;
+    }
+    const rivals = game.players.filter((o, j) => j !== i && !o.out).map(o => o.total);
+    if (!rivals.every(v => p.total > v)) t.ledAll = false;
+    if (game.round === 5 && rivals.every(v => p.total < v)) t.lastAfter5 = true;
+    if (game.round === 1) t.firstRound = scores[i].score;
+    if (p.total === 995) t.hit995 = true;
+    if (p.total === 500) t.hit500 = true;
   });
   st.roundOver = true;
   st.roundResult = { winner, kantrame, scores };
@@ -470,6 +519,8 @@ function endRound(game, winner) {
     type: 'roundEnd', winner, kantrame, scores, before,
     close: winner == null ? null : st.closeInfo,
     jokersInHand: game.players.map((p, i) => st.hands[i].some(c => c.joker)),
+    handSizes: st.hands.map(h => h.length),
+    opened: [...st.opened],
   });
   if (game.players.some(p => p.total >= TARGET)) finishGame(game);
   return st.roundResult;

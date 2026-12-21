@@ -206,9 +206,9 @@ test('достижения: реестр и прогон партии ботов
   process.env.DATA_DIR = (await import('node:fs')).mkdtempSync(path.join(os.tmpdir(), '1000play-test-'));
   const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
   const { users, unlocks, stats } = await import('../server/db.js');
-  assert.equal(ACHIEVEMENTS.length, 100);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 100);
-  assert.equal(ACHIEVEMENTS.filter(a => a.back && !a.secret).length, 21);
+  assert.equal(ACHIEVEMENTS.length, 159);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 159);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 159);
   const u = users.create('Тестер', 'x');
   const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }]);
   while (!g.finished) {
@@ -220,6 +220,67 @@ test('достижения: реестр и прогон партии ботов
   assert.equal(s.games, 1);
   assert.ok(s.rounds >= 1);
   assert.ok(unlocks.list(u.id).length > 0);
+});
+
+test('достижения 995: ровно 995 после раунда и проигрыш с 995', async () => {
+  const { processEvents } = await import('../server/achievements.js');
+  const { users, unlocks } = await import('../server/db.js');
+  const u = users.create('Девятьсот', 'x');
+  const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }], { rnd: () => 0 });
+  E.startRound(g);
+  g.players[0].total = 995 - 0; g.players[1].total = 900;
+  // раунд без победителя: колода и мост пусты
+  g.state.deck = []; g.state.bridge = [g.state.bridge[0]];
+  g.state.turn = 0; g.state.phase = 'draw';
+  g.state.hands[0] = []; // без штрафа
+  E.drawDeck(g, 'u');
+  processEvents(g, E.drainEvents(g), seat => (seat === 0 ? u.id : null));
+  const ids = () => unlocks.list(u.id).map(x => x.id ?? x);
+  assert.ok(JSON.stringify(ids()).includes('total_995'));
+  // проигрыш с 995: соперник дошёл до 1000
+  g.players[1].total = 1040; g.track[0] = { ...g.track[0] };
+  g.finished = false; g.state.roundOver = true;
+  g.events.push({ type: 'gameEnd', winners: [1] });
+  processEvents(g, E.drainEvents(g), seat => (seat === 0 ? u.id : null));
+  assert.ok(JSON.stringify(ids()).includes('lose_995'));
+});
+
+test('живые медали: переходят к тому, кто побил рекорд, прежний владелец получает уведомление', async () => {
+  const { updateMedals, medalBoard, myMedals, notices } = await import('../server/medals.js');
+  const { users, stats } = await import('../server/db.js');
+  updateMedals();
+  const a = users.create('МедальА', 'x'), b = users.create('МедальБ', 'x');
+  stats.add(a.id, { games: 1, wins: 500 });
+  updateMedals();
+  const gold = () => medalBoard().find(n => n.id === 'wins').holders.find(h => h.place === 0);
+  assert.equal(gold().login, 'МедальА');
+  stats.add(b.id, { games: 1, wins: 500 });
+  updateMedals();
+  assert.equal(gold().login, 'МедальА', 'при равенстве медаль остаётся у прежнего владельца');
+  stats.add(b.id, { wins: 1 });
+  const out = updateMedals();
+  assert.equal(gold().login, 'МедальБ');
+  assert.ok(out.some(n => n.userId === a.id && n.kind === 'medal-lost'));
+  assert.ok(myMedals(a.id).some(m => m.id === 'wins' && m.place === 1));
+  const un = notices.unseen(a.id);
+  assert.ok(un.length >= 2);
+  notices.markSeen(a.id, un.at(-1).id);
+  assert.equal(notices.unseen(a.id).length, 0);
+  // рекорд раунда и серия считаются максимумом
+  stats.add(a.id, { best_round: 250 }); stats.add(a.id, { best_round: 120 });
+  stats.add(a.id, { win_streak: 1 }); stats.add(a.id, { win_streak: 1 }); stats.add(a.id, { win_streak: 0 });
+  assert.equal(stats.get(a.id).best_round, 250);
+  assert.equal(stats.get(a.id).best_streak, 2);
+});
+
+test('старая сохранённая партия получает новые поля учёта', () => {
+  const g = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  E.startRound(g);
+  delete g.track[0].posStreak; delete g.state.track[1].deckDraws; delete g.state.turnInfo.bridgeCards;
+  E.migrate(g);
+  assert.equal(g.track[0].posStreak, 0);
+  assert.equal(g.state.track[1].deckDraws, 0);
+  assert.equal(g.state.turnInfo.bridgeCards, 0);
 });
 
 test('Telegram: подпись initData проверяется, подделка и просрочка отклоняются', async () => {

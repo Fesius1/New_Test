@@ -81,7 +81,19 @@ function setProfile(p) {
   $('godLink').classList.toggle('hidden', !p.user.admin);
   const sel = $('botLevel');
   const saved = Number(localStorage.getItem('botLevel')) || 3;
+  showNotices(p.notices);
   sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}${l.note ? ` (${esc(l.note)})` : ''}</option>`).join('');
+}
+const MEDAL = ['🥇', '🥈', '🥉'];
+const MEDAL_CLASS = ['gold', 'silver', 'bronze'];
+const creatorBadge = () => `<div class="creator"><img src="/badges/creator.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'creator-mark',textContent:'✒'}))">
+  <div><b>Создатель Тысячи</b><div class="small">Эта игра существует, потому что её придумали и построили вы. Единственная в своём роде награда: её нельзя заработать и нельзя отобрать.</div></div></div>`;
+
+/** Непрочитанные уведомления (медали) — по очереди, затем отметка «прочитано». */
+function showNotices(list) {
+  if (!list?.length) return;
+  list.forEach((n, i) => setTimeout(() => notice(esc(n.text)), i * 6500));
+  api('/api/notices/seen', { upTo: list[list.length - 1].id });
 }
 const levelName = level => app.profile?.botLevels?.find(l => l.level === level)?.name || '';
 
@@ -113,7 +125,10 @@ const modals = {
     }).join('');
     const banner = pickBanner(s);
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
+    const medals = (p.medals || []).map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${MEDAL[m.place]} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('');
     openModal(`<h2>${esc(p.user.login)}</h2>
+      ${p.user.creator ? creatorBadge() : ''}
+      ${medals ? `<h3>Живые медали</h3><div class="medals">${medals}</div>` : ''}
       <div class="banner tone-${banner.tone}"><b>${esc(banner.title)}</b><p>${esc(banner.text)}</p>
         ${s.games ? `<span class="small muted">Побед: ${rate} % (${s.wins} из ${s.games})</span>` : ''}</div>
       <div class="stats">
@@ -128,7 +143,12 @@ const modals = {
   async leaders() {
     const r = await api('/api/leaderboard');
     const rows = (r.leaderboard || []).map((x, i) => `<tr><td>${i + 1}. ${esc(x.login)}</td><td>${x.wins}</td><td>${x.games}</td><td>${x.round_wins}</td><td>${x.points}</td></tr>`).join('');
-    openModal(`<h2>Рейтинг</h2><table class="grid"><tr><th>Игрок</th><th>Победы</th><th>Партии</th><th>Раунды</th><th>Очки</th></tr>${rows || '<tr><td colspan="5">Пока никого</td></tr>'}</table>
+    const board = (r.medals || []).map(n => `<div class="nom"><b>${esc(n.name)}</b><span class="small muted">${esc(n.unit)}</span>
+      ${n.holders.length ? n.holders.map(h => `<div class="medal ${MEDAL_CLASS[h.place]}">${MEDAL[h.place]} ${esc(h.login)} <span class="small muted">${h.value}</span></div>`).join('') : '<div class="small muted">свободно</div>'}</div>`).join('');
+    openModal(`<h2>Рейтинг</h2>
+      <h3>Живые медали</h3><p class="small muted">Медаль принадлежит тому, кто держит рекорд сейчас. Побьёте рекорд, и она перейдёт к вам.</p>
+      <div class="noms">${board}</div>
+      <h3>Таблица</h3><table class="grid"><tr><th>Игрок</th><th>Победы</th><th>Партии</th><th>Раунды</th><th>Очки</th></tr>${rows || '<tr><td colspan="5">Пока никого</td></tr>'}</table>
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`);
   },
 
@@ -411,6 +431,7 @@ function connect() {
   socket.on('lobby', list => { app.lobby = list; if (!app.room) renderLobby(); });
   socket.on('room', onRoom);
   socket.on('myGames', list => { app.myGames = list; if (!app.room) renderMyGames(); });
+  socket.on('notice', n => { play('unlock'); notice(esc(n.text)); api('/api/notices/seen', { upTo: n.id }); });
   socket.on('unlocked', a => {
     play('unlock');
     notice(`<b>Достижение получено:</b> ${esc(a.name)}<div class="small muted">${esc(a.desc)}</div>`);

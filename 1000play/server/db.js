@@ -86,7 +86,7 @@ export const normLogin = s => String(s ?? '').trim().replace(/\s+/g, ' ').toLowe
 }
 
 // Миграции: новые счётчики статистики.
-const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rounds', 'round_wins', 'kantrame', 'points', 'additions', 'bridge_takes', 'play_seconds', 'weekend_games'];
+const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rounds', 'round_wins', 'kantrame', 'points', 'additions', 'bridge_takes', 'play_seconds', 'weekend_games', 'swaps', 'best_round', 'best_streak'];
 {
   const have = new Set(db.prepare('PRAGMA table_info(stats)').all().map(c => c.name));
   for (const c of STAT_COLUMNS) if (!have.has(c)) db.exec(`ALTER TABLE stats ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
@@ -154,11 +154,12 @@ export const stats = {
   /** Атомарное приращение счётчиков. */
   add: db.transaction((userId, delta) => {
     q.insertStats.run(userId);
-    const cols = Object.keys(delta).filter(k => STAT_COLUMNS.includes(k) && k !== 'win_streak');
+    const cols = Object.keys(delta).filter(k => STAT_COLUMNS.includes(k) && !['win_streak', 'best_round', 'best_streak'].includes(k));
     if (cols.length) db.prepare(`UPDATE stats SET ${cols.map(c => `${c} = ${c} + @${c}`).join(', ')} WHERE user_id = @id`).run({ ...delta, id: userId });
     if (delta.best_game != null) db.prepare('UPDATE stats SET best_game = MAX(COALESCE(best_game, -1e9), ?) WHERE user_id = ?').run(delta.best_game, userId);
     if (delta.win_streak === 0) db.prepare('UPDATE stats SET win_streak = 0 WHERE user_id = ?').run(userId);
-    else if (delta.win_streak) db.prepare('UPDATE stats SET win_streak = win_streak + ? WHERE user_id = ?').run(delta.win_streak, userId);
+    else if (delta.win_streak) db.prepare('UPDATE stats SET win_streak = win_streak + ?, best_streak = MAX(best_streak, win_streak + ?) WHERE user_id = ?').run(delta.win_streak, delta.win_streak, userId);
+    if (delta.best_round != null) db.prepare('UPDATE stats SET best_round = MAX(best_round, ?) WHERE user_id = ?').run(delta.best_round, userId);
   }),
   /** Отметить день визита; вернуть число разных дней визитов. */
   markVisit(userId, day) {

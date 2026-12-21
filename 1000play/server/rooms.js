@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import * as E from './engine.js';
 import { botStep, BOT_LEVELS, DEFAULT_LEVEL } from './bot/index.js';
 import { processEvents } from './achievements.js';
+import { updateMedals } from './medals.js';
 import { roomStore, history, users as usersDb } from './db.js';
 import { isAdmin } from './auth.js';
 import { config } from './config.js';
@@ -140,6 +141,10 @@ export function createRooms(io) {
     const events = E.drainEvents(g);
     const unlocked = processEvents(g, events, seat => userIdOf(g, seat));
     for (const u of unlocked) io.to('user:' + u.userId).emit('unlocked', u.achievement);
+    // Живые медали: пересчёт после раунда, когда меняются счётчики.
+    if (events.some(e => e.type === 'roundEnd' || e.type === 'gameEnd')) {
+      for (const n of updateMedals()) io.to('user:' + n.userId).emit('notice', n);
+    }
     if (g.finished && !room.recorded) {
       room.recorded = true;
       history.add(room.name, g.round, {
