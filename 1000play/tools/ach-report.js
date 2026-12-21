@@ -2,6 +2,7 @@
 //   node tools/ach-report.js odds1.json [odds2.json …] — файлы складываются
 import fs from 'node:fs';
 import { ACHIEVEMENTS } from '../server/achievements.js';
+import { mergeX } from './ach-odds.js';
 
 const d = {};
 for (const file of process.argv.slice(2)) {
@@ -10,6 +11,7 @@ for (const file of process.argv.slice(2)) {
     for (const [k, v] of Object.entries(part.counts)) t.counts[k] = (t.counts[k] || 0) + v;
     for (const [k, v] of Object.entries(part.sums)) t.sums[k] = (t.sums[k] || 0) + v;
     for (const k of ['seats', 'games', 'rounds', 'stalled']) t[k] += part[k];
+    if (part.x) t.x = mergeX(t.x, part.x);
   }
 }
 const RAR = { common: 'обычное', rare: 'редкое', epic: 'эпическое', legendary: 'легендарное' };
@@ -78,4 +80,28 @@ for (const a of ACHIEVEMENTS) {
 const s2 = d['2p'], s4 = d['4p'];
 console.log(`Симуляция: ${s2.games.toLocaleString('ru-RU')} партий вдвоём (${s2.rounds.toLocaleString('ru-RU')} раундов) и ${s4.games.toLocaleString('ru-RU')} партий вчетвером (${s4.rounds.toLocaleString('ru-RU')} раундов), боты уровней 3–5.`);
 console.log(`Средняя партия: вдвоём ${(s2.rounds / s2.games).toFixed(1)} раунда, вчетвером ${(s4.rounds / s4.games).toFixed(1)}.\n`);
+const num = n => Math.round(n).toLocaleString('ru-RU');
+const f1 = n => n.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+if (s2.x && s4.x) {
+  const line = (name, fn) => `| ${name} | ${fn(s2)} | ${fn(s4)} | ${fn({ ...s2, x: mergeX(structuredClone(s2.x), s4.x), games: s2.games + s4.games, rounds: s2.rounds + s4.rounds, seats: s2.seats + s4.seats })} |`;
+  const st = [
+    '\n### Подробная статистика прогона\n', '| Показатель | Вдвоём | Вчетвером | Всего |', '|---|---|---|---|',
+    line('Партий', s => num(s.games)), line('Раундов', s => num(s.rounds)), line('Ходов', s => num(s.x.turns)),
+    line('Ходов на раунд', s => f1(s.x.turns / s.rounds)), line('Раундов в партии: мин / сред / макс', s => `${s.x.gameRoundsMin} / ${f1(s.rounds / s.games)} / ${s.x.gameRoundsMax}`),
+    line('Раундов закрыто / без победителя (3 пересборки)', s => `${num(s.x.closedRounds)} / ${num(s.x.deadRounds)}`),
+    line('Кантраме', s => `${num(s.x.kantrame)} (1 на ${num(s.x.closedRounds / Math.max(1, s.x.kantrame))} закрытий)`),
+    line('Взятий из колоды', s => num(s.x.deckDraws)), line('Взятий из моста / карт', s => `${num(s.x.bridgeTakes)} / ${num(s.x.bridgeCards)}`),
+    line('Карт за одно взятие из моста', s => f1(s.x.bridgeCards / s.x.bridgeTakes)),
+    line('Открытий / среднее открытие', s => `${num(s.x.opens)} / ${f1(s.x.openSum / s.x.opens)} очков`),
+    line('Новых комбинаций / подкладываний', s => `${num(s.x.meldsNew)} / ${num(s.x.adds)}`),
+    line('Замен джокера / закрытых сетов', s => `${num(s.x.swaps)} / ${num(s.x.setsClosed)}`),
+    line('Очки за раунд: мин / сред / макс', s => `${s.x.roundScoreMin} / ${f1(s.x.roundScoreSum / s.x.roundScoreN)} / ${s.x.roundScoreMax}`),
+    line('Очки закрывшего раунд, в среднем', s => f1(s.x.winScoreSum / s.x.closedRounds)),
+    line('Итог партии: мин / у победителя в среднем / макс', s => `${s.x.finalMin} / ${f1(s.x.winnerTotalSum / s.games)} / ${s.x.finalMax}`),
+    line('Доля побед по уровню 3 / 4 / 5', s => [3, 4, 5].map(l => `${f1(100 * s.x.levelWins[l] / s.x.levelSeats[l])} %`).join(' / ')),
+    line('Ничьих и зависших партий', s => `${num(s.stalled)} зависших`),
+  ];
+  console.log(st.join('\n'));
+}
+console.log('');
 console.log(rows.join('\n'));

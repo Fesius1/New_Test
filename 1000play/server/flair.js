@@ -29,14 +29,24 @@ export function flairOf(userId) {
   if (!show.length) {
     show = own.sort((x, y) => RANK[BY_ID.get(x.id).rarity] - RANK[BY_ID.get(y.id).rarity] || y.at - x.at).slice(0, SHOWCASE_MAX).map(o => o.id);
   }
+  const lv = levelOf(xpOf(stats.get(userId), own.map(o => BY_ID.get(o.id).rarity)));
+  const chosen = users.settings(user).subtitle;
   const value = {
     creator: isAdmin(user),
-    ...levelOf(xpOf(stats.get(userId), own.map(o => BY_ID.get(o.id).rarity))),
+    ...lv,
+    // Титул под ником: выбранное достижение или звание по уровню.
+    subtitle: chosen === 'creator' && isAdmin(user) ? 'Создатель Тысячи' : has.has(chosen) ? BY_ID.get(chosen).name : lv.title,
     medals: myMedals(userId).map(m => ({ place: m.place, name: m.name })),
     show: show.map(id => { const a = BY_ID.get(id); return { id, name: a.name, rarity: a.rarity, badge: BADGES.has(id) }; }),
   };
   cache.set(userId, { at: Date.now(), value });
   return value;
+}
+
+/** Титул под ником: 'rank' (звание), 'creator' (только автору) или id полученного достижения. */
+export function cleanSubtitle(user, id) {
+  if (id === 'rank' || (id === 'creator' && isAdmin(user))) return id;
+  return BY_ID.has(id) && unlocks.list(user.id).some(u => u.item === 'ach:' + id) ? id : null;
 }
 
 /** Проверка выбора витрины из профиля: только полученные достижения, не больше трёх. */

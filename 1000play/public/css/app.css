@@ -293,3 +293,5 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .level { margin: -.3rem 0 1rem; }
 .xpbar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); margin: .35rem 0 .2rem; overflow: hidden; }
 .xpbar span { display: block; height: 100%; background: linear-gradient(90deg, #c9a13b, #e8c766); }
+.pname .subtitle { display: block; font-size: .72rem; font-weight: 400; color: #e8c766; line-height: 1.1; }
+.pname { min-width: 0; }

@@ -15,7 +15,7 @@ function ring(f) {
 
 export function avatarHtml(name, f, size = 'm') {
   const medals = f?.medals || [];
-  const title = [f?.level ? `Уровень ${f.level} · ${f.title}` : '', f?.creator ? 'Создатель Тысячи' : '', ...medals.map(m => `${PLACE[m.place]}: ${m.name}`)].filter(Boolean).join('\n');
+  const title = [f?.subtitle ? `«${f.subtitle}»` : '', f?.level ? `Уровень ${f.level} · ${f.title}` : '', f?.creator ? 'Создатель Тысячи' : '', ...medals.map(m => `${PLACE[m.place]}: ${m.name}`)].filter(Boolean).join('\n');
   const initial = esc((String(name).trim()[0] || '?').toUpperCase());
   return `<span class="ava ava-${size}${medals.length || f?.creator ? ' has-ring' : ''}" style="--ring:${ring(f)}" title="${esc(title)}">${initial}</span>`;
 }
@@ -30,5 +30,6 @@ export function showcaseHtml(f) {
 /** Имя с аватаркой и витриной одной строкой. */
 export function playerHtml(name, f, size = 'm') {
   const lvl = f?.level ? `<span class="lvl" title="${esc(f.title)}">${f.level}</span>` : '';
-  return `<span class="player">${avatarHtml(name, f, size)}<span class="pname">${esc(name)}</span>${lvl}${showcaseHtml(f)}</span>`;
+  const sub = f?.subtitle && size !== 's' ? `<small class="subtitle">${esc(f.subtitle)}</small>` : '';
+  return `<span class="player">${avatarHtml(name, f, size)}<span class="pname">${esc(name)}${sub}</span>${lvl}${showcaseHtml(f)}</span>`;
 }

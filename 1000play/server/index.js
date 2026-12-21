@@ -11,7 +11,7 @@ import { initGeo, countryOf, regionUnlock } from './geo.js';
 import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
 import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
-import { flairOf, cleanShowcase, forgetFlair } from './flair.js';
+import { flairOf, cleanShowcase, cleanSubtitle, forgetFlair } from './flair.js';
 import { BOT_LEVELS } from './bot/index.js';
 import { verifyInitData, startBot } from './telegram.js';
 
@@ -166,7 +166,7 @@ app.post('/api/settings', api(async req => {
   const user = needUser(req);
   const p = profile(user);
   const s = { ...p.settings };
-  const { deck, back, table, sound, showcase } = req.body || {};
+  const { deck, back, table, sound, showcase, subtitle } = req.body || {};
   if (deck !== undefined) {
     if (!DECKS.includes(deck)) throw new auth.AuthError('Нет такой колоды');
     s.deck = deck;
@@ -186,6 +186,10 @@ app.post('/api/settings', api(async req => {
   if (sound !== undefined) s.sound = !!sound;
   if (showcase !== undefined) {
     s.showcase = cleanShowcase(user.id, showcase) ?? (() => { throw new auth.AuthError('Неверная витрина'); })();
+    forgetFlair(user.id);
+  }
+  if (subtitle !== undefined) {
+    s.subtitle = cleanSubtitle(user, String(subtitle)) ?? (() => { throw new auth.AuthError('Этот титул ещё не получен'); })();
     forgetFlair(user.id);
   }
   users.saveSettings(user.id, s);

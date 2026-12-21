@@ -179,6 +179,8 @@ await check('оформление: смена колоды и рубашки, з
   await A.api('/api/settings', { deck: 'russian' });
   // витрина: неполученные достижения отбрасываются, пустая витрина — допустима
   assert.deepEqual((await A.api('/api/settings', { showcase: ['wins_100', 'нет-такого'] })).settings.showcase, []);
+  assert.equal((await A.api('/api/settings', { subtitle: 'wins_100' })).ok, false, 'неполученный титул не ставится');
+  assert.equal((await A.api('/api/settings', { subtitle: 'rank' })).settings.subtitle, 'rank');
   const me = await A.api('/api/me');
   assert.ok(me.flair && Array.isArray(me.flair.medals) && Array.isArray(me.flair.show), 'витрина в профиле');
   const lb = await A.api('/api/leaderboard');
