@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тысяча Благого — 50 новых идей</title>
+<style>
+  :root { --bg: #0f2a1f; --panel: #153626; --ink: #f3ecd9; --muted: #b8b09a; --brass: #d8b45a; --line: rgba(216, 180, 90, .28); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 18px 14px 110px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.lead { margin: 0 0 16px; color: var(--muted); }
+  h2 { font-size: 15px; letter-spacing: .04em; text-transform: uppercase; color: var(--brass); margin: 22px 0 8px; display: flex; justify-content: space-between; align-items: center; }
+  h2 button { font-size: 12px; text-transform: none; letter-spacing: 0; background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 2px 8px; cursor: pointer; }
+  label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; margin: 0 0 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; }
+  label:has(input:checked) { border-color: var(--brass); background: #23422f; }
+  input[type=checkbox] { width: 19px; height: 19px; margin-top: 2px; accent-color: var(--brass); flex: none; }
+  .n { color: var(--brass); font-weight: 700; min-width: 1.6em; }
+  .t b { display: block; }
+  .t span { color: var(--muted); font-size: 13.5px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(10, 30, 21, .97); border-top: 1px solid var(--line); padding: 10px 14px; }
+  .bar .in { max-width: 860px; margin: 0 auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .bar button { background: var(--brass); color: #1b1404; border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 700; font-size: 15px; cursor: pointer; }
+  .bar .ghost { background: none; color: var(--ink); border: 1px solid var(--line); }
+  #out { flex: 1 1 100%; width: 100%; min-height: 44px; background: #0b1f16; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; display: none; }
+  #count { color: var(--muted); }
+</style></head><body>
+<div class="wrap">
+  <h1>50 новых идей для «Тысячи Благого»</h1>
+  <p class="lead">Отметьте всё, что нравится (можно сколько угодно), нажмите «Скопировать выбор» внизу и вставьте в чат.</p>
+  <form id="f"></form>
+</div>
+<div class="bar"><div class="in">
+  <button type="button" id="copy">Скопировать выбор</button>
+  <button type="button" class="ghost" id="clear">Сбросить</button>
+  <span id="count">Выбрано: 0</span>
+  <textarea id="out" readonly></textarea>
+</div></div>
+<script>
+const IDEAS = [
+  ['Игра и правила', [
+    ['Вариант правил «по-домашнему»', 'Создатель стола включает свои домашние правила: открытие с 40, мост из 2 карт, джокер дороже и т. п.'],
+    ['Командная игра 2×2', 'Пары партнёров с общим счётом: можно докладывать в выкладки напарника.'],
+    ['Турнир-марафон на вечер', 'Серия из 3–5 партий подряд, общий зачёт, финальный пьедестал.'],
+    ['Партия на время', 'У каждого шахматные часы на всю партию: кончилось время — ход делает бот за вас.'],
+    ['Ежедневный «расклад для всех»', 'Одна и та же сдача у всех игроков дня против ботов — у кого больше очков.'],
+    ['Испытание недели', 'Особые условия на неделю: «без моста», «только последовательности» — с наградой.'],
+    ['Отмена хода по голосованию', 'За живым столом можно попросить «верни ход», остальные соглашаются.'],
+    ['Пауза и возврат к партии с телефона', 'Отложенная партия продолжается с любого устройства, напоминание в Telegram.'],
+  ]],
+  ['Боты и обучение', [
+    ['Бот-тренер с разбором', 'После раунда — 3 ваших хода, которые можно было сыграть лучше, с объяснением.'],
+    ['Интерактивный учебник', '10 коротких уроков: выкладки, мост, джокер, кантраме — с мини-заданиями.'],
+    ['Подсказка на один ход за монеты', 'После 10 партий подсказку можно «купить» за фишки, а не убрать совсем.'],
+    ['Бот, который учится у семьи', 'Отдельный бот подражает стилю конкретного игрока по его партиям.'],
+    ['Характеры ботов в бою', 'Персонажи ведут себя по-разному: Шулер рискует, Профессор осторожен, Клоун непредсказуем.'],
+    ['Разминка: 3 задачи подряд', 'Серия задач «лучший ход» с нарастающей сложностью и рейтингом решателя.'],
+  ]],
+  ['Семья и общение', [
+    ['Голосовые реплики за столом', 'Короткие голосовые сообщения (до 10 секунд) прямо в партии.'],
+    ['Семейное древо игроков', 'Кто кого пригласил: красивое дерево семьи с аватарками.'],
+    ['Подарки друг другу', 'Подарить другу рубашку, фишки или открытку на праздник.'],
+    ['Поздравления в дни рождения', 'В день рождения игрока — баннер в лобби, праздничный стол и подарок.'],
+    ['Фото-момент партии', 'Красивая карточка-картинка с итогом партии, чтобы переслать в семейный чат.'],
+    ['Приглашение по ссылке в Telegram', 'Кнопка «Позвать в игру» отправляет приглашение прямо в чат Telegram.'],
+    ['Наблюдатель-комментатор', 'Зритель может оставлять короткие комментарии, видимые после раунда.'],
+    ['«Сыграй за меня» для бабушки', 'Режим помощи: внук подсказывает ходы бабушке со своего телефона.'],
+  ]],
+  ['Коллекции и прогресс', [
+    ['Коллекция фигур-персонажей', 'Карточки персонажей (короли, дамы, валеты) из всех колод — собирать в альбом.'],
+    ['Достижения с уровнями', 'Бронза/серебро/золото у одного достижения: 10, 100, 1000 закрытых раундов.'],
+    ['Еженедельные квесты', '3 задания на неделю («сделай кантраме», «забери 5 джокеров») с наградой.'],
+    ['Боевой пропуск сезона', 'Лента наград на месяц: рубашки, рамки, фишки за прогресс сезона.'],
+    ['Музей рекордов', 'Зал славы: лучшие раунды, самые длинные партии, рекордные мосты всех времён.'],
+    ['Талисман-компаньон с репликами', 'Талисман реагирует на ваши ходы и иногда «шепчет» подсказку.'],
+    ['Престиж после 30-го уровня', 'Сброс уровня с особой звездой у имени и новой линией званий.'],
+    ['Значки за серии дней игры', 'Неделя, месяц, сезон игры подряд — особые рамки карточки.'],
+  ]],
+  ['Оформление и атмосфера', [
+    ['Анимированные столы', 'Сукно с камином, дождём за окном, снегом зимой.'],
+    ['Тема «Ночной режим»', 'Тёмная тёплая тема для игры вечером, бережёт глаза.'],
+    ['Музыка фоном', 'Тихий лаунж/джаз за столом с регулятором громкости.'],
+    ['Свои карты из фото семьи', 'Загрузить фото — и получить колоду, где на фигурах ваши родные.'],
+    ['Праздничные колоды по сезону', 'Новогодняя, весенняя, летняя колода — открыты только в свой сезон.'],
+    ['Эффект раздачи и тасовки', 'Красивая анимация тасовки и раздачи карт в начале раунда.'],
+    ['Крупный режим для пожилых', 'Огромные карты и кнопки, упрощённый интерфейс одной кнопкой в настройках.'],
+  ]],
+  ['Соревнования', [
+    ['Лига семей', 'Семейные клубы соревнуются между собой по сумме побед за месяц.'],
+    ['Дуэль недели', 'Система подбирает вам равного соперника на неделю: серия из 3 партий.'],
+    ['Кубок по выходным', 'Автоматический турнир каждую субботу вечером с сеткой и призами.'],
+    ['Ставки на себя', 'Перед партией ставите фишки на свою победу — выигрыш по коэффициенту.'],
+    ['Таблица «самый невезучий»', 'Шуточный рейтинг: больше всех минусов, почти-победы, проигрыши 995.'],
+    ['Испытание «Победи создателя»', 'Особый бот в стиле Fesius — награда за победу над ним.'],
+  ]],
+  ['Удобство и техника', [
+    ['Уведомления в Telegram', '«Ваш ход», «друг зовёт за стол», «партия отложена» — сообщением от бота.'],
+    ['Продолжить с другого устройства', 'Начал на компьютере — доиграл на телефоне без потери хода.'],
+    ['Офлайн-игра с ботами', 'Партия с ботами без интернета (в самолёте, на даче).'],
+    ['Статистика в графиках', 'Графики: доля побед по месяцам, очки по раундам, любимые комбинации.'],
+    ['Экспорт истории партий', 'Скачать все свои партии и статистику одним файлом.'],
+    ['Быстрые жесты на телефоне', 'Смахнуть карту в мост, двойной тап — в комбинацию.'],
+    ['Голосовое управление', '«Сбросить семёрку пик» — для тех, кому неудобно тыкать в мелкие карты.'],
+  ]],
+];
+const f = document.getElementById('f');
+let n = 0;
+for (const [cat, list] of IDEAS) {
+  const h = document.createElement('h2');
+  h.innerHTML = `<span>${cat}</span><button type="button">все в разделе</button>`;
+  f.appendChild(h);
+  const boxes = [];
+  for (const [title, desc] of list) {
+    n++;
+    const l = document.createElement('label');
+    l.innerHTML = `<input type="checkbox" value="${n}" data-title="${title}"><span class="n">${n}.</span><span class="t"><b>${title}</b><span>${desc}</span></span>`;
+    f.appendChild(l);
+    boxes.push(l.querySelector('input'));
+  }
+  h.querySelector('button').onclick = () => { const all = boxes.every(b => b.checked); boxes.forEach(b => { b.checked = !all; }); upd(); };
+}
+const picked = () => [...f.querySelectorAll('input:checked')];
+const upd = () => { document.getElementById('count').textContent = `Выбрано: ${picked().length} из ${n}`; };
+f.addEventListener('change', upd);
+document.getElementById('clear').onclick = () => { picked().forEach(b => { b.checked = false; }); upd(); document.getElementById('out').style.display = 'none'; };
+document.getElementById('copy').onclick = async () => {
+  const p = picked();
+  const text = p.length ? `Выбрал идеи: ${p.map(b => `${b.value}. ${b.dataset.title}`).join('; ')}` : 'Ничего не выбрано';
+  const out = document.getElementById('out');
+  out.value = text; out.style.display = 'block'; out.select();
+  try { await navigator.clipboard.writeText(text); document.getElementById('copy').textContent = 'Скопировано ✓'; }
+  catch { document.execCommand('copy'); document.getElementById('copy').textContent = 'Скопировано ✓'; }
+  setTimeout(() => { document.getElementById('copy').textContent = 'Скопировать выбор'; }, 2000);
+};
+upd();
+</script>
+</body></html>
