@@ -754,11 +754,11 @@ test('коллекции: золотые карты падают, маршрут
   assert.equal(K.eventToday(new Date('2027-06-15T12:00:00Z')), null);
 });
 
-test('золотые карты: две в колоде, не на руках и не на мосту; сверху — золотая рубашка; взятие из колоды', () => {
+test('золотые карты: игроков − 1 в колоде, не на руках и не на мосту; сверху — золотая рубашка; взятие из колоды', () => {
   const g = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { rnd: Math.random });
   E.startRound(g);
   const st = g.state;
-  assert.equal(st.gold.length, 2);
+  assert.equal(st.gold.length, 1, 'золотых: игроков − 1');
   const deckIds = new Set(st.deck.map(c => c.id));
   assert.ok(st.gold.every(id => deckIds.has(id)), 'только в колоде');
   assert.ok(!st.hands.flat().some(c => st.gold.includes(c.id)) && !st.bridge.some(c => st.gold.includes(c.id)));
@@ -770,7 +770,7 @@ test('золотые карты: две в колоде, не на руках и
   st.turn = 1 - st.turn; st.phase = 'draw'; st.turnInfo = { ...st.turnInfo, drew: null };
   const id = g.players[st.turn].id;
   E.drawDeck(g, id);
-  assert.equal(st.gold.length, 1);
+  assert.equal(st.gold.length, 0);
   assert.equal(st.goldTaken.length, 1);
   assert.ok(g.events.some(e => e.type === 'goldDraw'));
 });

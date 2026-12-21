@@ -124,9 +124,17 @@ export function startRound(game, rnd = Math.random) {
   // Золотые карты: две случайные карты колоды (после сдачи — на старте на руки не попадают).
   // Пока золотая лежит верхней, рубашка колоды золотая; кто возьмёт её из колоды — получит в альбом.
   {
+    // Сколько золотых: игроков − 1 (но хотя бы одна). Чем выше карта, тем реже она золотая: шаг ×0,88 от двойки к тузу,
+    // джокер — самый редкий (≈ 1 % всех золотых). Вариант «Б — заметная», выбран создателем.
     const pool = [...game.state.deck];
     const gold = [];
-    for (let k = 0; k < 2 && pool.length; k++) gold.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0].id);
+    const count = Math.max(1, game.players.filter(p => !p.out).length - 1);
+    for (let k = 0; k < count && pool.length; k++) {
+      const w = pool.map(goldWeight);
+      let r = rnd() * w.reduce((a, b) => a + b, 0), i = 0;
+      while (i < pool.length - 1 && (r -= w[i]) > 0) i++;
+      gold.push(pool.splice(i, 1)[0].id);
+    }
     game.state.gold = gold;
     game.state.goldTaken = [];
   }
@@ -174,6 +182,8 @@ function removeCards(hand, cards) {
 
 const name = (game, seat) => game.players[seat].name;
 const emit = (game, ev) => game.events.push(ev);
+/** Вес карты при выборе золотых: двойка 1, тройка 0,88 … туз 0,88¹², джокер 0,88¹⁵. */
+export const goldWeight = c => (c.joker ? 0.88 ** 15 : 0.88 ** ((c.rank === 1 ? 14 : c.rank) - 2));
 const log = (game, text) => game.state.log.push(text);
 
 function onCardsTaken(game, seat, cards) {
