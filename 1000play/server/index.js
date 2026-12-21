@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 // HTTP + WebSocket сервер «Тысячи Благого».
 import http from 'node:http';
 import path from 'node:path';
@@ -326,7 +327,15 @@ io.use((socket, next) => {
   next();
 });
 
-io.on('connection', socket => rooms.attach(socket, socket.data.user));
+// Метка сборки: меняется с каждым обновлением файлов интерфейса. Открытая страница (например, мини-приложение
+// в Telegram) после переподключения сравнивает её со своей и перезагружается, чтобы не остаться со старым кодом.
+const BUILD = (() => {
+  const h = crypto.createHash('sha1');
+  for (const dir of ['js', 'css']) for (const f of fs.readdirSync(path.join(PUBLIC, dir)).sort()) h.update(f + fs.readFileSync(path.join(PUBLIC, dir, f)));
+  for (const f of fs.readdirSync(path.join(config.root, 'shared')).sort()) h.update(f + fs.readFileSync(path.join(config.root, 'shared', f)));
+  return h.digest('hex').slice(0, 12);
+})();
+io.on('connection', socket => { socket.emit('build', BUILD); rooms.attach(socket, socket.data.user); });
 
 updateMedals();
 C.awardLastSeason();

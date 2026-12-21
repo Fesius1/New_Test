@@ -453,13 +453,27 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     }
   }
 
+  /** Рука помещается в ширину экрана целиком: нахлёст карт считается из ширины, без прокрутки вбок. */
+  function fitHand() {
+    const box = $('hand');
+    const first = box.querySelector('.card');
+    const n = box.children.length;
+    if (!first || n < 2) return box.style.setProperty('--overlap', 0);
+    const cw = first.getBoundingClientRect().width;
+    const avail = box.clientWidth - 8;
+    // Сколько видно от каждой карты (кроме последней): не больше 65 % ширины, не меньше 22 %.
+    const show = Math.min(0.65, Math.max(0.22, (avail - cw) / (n - 1) / cw));
+    box.style.setProperty('--overlap', (show - 1).toFixed(3));
+  }
+  addEventListener('resize', () => requestAnimationFrame(fitHand));
+
   function renderHand() {
     const box = $('hand');
     box.replaceChildren();
     const staged = stagedIds();
     const cards = sortHand(myHand().filter(c => !staged.has(c.id)), ui.sort);
     const n = cards.length;
-    box.style.setProperty('--overlap', n > 14 ? -0.6 : n > 10 ? -0.5 : -0.35);
+    box.style.setProperty('--overlap', -0.35);
     for (const c of cards) {
       const el = cardEl(c);
       if (ui.selected.has(c.id)) el.classList.add('sel');
@@ -468,6 +482,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       el.addEventListener('pointerdown', e => startPress(e, dragIds(c.id), 'hand'));
       box.appendChild(el);
     }
+    fitHand();
     const sel = [...ui.selected];
     const canPlay = myTurn() && st().phase === 'play';
     $('btnNewGroup').disabled = sel.length === 0;

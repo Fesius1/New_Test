@@ -220,10 +220,10 @@ button.danger { color: var(--danger); }
 .stage-new { display: flex; align-items: center; justify-content: center; width: calc(var(--cw-meld) * 1.1); height: calc(var(--cw-meld) * var(--card-aspect, 1.452)); border: 1px dashed var(--brass-line); border-radius: 10px; color: var(--muted); font-size: 1.4rem; }
 .stage-actions { display: flex; flex-direction: column; gap: .3rem; }
 .hand-tools { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; }
-.hand { display: flex; justify-content: center; padding: 20px 4px 2px; min-height: calc(var(--cw-hand) * var(--card-aspect, 1.452) + 24px); overflow-x: auto; overflow-y: hidden; }
+.hand { display: flex; justify-content: center; padding: 14px 4px 2px; min-height: calc(var(--cw-hand) * var(--card-aspect, 1.452) + 24px); overflow-x: auto; overflow-y: hidden; }
 .hand .card { --cw: var(--cw-hand); margin-right: calc(var(--cw) * var(--overlap, -.45)); cursor: grab; transition: transform .14s var(--ease); }
 .hand .card:hover { transform: translateY(-6px); }
-.hand .card.sel { transform: translateY(-18px); }
+.hand .card.sel { transform: translateY(-10px); }
 .hand .card:last-child { margin-right: 0; }
 
 .bridge-wrap.drop, .meld.drop, .stage-group.drop, .stage-new.drop, .hand.drop { outline: 2px solid var(--brass); outline-offset: 3px; }
@@ -278,7 +278,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; }
   .center { gap: .5rem; }
   .me { padding-left: .45rem; padding-right: .45rem; gap: .25rem; }
   .status { flex-basis: 100%; text-align: left; font-size: .88rem; }
-  .hand { justify-content: flex-start; padding-top: 16px; }
+  .hand { padding-top: 12px; }
   .lobby { grid-template-columns: minmax(0, 1fr); padding: .6rem; }
   .bar { padding: .25rem .4rem; gap: .1rem; }
   .game .bar { flex-wrap: nowrap; overflow-x: auto; }

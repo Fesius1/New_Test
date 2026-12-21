@@ -1116,6 +1116,11 @@ function connect() {
   // eslint-disable-next-line no-undef
   const socket = io({ transports: ['websocket', 'polling'], auth: app.token ? { token: app.token } : {} });
   app.socket = socket;
+  // Сервер обновился, пока страница была открыта, — перезагрузиться с новым кодом (партия хранится на сервере).
+  socket.on('build', b => {
+    if (app.build && app.build !== b) location.reload();
+    app.build = b;
+  });
   socket.on('connect', async () => {
     $('loading').classList.add('hidden');
     emit('friends').then(r => { if (r.ok) { app.friends = r; updateFriendsBadge(); } });
