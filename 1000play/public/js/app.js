@@ -86,6 +86,35 @@ function setProfile(p) {
   showNotices(p.notices);
   sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}${l.note ? ` (${esc(l.note)})` : ''}</option>`).join('');
 }
+const LOCK = '<svg class="ic lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+/** Прогресс к накопительным достижениям (что уже есть из нужного). */
+const PROGRESS = {
+  wins_5: ['wins', 5], wins_10: ['wins', 10], wins_50: ['wins', 50], wins_100: ['wins', 100], closes_500: ['round_wins', 500],
+  kantrame_10: ['kantrame', 10], points_100000: ['points', 100000], streak_5: ['best_streak', 5],
+  t_newcomer: ['games', 5], t_carpenter: ['games', 25], t_innkeeper: ['rounds', 100], t_dacha: ['weekend_games', 10],
+  t_cabinetmaker: ['play_seconds', 36000, 3600, 'ч'], t_gentleman: ['play_seconds', 180000, 3600, 'ч'], t_marble: ['rounds', 500],
+  t_highroller: ['games', 300], t_veteran: ['games', 200], t_tea: ['games', 10],
+  illusionist: ['swaps', 10], bridge_keeper: ['bridge_takes', 100], bridge_master: ['bridge_takes', 10],
+};
+
+/** Как открыть закрытый стол, рубашку или аватарку: условие и, где можно, сколько уже сделано. */
+function howToUnlock(item) {
+  const p = app.profile;
+  if (item.region) return `<b>${esc(item.name)}</b> — региональная рубашка. Откроется сама, когда вы зайдёте в игру из этой страны${item.region === '*' ? ' (любой, кроме вашей обычной)' : ''}.`;
+  const a = p.achievements.find(x => x.id === item.achievement);
+  if (!a) return 'Пока не открыто.';
+  if (a.secret && !a.unlocked) return `<b>${esc(item.name)}</b> откроется за секретное достижение. Условие станет известно, когда вы его получите.`;
+  const pr = PROGRESS[a.id];
+  let progress = '';
+  if (pr) {
+    const [k, need, div = 1, unit = ''] = pr;
+    const have = Math.min(need, Math.floor(((p.stats || {})[k] || 0) / div) * div);
+    progress = `<div class="progress"><span style="width:${Math.round((100 * have) / need)}%"></span></div><span class="small muted">${Math.floor(have / div)} из ${need / div}${unit ? ' ' + unit : ''}</span>`;
+  }
+  return `<b>${esc(item.name)}</b> откроется за достижение «${esc(a.name)}»<div>${esc(a.desc)}</div>${progress}`;
+}
+
 const MEDAL = ['🥇', '🥈', '🥉'];
 const MEDAL_CLASS = ['gold', 'silver', 'bronze'];
 const creatorBadge = () => `<div class="creator"><img src="/badges/creator.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'creator-mark',textContent:'✒'}))">
@@ -96,6 +125,16 @@ function showNotices(list) {
   if (!list?.length) return;
   list.forEach((n, i) => setTimeout(() => notice(esc(n.text)), i * 6500));
   api('/api/notices/seen', { upTo: list[list.length - 1].id });
+}
+/** Подсказка «как открыть» прямо в открытом окне, над списком. */
+function showUnlock(item, anchor) {
+  const box = $('unlockHint');
+  if (!box) return;
+  const list = anchor?.closest('.gallery, .ava-gallery');
+  if (list) list.after(box); // подсказка — сразу под списком, где нажали
+  box.innerHTML = `${LOCK}<div>${howToUnlock(item)}</div>`;
+  box.classList.remove('hidden');
+  box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 const levelName = level => app.profile?.botLevels?.find(l => l.level === level)?.name || '';
 
@@ -139,6 +178,7 @@ const modals = {
         ${p.achievements.filter(a => a.unlocked).map(a => `<option value="${a.id}" ${p.settings.subtitle === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
       ${p.user.creator ? creatorBadge() : ''}
       <details class="ava-pick"><summary>Аватарка</summary>
+        <div id="unlockHint" class="unlock-hint hidden" role="status"></div>
         <div class="row wrap" style="margin-top:.5rem"><label class="button ghost">Загрузить фото<input type="file" id="avaFile" accept="image/*" hidden></label>
         <button class="ghost" data-ava="none">Без аватарки</button></div>
         <div class="ava-gallery">${(p.avatars || []).map(a => `<button class="ghost${a.unlocked ? '' : ' locked'}${p.user.avatarId === a.id ? ' on' : ''}" data-ava="${a.id}"
@@ -157,6 +197,8 @@ const modals = {
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`);
     $('subtitleSel').onchange = async e => { await saveSettings({ subtitle: e.target.value }); modals.profile(); };
     $('modalBody').querySelectorAll('[data-ava]').forEach(b => {
+      const av = (p.avatars || []).find(a => a.id === b.dataset.ava);
+      if (av && !av.unlocked) { b.onclick = e => showUnlock({ ...av, name: av.name || 'Аватарка' }, e.currentTarget); return; }
       b.onclick = async () => {
         const r = await api('/api/avatar', { id: b.dataset.ava });
         if (!r.ok) return toast(r.error);
@@ -206,6 +248,7 @@ const modals = {
     const p = app.profile;
     const sample = [{ id: 'a', suit: 'S', rank: 1 }, { id: 'b', suit: 'H', rank: 13 }, { id: 'c', suit: 'D', rank: 12 }, { id: 'd', suit: 'C', rank: 11 }, { id: 'e', joker: true, color: 'red' }];
     openModal(`<h2>Оформление</h2>
+      <div id="unlockHint" class="unlock-hint hidden" role="status"></div>
       <h3>Колода</h3><div id="deckList" class="stack"></div>
       <h3 style="margin-top:1rem">Стол</h3><div id="tableList" class="gallery tables"></div>
       <h3 style="margin-top:1rem">Рубашка</h3><div id="backList" class="gallery"></div>
@@ -235,10 +278,10 @@ const modals = {
       thumb.style.backgroundImage = `url("/tables/${t.file}")`;
       const cap = document.createElement('span');
       const ach = p.achievements.find(a => a.id === t.achievement);
-      cap.textContent = t.unlocked ? t.name : `🔒 ${t.name}`;
-      item.title = t.unlocked ? '' : `Откроется за достижение «${ach?.name}»: ${ach?.desc}`;
+      cap.innerHTML = t.unlocked ? esc(t.name) : `${LOCK}${esc(t.name)}`;
+      item.title = t.unlocked ? '' : `Как открыть: ${ach?.name ? `достижение «${ach.name}»` : ''}`;
       item.append(thumb, cap);
-      if (t.unlocked) item.onclick = async () => { await saveSettings({ table: t.id }); modals.settings(); };
+      item.onclick = t.unlocked ? async () => { await saveSettings({ table: t.id }); modals.settings(); } : e => showUnlock(t, e.currentTarget);
       tableList.appendChild(item);
     }
     const backList = $('backList');
@@ -247,13 +290,10 @@ const modals = {
       item.className = 'item' + (bk.id === p.settings.back ? ' active' : '') + (bk.unlocked ? '' : ' locked');
       item.appendChild(backEl(bk.id));
       const cap = document.createElement('span');
-      cap.textContent = bk.unlocked ? bk.name : `🔒 ${bk.name}`;
-      if (!bk.unlocked) {
-        const ach = p.achievements.find(a => a.id === bk.achievement);
-        item.title = bk.region ? 'Региональная — откроется при входе из этой страны' : ach && !ach.secret ? `За достижение «${ach.name}»: ${ach.desc}` : 'Секретное достижение';
-      }
+      cap.innerHTML = bk.unlocked ? esc(bk.name) : `${LOCK}${esc(bk.name)}`;
+      if (!bk.unlocked) item.title = 'Нажмите, чтобы узнать, как открыть';
       item.appendChild(cap);
-      if (bk.unlocked) item.onclick = async () => { await saveSettings({ back: bk.id }); modals.settings(); };
+      item.onclick = bk.unlocked ? async () => { await saveSettings({ back: bk.id }); modals.settings(); } : e => showUnlock(bk, e.currentTarget);
       backList.appendChild(item);
     }
     $('soundToggle').onchange = e => saveSettings({ sound: e.target.checked });

@@ -400,3 +400,14 @@ a.button, label.button { display: inline-flex; align-items: center; justify-cont
 .icon-btn { display: inline-flex; align-items: center; gap: .4rem; }
 #btnSound.off .wave { opacity: 0; }
 #btnSound.off { color: var(--muted); }
+
+/* Закрытое: замок и подсказка «как открыть» */
+.ic.lock { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
+.gallery .item.locked { opacity: .55; cursor: pointer; }
+.gallery .item.locked:hover { opacity: .8; }
+.ava-gallery button.locked { cursor: pointer; }
+.unlock-hint { display: flex; gap: .6rem; align-items: flex-start; padding: .7rem .9rem; margin-bottom: .9rem; border-radius: 12px; border: 1px solid var(--brass-line); background: rgba(201, 161, 59, .1); line-height: 1.45; }
+.unlock-hint .ic.lock { width: 20px; height: 20px; margin: .1rem 0 0; color: var(--brass); flex: none; }
+.progress { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .12); margin: .45rem 0 .2rem; overflow: hidden; max-width: 260px; }
+.progress span { display: block; height: 100%; background: var(--brass); }
+.gallery + .unlock-hint, .ava-gallery + .unlock-hint { margin-top: .7rem; }
