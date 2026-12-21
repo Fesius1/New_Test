@@ -12,6 +12,7 @@ export function applySettings({ deck, back, table }) {
   state.back = state.backs.find(b => b.id === back) || state.backs[0];
   const root = document.documentElement.style;
   root.setProperty('--back-image', `url("${backUrl(state.back?.id)}")`);
+  root.setProperty('--card-aspect', state.deck?.aspect || 1.452); // пропорции карт выбранной колоды
   const t = state.tables.find(x => x.id === table) || state.tables[0];
   if (t) {
     root.setProperty('--table-image', `url("/tables/${t.file}")`);

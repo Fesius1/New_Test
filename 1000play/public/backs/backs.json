@@ -1,5 +1,11 @@
 [
  {
+  "id": "mine",
+  "name": "Rainbow Club",
+  "file": "mine.webp",
+  "group": "base"
+ },
+ {
   "id": "back-imperial",
   "name": "Имперская",
   "file": "back-imperial.webp",

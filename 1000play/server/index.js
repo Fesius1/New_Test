@@ -20,7 +20,7 @@ const BACKS = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'backs', 'backs.json'
 const TABLES = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'tables', 'tables.json'), 'utf8'));
 const BADGES = new Set(fs.readdirSync(path.join(PUBLIC, 'badges')).map(f => f.replace(/\.webp$/, '')));
 const SECRET = new Set(ACHIEVEMENTS.filter(a => a.secret).map(a => a.id));
-const DEFAULT_SETTINGS = { deck: 'russian', back: 'back-imperial', table: 'felt-green', sound: true };
+const DEFAULT_SETTINGS = { deck: 'mine', back: 'mine', table: 'felt-green', sound: true };
 const DECKS = fs.readdirSync(path.join(PUBLIC, 'decks')).filter(d => fs.existsSync(path.join(PUBLIC, 'decks', d, 'deck.json')));
 
 const app = express();

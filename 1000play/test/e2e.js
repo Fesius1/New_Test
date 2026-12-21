@@ -163,8 +163,8 @@ await check('вход/выход: неверный пароль, сессия, �
 await check('личный кабинет: профиль, статистика, 100 достижений, колоды/рубашки/столы', async () => {
   const p = await A.api('/api/me');
   assert.equal(p.achievements.length, 100);
-  assert.ok(p.decks.some(d => d.id === 'russian'));
-  assert.equal(p.settings.deck, 'russian');
+  assert.ok(p.decks.some(d => d.id === 'russian') && p.decks.some(d => d.id === 'mine'));
+  assert.equal(p.settings.deck, 'mine', 'колода игрока — по умолчанию');
   assert.ok(p.backs.length >= 50 && p.tables.length === 15);
   assert.ok(p.backs.filter(b => b.group === 'secret').every(b => b.name === '???'), 'секретные рубашки скрыты');
   assert.equal(p.stats.games, 0);
