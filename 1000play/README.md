@@ -35,7 +35,7 @@ ADMIN_SETUP_TOKEN=любой-токен npm start   # http://localhost:3000, а�
 ## Сервер
 Docker-проект в `/opt/1000play` (игра + Caddy с HTTPS), другие контейнеры сервера не затрагиваются. На сервере от root:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fesius1/New_Test/claude/beautiful-clarke-tk79r3/1000play/deploy/install.sh | TELEGRAM_BOT_TOKEN=… bash -s -- 1000play.ru
+curl -fsSL https://raw.githubusercontent.com/Fesius1/New_Test/claude/beautiful-clarke-tk79r3/1000play/deploy/install.sh | TELEGRAM_BOT_TOKEN=… bash -s -- play1000.ru
 ```
 Скрипт выведет IP (для A-записей домена) и ссылку установки пароля администратора.
 - Обновления: таймер `1000play-update` раз в 5 минут собирает новую версию из ветки, прогоняет тесты в контейнере и только тогда перезапускает игру.

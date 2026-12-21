@@ -1,7 +1,7 @@
 // Игровой стол: отрисовка состояния с сервера и действия игрока.
-import { arrangements, planExtension, canSwapJoker, OPEN_MIN, rankName } from '/shared/rules.js';
+import { arrangements, planExtension, canSwapJoker, OPEN_MIN } from '/shared/rules.js';
 import { bestMelds } from '/shared/analysis.js';
-import { cardEl, backEl, sortHand, label } from './cards.js';
+import { cardEl, backEl, sortHand, label, rankLabel } from './cards.js';
 import { play } from './sound.js';
 
 const $ = id => document.getElementById(id);
@@ -252,7 +252,7 @@ export function createTable({ emit, toast, openModal, levels }) {
         for (const s of m.slots) {
           const c = cardEl(s.card, { as: s.card.joker ? s.as : null });
           if (s.card.joker) { c.classList.add('joker-slot'); c.dataset.drop = `joker:${m.id}:${s.card.id}`; }
-          c.title = s.card.joker ? `Джокер = ${rankName(s.as)}` : label(s.card);
+          c.title = s.card.joker ? `Джокер = ${rankLabel(s.as)}` : label(s.card);
           el.appendChild(c);
         }
         const pts = document.createElement('span');

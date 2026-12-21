@@ -38,7 +38,8 @@ async function deck() {
     total += await webp(path.join(dir, `${j}.png`), path.join(out, `${j}.webp`), CARD, 86);
     faces[j] = `${j}.webp`;
   }
-  fs.writeFileSync(path.join(out, 'deck.json'), JSON.stringify({ name: 'Русская классическая', attribution: 'Оригинальная графика проекта', faces }, null, 1));
+  const ranksRu = { 1: 'Т', 11: 'В', 12: 'Д', 13: 'К' }; // обозначения на значке джокера
+  fs.writeFileSync(path.join(out, 'deck.json'), JSON.stringify({ name: 'Русская классическая', attribution: 'Оригинальная графика проекта', ranks: ranksRu, faces }, null, 1));
   console.log(`Колода: 54 карты, ${kb(total)}`);
 }
 

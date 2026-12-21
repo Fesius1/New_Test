@@ -35,6 +35,9 @@ const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const RANK = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
 export const label = c => (c.joker ? 'Джокер' : (RANK[c.rank] || c.rank) + SUIT[c.suit]);
 
+/** Обозначение достоинства в выбранной колоде (в русской: Т, В, Д, К). */
+export const rankLabel = r => state.deck?.ranks?.[r] || RANK[r] || String(r);
+
 /** Лицевая сторона карты. opts.as — номинал, который изображает джокер на столе. */
 export function cardEl(card, { as, deckId } = {}) {
   const el = document.createElement('div');
@@ -48,7 +51,8 @@ export function cardEl(card, { as, deckId } = {}) {
   if (card.joker && as) {
     const t = document.createElement('span');
     t.className = 'as';
-    t.textContent = RANK[as] || String(as);
+    const deck = deckId ? state.decks.find(d => d.id === deckId) : state.deck;
+    t.textContent = deck?.ranks?.[as] || RANK[as] || String(as);
     el.appendChild(t);
   }
   return el;

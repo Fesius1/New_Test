@@ -17,7 +17,7 @@ export const config = {
   botDelayMs: Number(process.env.BOT_DELAY_MS || 900),
   // Каким прокси доверять (для настоящего IP игрока): loopback — Caddy на том же хосте, uniquelocal — в Docker-сети.
   trustProxy: process.env.TRUST_PROXY || 'loopback',
-  // Telegram Mini App: токен бота и публичный адрес игры (https://1000play.ru).
+  // Telegram Mini App: токен бота и публичный адрес игры (https://play1000.ru).
   telegramToken: process.env.TELEGRAM_BOT_TOKEN || '',
   publicUrl: process.env.PUBLIC_URL || '',
 };

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Установка «Тысячи Благого» в Docker (отдельный проект /opt/1000play, другие контейнеры сервера не трогаются).
-#   curl -fsSL https://raw.githubusercontent.com/Fesius1/New_Test/claude/beautiful-clarke-tk79r3/1000play/deploy/install.sh | bash -s -- 1000play.ru
+#   curl -fsSL https://raw.githubusercontent.com/Fesius1/New_Test/claude/beautiful-clarke-tk79r3/1000play/deploy/install.sh | bash -s -- play1000.ru
 # Необязательно: TELEGRAM_BOT_TOKEN=… перед bash — токен бота уйдёт только в /opt/1000play/.env.
 # Повторный запуск безопасен: обновляет код и настройки, данные игроков не трогает.
 set -euo pipefail
 
-DOMAIN="${1:?Укажите домен: install.sh 1000play.ru}"
+DOMAIN="${1:?Укажите домен: install.sh play1000.ru}"
 BRANCH="${BRANCH:-claude/beautiful-clarke-tk79r3}"
 REPO="${REPO:-https://github.com/Fesius1/New_Test.git}"
 ROOT=/opt/1000play

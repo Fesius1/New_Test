@@ -56,5 +56,11 @@
   "C13": "KC.webp",
   "JOKER_BLACK": "JOKER_BLACK.webp",
   "JOKER_RED": "JOKER_RED.webp"
+ },
+ "ranks": {
+  "1": "Т",
+  "11": "В",
+  "12": "Д",
+  "13": "К"
  }
 }
