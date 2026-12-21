@@ -109,7 +109,9 @@ button.danger { color: var(--danger); }
 .card .as { position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); font-size: .7rem; font-weight: 700; color: #1b1404; background: var(--accent); border-radius: 4px; padding: 0 .25rem; }
 .card.sel { transform: translateY(-14px); box-shadow: 0 0 0 3px var(--accent), 0 6px 12px rgba(0, 0, 0, .5); }
 /* Только что взятая карта: небольшой значок в углу (до конца хода). */
-.card.new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px rgba(0, 0, 0, .35); }
+/* Только что взятая карта: зелёная точка у левого края, ниже углового индекса — значение карты не закрыто */
+.card .new-dot { position: absolute; z-index: 4; left: 4%; top: 46%; width: max(9px, calc(var(--cw, 60px) * .14)); aspect-ratio: 1; border-radius: 50%;
+  background: #3ddc6a; box-shadow: 0 0 0 2px #0b3d1d, 0 0 8px rgba(61, 220, 106, .9); pointer-events: none; }
 
 /* ===== Стол: места вокруг, мост посередине, луч на том, чей ход ===== */
 .game { position: relative; display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden; }
@@ -172,8 +174,10 @@ button.danger { color: var(--danger); }
 #deckCount { grid-column: 1; grid-row: 2; }
 .closed-pile { grid-column: 2; grid-row: 1 / 3; }
 #deck { --cw: calc(var(--bw) * 1.1); }
-#deck.gold-back { filter: sepia(1) saturate(2.6) hue-rotate(-12deg) brightness(1.12) contrast(1.05); box-shadow: 0 0 0 2px #e3b341, 0 0 18px rgba(227, 179, 65, .7), 0 6px 16px rgba(0, 0, 0, .5); }
-#deck.gold-back.can { box-shadow: 0 0 0 3px #f2cc5a, 0 0 24px rgba(242, 204, 90, .85), 0 6px 16px rgba(0, 0, 0, .5); }
+#deck.gold-back { position: relative; filter: grayscale(1) brightness(2.1) contrast(1.05) sepia(1) saturate(2.6) hue-rotate(6deg) brightness(1.05); animation: gold-glow 2.2s ease-in-out infinite; }
+#deck.gold-ticket { filter: none; }
+#deck.gold-back::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; mix-blend-mode: screen;
+  background: linear-gradient(115deg, rgba(255, 250, 225, 0) 38%, rgba(255, 250, 225, .9) 49%, rgba(255, 250, 225, 0) 60%) no-repeat; background-size: 300% 100%; animation: gold-sweep 2.6s ease-in-out infinite; }
 #deck.can { box-shadow: 0 0 0 3px var(--brass), 0 6px 16px rgba(0, 0, 0, .5); animation: breathe 2.4s var(--ease) infinite; }
 @keyframes breathe { 50% { transform: translateY(-3px); } }
 .pile-count { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -585,12 +589,19 @@ input[type="checkbox"] { flex: none !important; }
 @media (prefers-reduced-motion: reduce) { .reaction { animation-duration: 1.6s; } }
 #betForm input[name=stake] { flex: none; width: 6.5rem; }
 
-/* Золотые карты: фольга поверх лица карты */
-.card.gold { box-shadow: 0 0 0 2px #e3b341, 0 0 12px rgba(227, 179, 65, .55), 0 1px 3px rgba(0, 0, 0, .45); }
-.card.gold::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
-  background: linear-gradient(115deg, rgba(255, 215, 120, 0) 30%, rgba(255, 228, 150, .45) 45%, rgba(255, 215, 120, 0) 60%); background-size: 250% 100%; animation: foil 3.5s linear infinite; mix-blend-mode: screen; }
+/* Золотые карты: карта «в золоте» (золотой слой умножением — белое становится золотом, тёмное остаётся тёмным),
+   по ней бежит блик, вокруг пульсирует сияние */
+.card.gold { box-shadow: 0 0 0 2.5px #f5d061, 0 0 0 4px #9a6b12, 0 0 18px 4px rgba(255, 200, 60, .75), 0 2px 4px rgba(0, 0, 0, .5); animation: gold-glow 2.2s ease-in-out infinite; }
+.card.gold img { filter: saturate(1.25) contrast(1.08); }
+.card.gold::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; mix-blend-mode: multiply;
+  background: linear-gradient(135deg, #ffe08a 0%, #f0b93a 35%, #ffd970 55%, #d9962a 80%, #f6c95a 100%); }
+.card.gold::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2; mix-blend-mode: screen;
+  background: linear-gradient(115deg, rgba(255, 250, 225, 0) 38%, rgba(255, 250, 225, .9) 49%, rgba(255, 250, 225, 0) 60%) no-repeat;
+  background-size: 300% 100%; animation: gold-sweep 2.6s ease-in-out infinite; }
+@keyframes gold-sweep { 0% { background-position: 130% 0; } 60%, 100% { background-position: -30% 0; } }
+@keyframes gold-glow { 50% { box-shadow: 0 0 0 2.5px #fff0a8, 0 0 0 4px #b8860b, 0 0 30px 8px rgba(255, 205, 70, .95), 0 2px 4px rgba(0, 0, 0, .5); } }
 @keyframes foil { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-@media (prefers-reduced-motion: reduce) { .card.gold::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .card.gold, .card.gold::after { animation: none; } }
 .album { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 3px; }
 .album .card { --cw: 100%; width: 100%; height: auto; aspect-ratio: 1 / var(--card-aspect, 1.452); }
 .album .card.missing { opacity: .22; filter: grayscale(1); }

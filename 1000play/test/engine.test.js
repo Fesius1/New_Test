@@ -206,9 +206,9 @@ test('достижения: реестр и прогон партии ботов
   process.env.DATA_DIR = (await import('node:fs')).mkdtempSync(path.join(os.tmpdir(), '1000play-test-'));
   const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
   const { users, unlocks, stats } = await import('../server/db.js');
-  assert.equal(ACHIEVEMENTS.length, 180);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 180);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 180);
+  assert.equal(ACHIEVEMENTS.length, 183);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 183);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 183);
   const u = users.create('Тестер', 'x');
   const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }]);
   while (!g.finished) {

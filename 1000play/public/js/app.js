@@ -95,6 +95,7 @@ function setProfile(p) {
   renderDaily(p.calendar);
   app.art = p.art;
   setArt(p.art);
+  $('btnHint').classList.toggle('hidden', p.hints === false);
   renderEvent(p.event);
   $('quickLevel').innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === (Number(localStorage.getItem('botLevel')) || 3) ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
   sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}${l.note ? ` (${esc(l.note)})` : ''}</option>`).join('');

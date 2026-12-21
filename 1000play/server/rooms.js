@@ -2,7 +2,8 @@
 import crypto from 'node:crypto';
 import * as E from './engine.js';
 import { botStep, BOT_LEVELS, DEFAULT_LEVEL } from './bot/index.js';
-import { processEvents } from './achievements.js';
+import { processEvents, ACHIEVEMENTS } from './achievements.js';
+const ACH_BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 import { updateMedals } from './medals.js';
 import { updateRecords, records, RECORDS } from './daily.js';
 import { PERSONAS, personaById, personaFor, lineFor } from './bot/personas.js';
@@ -93,7 +94,7 @@ export function createRooms(io) {
       id: room.id, name: room.name, maxPlayers: room.maxPlayers, target: room.target || 1000, chaos: !!room.chaos,
       hostId: room.hostId, manager: managerId(room) === me, me, style: room.style || null,
       hostName: room.members.find(m => m.id === room.hostId)?.name || null,
-      members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, online: isOnline(m) })),
+      members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, persona: m.persona, online: isOnline(m) })),
       chat: room.chat.slice(-60),
       game: room.game ? E.view(room.game, seat) : null,
       flair: Object.fromEntries(room.members.filter(m => !m.bot).map(m => [m.id, flairOf(Number(m.id.slice(2)))])),
@@ -103,7 +104,7 @@ export function createRooms(io) {
   /** Что видит зритель: стол без рук (кроме конца раунда), шансы, ставки. */
   const watchPayload = room => ({
     id: room.id, name: room.name, maxPlayers: room.maxPlayers, hostId: room.hostId, manager: false, me: null, watching: true,
-    members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, online: isOnline(m) })),
+    members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, persona: m.persona, online: isOnline(m) })),
     chat: room.chat.slice(-60),
     game: E.view(room.game, -1),
     flair: Object.fromEntries(room.members.filter(m => !m.bot).map(m => [m.id, flairOf(Number(m.id.slice(2)))])),
@@ -113,7 +114,7 @@ export function createRooms(io) {
 
   const godView = room => ({
     id: room.id, name: room.name, created: room.created, hostId: room.hostId,
-    members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, online: isOnline(m) })),
+    members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, persona: m.persona, online: isOnline(m) })),
     game: room.game ? E.view(room.game, 'god') : null,
   });
 
@@ -177,6 +178,27 @@ export function createRooms(io) {
   const tellFriends = userId => { for (const id of F.friendIds(userId)) sendFriends(id); };
   const friendCall = fn => { try { return fn(); } catch (e) { if (e instanceof F.FriendError) fail(e.message); throw e; } };
 
+  /** Очевидцы: остальные люди за столом получают достижение, когда соперник делает кантраме или открывает легендарное. */
+  function witnesses(g, events, unlocked) {
+    const out = [];
+    const humans = g.players.map((_, i) => userIdOf(g, i));
+    const others = seat => humans.filter((u, i) => u && i !== seat);
+    const give = (userId, id) => { if (unlocks.add(userId, 'ach:' + id)) out.push({ userId, achievement: ACH_BY_ID.get(id) }); };
+    for (const ev of events) {
+      if (ev.type !== 'roundEnd' || !ev.kantrame || ev.winner == null) continue;
+      for (const u of others(ev.winner)) {
+        give(u, 'witness_kantrame');
+        if ((g.track?.[ev.winner]?.kantrame || 0) >= 2) give(u, 'witness_double');
+      }
+    }
+    for (const x of unlocked) {
+      if (x.achievement?.rarity !== 'legendary') continue;
+      const seat = humans.indexOf(x.userId);
+      if (seat >= 0) for (const u of others(seat)) give(u, 'witness_legend');
+    }
+    return out;
+  }
+
   // ---------- после каждого игрового изменения ----------
   function afterGameChange(room) {
     const g = room.game;
@@ -185,6 +207,7 @@ export function createRooms(io) {
     if (E.canUndo(g)) return;
     const events = E.drainEvents(g);
     const unlocked = processEvents(g, events, seat => userIdOf(g, seat));
+    unlocked.push(...witnesses(g, events, unlocked));
     for (const u of unlocked) { forgetFlair(u.userId); io.to('user:' + u.userId).emit('unlocked', u.achievement); }
     // Рекорды дня: новый владелец получает уведомление, прежний — что рекорд побили; лобби обновляет панель.
     const rec = updateRecords(g, events, seat => userIdOf(g, seat));

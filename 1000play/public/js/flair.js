@@ -3,9 +3,13 @@ import { artFor } from '/shared/mascot.js';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const COLORS = ['#e3b341', '#c4ccd8', '#c07a43'];
 const PLACE = ['золото', 'серебро', 'бронза'];
-let ranks = new Set(), mascots = new Set();
+let ranks = new Set(), mascots = new Set(), bots = new Set(), goldTicket = false;
 /** Какие нашивки званий и талисманы по ступеням уже нарисованы. */
-export const setArt = art => { ranks = new Set(art?.ranks || []); mascots = new Set(art?.mascots || []); };
+export const setArt = art => { ranks = new Set(art?.ranks || []); mascots = new Set(art?.mascots || []); bots = new Set(art?.bots || []); goldTicket = !!art?.goldTicket; };
+/** «Золотой билет» — рубашка колоды, когда сверху золотая карта (если нарисована). */
+export const goldTicketUrl = () => (goldTicket ? '/backs/gold-ticket.webp' : null);
+/** Аватарка персонажа-бота (если нарисована) — в том же формате карты, что и у людей. */
+export const botFlair = persona => (persona && bots.has(persona) ? { bot: true, avatar: { url: `/bots/${persona}.webp` } } : null);
 const RAR = { common: 'обычное', rare: 'редкое', epic: 'эпическое', legendary: 'легендарное' };
 
 /** Венок: кольцо из сегментов по медалям (сначала золото), без медалей — тонкое нейтральное кольцо. */
@@ -101,6 +105,6 @@ export function playerCardHtml(name, f) {
 export function playerHtml(name, f, size = 'm') {
   const sub = f?.subtitle && size !== 's' ? `<small class="subtitle">${esc(f.subtitle)}</small>` : '';
   const m = f?.mascot;
-  const open = f ? ` data-player="${esc(name)}" role="button" title="Профиль игрока"` : '';
+  const open = f && !f.bot ? ` data-player="${esc(name)}" role="button" title="Профиль игрока"` : '';
   return `<span class="player player-${size}"${open}>${avaCardHtml(name, f, size)}${m ? petBtn(m) : ''}<span class="pname">${esc(name)}${sub}${showcaseHtml(f)}</span></span>`;
 }

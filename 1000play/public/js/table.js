@@ -4,7 +4,7 @@ import { bestMelds } from '/shared/analysis.js';
 import { cardEl, backEl, sortHand, label, rankLabel } from './cards.js';
 import { play } from './sound.js';
 import { ask } from './dialog.js';
-import { playerHtml } from './flair.js';
+import { playerHtml, botFlair, goldTicketUrl } from './flair.js';
 import { celebrate } from './effects.js';
 
 const $ = id => document.getElementById(id);
@@ -203,7 +203,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     const offline = !p.bot && offlineIds.has(p.id);
     const level = p.bot ? levels().find(l => l.level === p.level)?.name || 'бот' : '';
     el.innerHTML = `<header class="seat-head">
-        ${playerHtml(p.name, p.bot ? null : ui.room.flair?.[p.id], 'm')}
+        ${playerHtml(p.name, p.bot ? botFlair(ui.room.members.find(m => m.id === p.id)?.persona) : ui.room.flair?.[p.id], 'm')}
         <span class="seat-score" title="Очки в партии">${p.total}</span>
       </header>
       <div class="seat-meta">
@@ -282,7 +282,10 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     const deck = $('deck');
     deck.style.backgroundImage = backEl().style.backgroundImage;
     deck.classList.toggle('can', myTurn() && s.phase === 'draw');
+    const ticket = s.deckTopGold && goldTicketUrl();
+    if (ticket) deck.style.backgroundImage = `url(${ticket})`;
     deck.classList.toggle('gold-back', !!s.deckTopGold);
+    deck.classList.toggle('gold-ticket', !!ticket);
     deck.title = s.deckTopGold ? 'Сверху золотая карта — возьмите её из колоды!' : 'Колода';
     deck.disabled = !(myTurn() && s.phase === 'draw');
     $('deckCount').textContent = `${s.deck}`;
@@ -478,7 +481,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       const el = cardEl(c);
       if (ui.selected.has(c.id)) el.classList.add('sel');
       if (isGold(c)) { el.classList.add('gold'); el.title = 'Золотая карта'; }
-      if (ui.newIds.has(c.id)) { el.classList.add('new'); el.title = 'Только что взята'; }
+      if (ui.newIds.has(c.id)) { el.classList.add('new'); el.title = 'Только что взята'; el.insertAdjacentHTML('beforeend', '<i class="new-dot" aria-hidden="true"></i>'); }
       el.addEventListener('pointerdown', e => startPress(e, dragIds(c.id), 'hand'));
       box.appendChild(el);
     }

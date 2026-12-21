@@ -32,7 +32,8 @@ const BADGES = new Set(fs.readdirSync(path.join(PUBLIC, 'badges')).map(f => f.re
 const ODDS = fs.existsSync(path.join(config.root, 'server', 'ach-odds.json')) ? JSON.parse(fs.readFileSync(path.join(config.root, 'server', 'ach-odds.json'), 'utf8')).odds : {};
 // Нарисованные медали и нашивки званий (если уже импортированы): какие файлы есть.
 const listArt = dir => (fs.existsSync(path.join(PUBLIC, dir)) ? fs.readdirSync(path.join(PUBLIC, dir)).map(f => f.replace(/\.webp$/, '')) : []);
-const ART = { medals: listArt('medals'), ranks: listArt('ranks'), mascots: listArt('mascots'), postcards: listArt('postcards'), events: listArt('events') };
+const ART = { medals: listArt('medals'), ranks: listArt('ranks'), mascots: listArt('mascots'), postcards: listArt('postcards'), events: listArt('events'), bots: listArt('bots'), goldTicket: fs.existsSync(path.join(PUBLIC, 'backs', 'gold-ticket.webp')) };
+const HINT_GAMES = 10;
 const SECRET = new Set(ACHIEVEMENTS.filter(a => a.secret).map(a => a.id));
 const DEFAULT_SETTINGS = { deck: 'mine', back: 'mine', table: 'felt-green', sound: true, soundPack: 'classic', effect: 'confetti' };
 const SOUND_PACKS = ['classic', 'casino', 'retro'];
@@ -117,6 +118,8 @@ function profile(user) {
     avatars: gallery(user.id),
     avatar: avatarOf(user),
     flair: flairOf(user.id), wreathNames: WREATHS,
+    // Подсказка «лучшие комбинации» — только для новичков (первые 10 партий); создателю — всегда.
+    hints: auth.isAdmin(user) || (Number(stats.get(user.id)?.games) || 0) < HINT_GAMES,
     notices: notices.unseen(user.id),
     settings: { ...DEFAULT_SETTINGS, ...users.settings(user) },
     stats: stats.get(user.id),

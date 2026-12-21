@@ -61,6 +61,7 @@ async function backs() {
     const id = name.replace(/\.png$/, '');
     const file = `${id}.webp`;
     total += await webp(path.join(dir, name), path.join(pub, 'backs', file), CARD, 82);
+    if (id === 'gold-ticket') continue; // «Золотой билет» — рубашка колоды с золотой картой сверху, в каталог не входит
     if (BASE_NAMES[id]) added.unshift({ id, name: BASE_NAMES[id], file, group: 'base' });
     else if (id.startsWith('region-')) {
       const code = id.slice(7);
@@ -184,7 +185,7 @@ await avatars();
 await medals();
 await ranks();
 // Талисманы по ступеням (fox-baby.png …), открытки остановок (RU.png …), праздничные баннеры (newyear.png …).
-for (const [dir, size, q] of [['mascots', { width: 160, height: 160 }, 86], ['postcards', { width: 640, height: 400 }, 80], ['events', { width: 1600, height: 400 }, 78]]) {
+for (const [dir, size, q] of [['bots', { width: 320, height: 320 }, 84], ['mascots', { width: 160, height: 160 }, 86], ['postcards', { width: 640, height: 400 }, 80], ['events', { width: 1600, height: 400 }, 78]]) {
   const from = path.join(src, dir);
   if (!fs.existsSync(from)) continue;
   const out = path.join(pub, dir);
