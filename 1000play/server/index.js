@@ -24,6 +24,9 @@ const TABLES = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'tables', 'tables.js
 const BADGES = new Set(fs.readdirSync(path.join(PUBLIC, 'badges')).map(f => f.replace(/\.webp$/, '')));
 // Вероятность каждого достижения по симуляции 40 000 партий (tools/ach-report.js → server/ach-odds.json).
 const ODDS = fs.existsSync(path.join(config.root, 'server', 'ach-odds.json')) ? JSON.parse(fs.readFileSync(path.join(config.root, 'server', 'ach-odds.json'), 'utf8')).odds : {};
+// Нарисованные медали и нашивки званий (если уже импортированы): какие файлы есть.
+const listArt = dir => (fs.existsSync(path.join(PUBLIC, dir)) ? fs.readdirSync(path.join(PUBLIC, dir)).map(f => f.replace(/\.webp$/, '')) : []);
+const ART = { medals: listArt('medals'), ranks: listArt('ranks') };
 const SECRET = new Set(ACHIEVEMENTS.filter(a => a.secret).map(a => a.id));
 const DEFAULT_SETTINGS = { deck: 'mine', back: 'mine', table: 'felt-green', sound: true };
 const DECKS = fs.readdirSync(path.join(PUBLIC, 'decks')).filter(d => fs.existsSync(path.join(PUBLIC, 'decks', d, 'deck.json')));
@@ -96,6 +99,7 @@ function profile(user) {
   return {
     user: { id: user.id, login: user.login, admin: auth.isAdmin(user), creator: auth.isAdmin(user), avatarId: user.avatar?.startsWith('g:') ? user.avatar.slice(2) : null, country: user.country, telegram: users.hasTelegram(user.id) },
     medals: myMedals(user.id),
+    art: ART,
     avatars: gallery(user.id),
     avatar: avatarOf(user),
     flair: flairOf(user.id),
@@ -205,7 +209,7 @@ app.post('/api/settings', api(async req => {
   return { settings: s };
 }));
 
-app.get('/api/leaderboard', api(async () => ({ leaderboard: stats.leaderboard().map(r => ({ ...r, flair: flairOf(r.user_id) })), medals: medalBoard() })));
+app.get('/api/leaderboard', api(async () => ({ leaderboard: stats.leaderboard().map(r => ({ ...r, flair: flairOf(r.user_id) })), medals: medalBoard(), art: ART })));
 
 const avatarCall = fn => api(async req => {
   const user = needUser(req);

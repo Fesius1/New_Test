@@ -116,16 +116,39 @@ function keepOneCard(melds, handSize) {
 
 const toGroups = melds => melds.map(m => ({ type: m.type, cards: m.cards.map(c => c.id) }));
 
+/**
+ * Забрать джокеров со стола. Сет с джокером, где меньше четырёх карт, сначала дополняется
+ * (по правилу 6-6-Дж + 6 → 6-6-6-Дж), и только следующая подходящая карта забирает джокера —
+ * поэтому, если на руках есть обе такие карты, бот сначала докладывает одну.
+ */
 function swapJokers(game, seat) {
   const st = game.state;
   const p = game.players[seat];
+  const hand = st.hands[seat];
   for (const m of st.melds) {
+    if (m.closed || !m.slots.some(s => s.card.joker)) continue;
+    if (m.type === 'set' && m.slots.length < 4) {
+      const used = new Set(m.slots.filter(s => !s.card.joker).map(s => s.card.suit));
+      const fit = hand.filter(c => !c.joker && c.rank === m.slots[0].as && !used.has(c.suit));
+      const suits = new Set(fit.map(c => c.suit));
+      // Нужны две разные недостающие масти: одна дополняет сет до четырёх, вторая забирает джокера.
+      if (suits.size >= 2 && hand.length > 2) {
+        const first = fit[0];
+        tryAct(() => E.addToMeld(game, p.id, m.id, { high: [first.id] }));
+      }
+    }
     for (const s of [...m.slots]) {
-      if (!s.card.joker) continue;
-      const card = st.hands[seat].find(c => canSwapJoker(m, s.card.id, c).ok);
-      if (card) E.swapJoker(game, p.id, m.id, s.card.id, card.id);
+      if (!s.card.joker || hand.length < 2) continue;
+      const card = hand.find(c => canSwapJoker(m, s.card.id, c).ok);
+      if (card) tryAct(() => E.swapJoker(game, p.id, m.id, s.card.id, card.id));
     }
   }
+}
+
+/** Можно ли этой картой забрать какого-нибудь джокера со стола прямо сейчас. */
+function swapsJoker(card, melds) {
+  if (card.joker) return false;
+  return melds.some(m => !m.closed && m.slots.some(s => s.card.joker && canSwapJoker(m, s.card.id, card).ok));
 }
 
 function layOff(game, seat, { jokers = false, keep = 1, filter = () => true } = {}) {
@@ -318,9 +341,12 @@ function smartStep(game, seat, level, rnd, deckRnd) {
       for (let i = st.bridge.length - 1; i >= from; i--) {
         const taken = st.bridge.slice(i);
         // Берём из моста, только если взятое сразу идёт в дело: новая комбинация или подкладка на стол.
-        const usable = bestMelds([...hand, ...taken], { nodeLimit: 1500 }).value > baseMelds || taken.some(c => fitsTable(c, st.melds));
+        // Карта, которой можно забрать джокера со стола, считается как джокер на руке (она уйдёт на стол).
+        const swap = taken.find(c => swapsJoker(c, st.melds));
+        const after = swap ? [...hand, ...taken.filter(c => c !== swap), { id: '?swapJ', joker: true, rank: 0, suit: null }] : [...hand, ...taken];
+        const usable = swap || bestMelds([...hand, ...taken], { nodeLimit: 1500 }).value > baseMelds || taken.some(c => fitsTable(c, st.melds));
         if (!usable) continue;
-        const gain = evaluate([...hand, ...taken], ctx) - base - w.bridgeCard * (taken.length - 1) * (0.5 + ctx.risk);
+        const gain = evaluate(after, ctx) - base - w.bridgeCard * (taken.length - 1) * (0.5 + ctx.risk);
         if (gain > bestGain) { bestGain = gain; bestIdx = i; }
       }
       if (bestIdx >= 0) return E.takeBridge(game, p.id, bestIdx);
@@ -344,6 +370,11 @@ function smartStep(game, seat, level, rnd, deckRnd) {
 
   if (st.opened[seat]) {
     layOff(game, seat, { jokers: ctx.risk >= 0.7 || hand.length <= 3 });
+    // После выкладок могли появиться новые джокеры на столе или сет дошёл до четырёх карт — ещё одна попытка.
+    swapJokers(game, seat);
+    const again = bestMelds(hand);
+    const more = keepOneCard(again.melds, hand.length);
+    if (more.length) tryAct(() => E.meld(game, p.id, toGroups(more)));
   }
 
   // Сброс: максимизируем оценку оставшейся руки, избегаем подарков соперникам.

@@ -144,8 +144,42 @@ async function avatars() {
   console.log(`Аватарки: ${n}, ${kb(total)}`);
 }
 
+// ---------- медали живых номинаций (золото от GPT; серебро и бронза — перекраска) и нашивки званий ----------
+async function medals() {
+  const dir = path.join(src, 'medals');
+  if (!fs.existsSync(dir)) return;
+  const out = path.join(pub, 'medals');
+  fs.mkdirSync(out, { recursive: true });
+  let n = 0;
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.png'))) {
+    const id = name.replace(/\.png$/, '');
+    const from = path.join(dir, name);
+    const size = { width: 96, height: 96 };
+    await sharp(from).resize(size).webp({ quality: 86 }).toFile(path.join(out, `${id}-0.webp`));
+    // Серебро: без насыщенности, чуть светлее. Бронза: тёплый сдвиг оттенка, темнее.
+    await sharp(from).resize(size).modulate({ saturation: 0.08, brightness: 1.08 }).webp({ quality: 86 }).toFile(path.join(out, `${id}-1.webp`));
+    await sharp(from).resize(size).modulate({ saturation: 0.75, brightness: 0.82, hue: -18 }).webp({ quality: 86 }).toFile(path.join(out, `${id}-2.webp`));
+    n++;
+  }
+  console.log(`Медали: ${n} × 3 металла`);
+}
+async function ranks() {
+  const dir = path.join(src, 'ranks');
+  if (!fs.existsSync(dir)) return;
+  const out = path.join(pub, 'ranks');
+  fs.mkdirSync(out, { recursive: true });
+  let n = 0;
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.png'))) {
+    await sharp(path.join(dir, name)).resize({ width: 64, height: 64 }).webp({ quality: 88 }).toFile(path.join(out, name.replace(/\.png$/, '.webp')));
+    n++;
+  }
+  console.log(`Нашивки званий: ${n}`);
+}
+
 await deck();
 await backs();
 await tables();
 await badges();
 await avatars();
+await medals();
+await ranks();

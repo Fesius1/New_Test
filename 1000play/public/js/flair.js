@@ -2,6 +2,9 @@
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const COLORS = ['#e3b341', '#c4ccd8', '#c07a43'];
 const PLACE = ['золото', 'серебро', 'бронза'];
+let ranks = new Set();
+/** Какие нашивки званий уже нарисованы (rank-01 … rank-30). */
+export const setArt = art => { ranks = new Set(art?.ranks || []); };
 const RAR = { common: 'обычное', rare: 'редкое', epic: 'эпическое', legendary: 'легендарное' };
 
 /** Венок: кольцо из сегментов по медалям (сначала золото), без медалей — тонкое нейтральное кольцо. */
@@ -30,7 +33,10 @@ export function showcaseHtml(f) {
 
 /** Имя с аватаркой и витриной одной строкой. */
 export function playerHtml(name, f, size = 'm') {
-  const lvl = f?.level ? `<span class="lvl" title="${esc(f.title)}">${f.level}</span>` : '';
+  const rk = f?.level ? `rank-${String(f.level).padStart(2, '0')}` : '';
+  const lvl = !f?.level ? '' : ranks.has(rk)
+    ? `<img class="lvl-img" src="/ranks/${rk}.webp" alt="Уровень ${f.level}" title="Уровень ${f.level} · ${esc(f.title)}">`
+    : `<span class="lvl" title="${esc(f.title)}">${f.level}</span>`;
   const sub = f?.subtitle && size !== 's' ? `<small class="subtitle">${esc(f.subtitle)}</small>` : '';
   return `<span class="player">${avatarHtml(name, f, size)}<span class="pname">${esc(name)}${sub}</span>${lvl}${showcaseHtml(f)}</span>`;
 }

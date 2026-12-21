@@ -487,11 +487,12 @@ export function createTable({ emit, toast, openModal, levels }) {
     const html = `${head}${r?.kantrame ? '<p><b>КАНТРАМЕ!</b> Очки победителя удвоены.</p>' : ''}
       <table class="grid"><tr><th>Игрок</th><th>Стол</th><th>Рука</th><th>Бонус</th><th>Раунд</th><th>Всего</th></tr>${rows}</table>
       <div class="row" style="margin-top:1rem;justify-content:flex-end">
-        ${g.finished ? (ui.room.manager ? '<button class="primary" data-act="again">Новая партия</button>' : '') : '<button class="primary" data-act="next">Следующий раунд</button>'}
-        <button data-act="close">Закрыть</button></div>`;
+        ${g.finished ? `${ui.room.manager ? '<button class="primary" data-act="again">Новая партия</button>' : ''}<button data-act="lobby">В лобби</button>` : '<button class="primary" data-act="next">Следующий раунд</button>'}
+        <button data-act="close">${g.finished ? 'Остаться у стола' : 'Закрыть'}</button></div>`;
     play(g.finished ? 'win' : 'meld');
     openModal(html, {
       next: () => act('nextRound'),
+      lobby: () => act('leaveRoom'),
       again: () => act('startGame'),
     });
   }
@@ -505,6 +506,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     ui.staging = ui.staging.filter(g => g.ids.length);
 
     $('gameTitle').textContent = ui.room.name;
+    $('btnLeaveGame').classList.toggle('hidden', !ui.g.finished);
     $('roundInfo').textContent = `Раунд ${ui.g.round} · сдаёт ${ui.g.players[ui.g.dealer].name}`;
     renderSeats();
     renderCenter();
@@ -536,6 +538,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     if (r.ok) { ui.staging = []; ui.selected.clear(); play('card'); }
   };
   $('btnUndo').onclick = undo;
+  $('btnLeaveGame').onclick = () => act('leaveRoom');
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest?.('input, textarea')) {
       if (myTurn() && st()?.canUndo && !document.querySelector('.modal:not(.hidden)')) { e.preventDefault(); undo(); }

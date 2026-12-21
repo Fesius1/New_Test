@@ -4,7 +4,7 @@ import { setSound, soundOn, play } from './sound.js';
 import { createTable, esc } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
-import { playerHtml, avatarHtml, showcaseHtml } from './flair.js';
+import { playerHtml, avatarHtml, showcaseHtml, setArt } from './flair.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['scrAuth', 'scrLobby', 'scrWait', 'scrGame'];
@@ -84,6 +84,8 @@ function setProfile(p) {
   const sel = $('botLevel');
   const saved = Number(localStorage.getItem('botLevel')) || 3;
   showNotices(p.notices);
+  app.art = p.art;
+  setArt(p.art);
   $('quickLevel').innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === (Number(localStorage.getItem('botLevel')) || 3) ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
   sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}${l.note ? ` (${esc(l.note)})` : ''}</option>`).join('');
 }
@@ -135,7 +137,10 @@ function oddsHtml(o) {
   return `<span class="odds" title="Шанс получить за одну партию (симуляция 40 000 партий): вдвоём / вчетвером"><b>${z(a)}</b> вдвоём<br>${z(b)} вчетвером</span>`;
 }
 
-const MEDAL = ['🥇', '🥈', '🥉'];
+const MEDAL_EMOJI = ['🥇', '🥈', '🥉'];
+/** Медаль: нарисованная картинка номинации и металла, если есть, иначе значок-эмодзи. */
+const medalIcon = (id, place) => ((app.art?.medals || []).includes(`${id}-${place}`)
+  ? `<img class="medal-img" src="/medals/${id}-${place}.webp" alt="${['золото', 'серебро', 'бронза'][place]}">` : MEDAL_EMOJI[place]);
 const MEDAL_CLASS = ['gold', 'silver', 'bronze'];
 const creatorBadge = () => `<div class="creator"><img src="/badges/creator.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'creator-mark',textContent:'✒'}))">
   <div><b>Создатель Тысячи</b><div class="small">Эта игра существует, потому что её придумали и построили вы. Единственная в своём роде награда: её нельзя заработать и нельзя отобрать.</div></div></div>`;
@@ -188,7 +193,7 @@ const modals = {
     }).join('');
     const banner = pickBanner(s);
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
-    const medals = (p.medals || []).map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${MEDAL[m.place]} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('');
+    const medals = (p.medals || []).map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${medalIcon(m.id, m.place)} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('');
     openModal(`<h2 class="player">${avatarHtml(p.user.login, p.flair, 'l')}<span class="pname">${esc(p.user.login)}<small class="subtitle">${esc(p.flair?.subtitle || '')}</small></span>${showcaseHtml(p.flair)}</h2>
       ${p.flair?.level ? `<div class="level"><b>Уровень ${p.flair.level}</b> · ${esc(p.flair.title)}
         <div class="xpbar"><span style="width:${p.flair.next ? Math.min(100, Math.round(100 * (p.flair.xp - p.flair.cur) / (p.flair.next - p.flair.cur))) : 100}%"></span></div>
@@ -257,7 +262,7 @@ const modals = {
     const r = await api('/api/leaderboard');
     const rows = (r.leaderboard || []).map((x, i) => `<tr><td>${i + 1}. ${playerHtml(x.login, x.flair, 's')}</td><td>${x.wins}</td><td>${x.games}</td><td>${x.round_wins}</td><td>${x.points}</td></tr>`).join('');
     const board = (r.medals || []).map(n => `<div class="nom"><b>${esc(n.name)}</b><span class="small muted">${esc(n.unit)}</span>
-      ${n.holders.length ? n.holders.map(h => `<div class="medal ${MEDAL_CLASS[h.place]}">${MEDAL[h.place]} ${esc(h.login)} <span class="small muted">${h.value}</span></div>`).join('') : '<div class="small muted">свободно</div>'}</div>`).join('');
+      ${n.holders.length ? n.holders.map(h => `<div class="medal ${MEDAL_CLASS[h.place]}">${medalIcon(n.id, h.place)} ${esc(h.login)} <span class="small muted">${h.value}</span></div>`).join('') : '<div class="small muted">свободно</div>'}</div>`).join('');
     openModal(`<h2>Рейтинг</h2>
       <h3>Живые медали</h3><p class="small muted">Медаль принадлежит тому, кто держит рекорд сейчас. Побьёте рекорд, и она перейдёт к вам.</p>
       <div class="noms">${board}</div>
