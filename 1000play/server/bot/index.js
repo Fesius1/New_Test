@@ -166,6 +166,27 @@ function simpleUsefulness(card, hand) {
   return u * 20 - rankValue(card.rank);
 }
 
+/**
+ * «Опытный» заглядывает в мост глубже верхней карты: джокер или карты, которые сразу дают комбинации,
+ * стоят того, чтобы забрать несколько карт. Оценка простая: прирост очков в комбинациях + джокер −
+ * штраф за каждую лишнюю карту. Возвращает индекс, с которого брать, или −1.
+ */
+const JOKER_WORTH = 25, EXTRA_CARD = 4, DEEP_MIN = 12, DEEP_MAX = 10;
+function deepBridge(st, hand) {
+  const base = bestMelds(hand, { nodeLimit: 1500 }).value;
+  let best = -1, bestGain = DEEP_MIN;
+  const from = Math.max(0, st.bridge.length - DEEP_MAX);
+  for (let i = st.bridge.length - 2; i >= from; i--) {
+    const taken = st.bridge.slice(i);
+    const jokers = taken.filter(c => c.joker).length;
+    const melded = bestMelds([...hand, ...taken], { nodeLimit: 1500 }).value - base;
+    if (!jokers && melded <= 0) continue;
+    const gain = melded + JOKER_WORTH * jokers - EXTRA_CARD * (taken.length - 1);
+    if (gain > bestGain) { bestGain = gain; best = i; }
+  }
+  return best;
+}
+
 function simpleStep(game, seat, level, rnd, deckRnd) {
   const st = game.state;
   const p = game.players[seat];
@@ -173,6 +194,8 @@ function simpleStep(game, seat, level, rnd, deckRnd) {
 
   if (st.phase === 'draw') {
     if (level >= 3 && st.opened[seat]) {
+      const deep = deepBridge(st, hand);
+      if (deep >= 0) return E.takeBridge(game, p.id, deep);
       const top = st.bridge[st.bridge.length - 1];
       const withTop = bestMelds([...hand, top], { maxJokers: 0 });
       if (withTop.used.has(top.id)) return E.takeBridge(game, p.id, st.bridge.length - 1);
