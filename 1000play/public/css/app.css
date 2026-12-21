@@ -560,3 +560,23 @@ input[type="checkbox"] { flex: none !important; }
 .rank-list li::before { content: counter(rk) '.'; width: 1.4rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rank-list li b { font-variant-numeric: tabular-nums; min-width: 2.5rem; text-align: right; }
 .rank-list li .league { margin: 0; }
+.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 70; }
+.locked-btn { opacity: .55; }
+
+/* Зритель: шансы и ставки */
+.watching .me { display: none; }
+.watching #btnPause, .watching #btnLeaveGame { display: none !important; }
+.watch-bar { position: relative; z-index: 3; display: flex; flex-direction: column; gap: .45rem; padding: .55rem .9rem; border-bottom: 1px solid var(--brass-line); background: rgba(3, 14, 9, .7); }
+.chances { display: flex; gap: .6rem; flex-wrap: wrap; }
+.chance { position: relative; padding: .25rem .6rem; border-radius: 8px; border: 1px solid var(--brass-line); font-size: .85rem; overflow: hidden; font-variant-numeric: tabular-nums; }
+.chance i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--brass); }
+#betForm input[name=stake] { width: 6rem; }
+/* Реакции */
+.react-picker { position: absolute; right: .9rem; top: 3.2rem; z-index: 20; display: grid; grid-template-columns: repeat(6, 2.6rem); gap: .2rem; padding: .4rem; border-radius: 12px; border: 1px solid var(--brass-line); background: rgba(4, 18, 12, .95); }
+.react-picker button { font-size: 1.4rem; padding: .2rem; }
+.reaction { position: fixed; z-index: 80; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: float-up 2.6s var(--ease) forwards; }
+.reaction .e { font-size: 2.6rem; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .4)); }
+.reaction small { font-size: .72rem; padding: .05rem .4rem; border-radius: 6px; background: rgba(0, 0, 0, .55); }
+@keyframes float-up { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -140%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .reaction { animation-duration: 1.6s; } }
+#betForm input[name=stake] { flex: none; width: 6.5rem; }

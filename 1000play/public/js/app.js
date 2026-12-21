@@ -1,6 +1,7 @@
 // Точка входа клиента: вход, лобби, ожидание, игра, окна профиля и настроек.
 import { setCatalog, applySettings, cardEl, backEl } from './cards.js';
-import { setSound, soundOn, play } from './sound.js';
+import { setSound, soundOn, play, setSoundPack, SOUND_PACKS } from './sound.js';
+import { EFFECTS, setEffect, celebrate } from './effects.js';
 import { createTable, esc } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
@@ -80,6 +81,8 @@ function setProfile(p) {
   setCatalog({ decks: p.decks, backs: p.backs, tables: p.tables });
   applySettings(p.settings);
   setSound(p.settings.sound);
+  setSoundPack(p.settings.soundPack);
+  setEffect(p.settings.effect);
   $('btnSound').classList.toggle('off', !soundOn()); $('btnSound').title = soundOn() ? 'Звук включён' : 'Звук выключен';
   $('godLink').classList.toggle('hidden', !p.user.admin);
   const sel = $('botLevel');
@@ -171,6 +174,8 @@ async function saveSettings(patch) {
   app.profile.settings = r.settings;
   applySettings(r.settings);
   setSound(r.settings.sound);
+  setSoundPack(r.settings.soundPack);
+  setEffect(r.settings.effect);
   $('btnSound').classList.toggle('off', !soundOn()); $('btnSound').title = soundOn() ? 'Звук включён' : 'Звук выключен';
   table.rerender();
 }
@@ -346,7 +351,12 @@ const modals = {
       <h3>Колода</h3><div id="deckList" class="stack"></div>
       <h3 style="margin-top:1rem">Стол</h3><div id="tableList" class="gallery tables"></div>
       <h3 style="margin-top:1rem">Рубашка</h3><div id="backList" class="gallery"></div>
-      <label class="row" style="margin-top:1rem"><input type="checkbox" id="soundToggle" ${p.settings.sound ? 'checked' : ''}> Звук</label>
+      <h3 style="margin-top:1rem">Звук</h3>
+      <div class="row wrap"><label class="row"><input type="checkbox" id="soundToggle" ${p.settings.sound ? 'checked' : ''}> Включён</label>
+        <select id="soundPack" aria-label="Набор звуков">${SOUND_PACKS.map(x => `<option value="${x.id}" ${x.id === p.settings.soundPack ? 'selected' : ''}>${x.name}</option>`).join('')}</select>
+        <button id="soundTry" class="ghost">Послушать</button></div>
+      <h3 style="margin-top:1rem">Анимация побед</h3>
+      <div id="fxList" class="row wrap"></div>
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Готово</button></div>`);
     const deckList = $('deckList');
     for (const d of p.decks) {
@@ -391,6 +401,24 @@ const modals = {
       backList.appendChild(item);
     }
     $('soundToggle').onchange = e => saveSettings({ sound: e.target.checked });
+    $('soundPack').onchange = e => saveSettings({ soundPack: e.target.value }).then(() => play('win'));
+    $('soundTry').onclick = () => play('win');
+    const fx = $('fxList');
+    for (const e of EFFECTS) {
+      const a = e.achievement ? p.achievements.find(x => x.id === e.achievement) : null;
+      const open = !a || a.unlocked;
+      const b = document.createElement('button');
+      b.className = (p.settings.effect || 'confetti') === e.id ? 'primary' : open ? '' : 'locked-btn';
+      b.innerHTML = open ? esc(e.name) : `${LOCK}${esc(e.name)}`;
+      b.title = open ? 'Нажмите, чтобы выбрать и посмотреть' : `Откроется за достижение «${a.name}»: ${a.desc}`;
+      b.onclick = async () => {
+        if (!open) return toast(b.title);
+        await saveSettings({ effect: e.id });
+        celebrate(2, e.id);
+        modals.settings();
+      };
+      fx.appendChild(b);
+    }
   },
 
   scores() { openModal(table.scoresHtml() + '<div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>'); },
@@ -477,9 +505,15 @@ function renderLobby() {
     el.querySelector('.players').textContent = r.players.join(', ');
     if (r.target === 500 || r.chaos) el.querySelector('.info b').insertAdjacentHTML('afterend', `${r.target === 500 ? ' <span class="tag on">до 500</span>' : ''}${r.chaos ? ' <span class="tag chaos">хаос</span>' : ''}`);
     const b = document.createElement('button');
-    b.textContent = 'Сесть';
-    b.disabled = r.status === 'playing' || r.players.length >= r.maxPlayers;
-    b.onclick = () => joinRoom(r.id);
+    if (r.status === 'playing') {
+      b.textContent = r.watchers ? `Смотреть · ${r.watchers}` : 'Смотреть';
+      b.className = 'ghost';
+      b.onclick = () => watchRoom(r.id);
+    } else {
+      b.textContent = 'Сесть';
+      b.disabled = r.players.length >= r.maxPlayers;
+      b.onclick = () => joinRoom(r.id);
+    }
     el.appendChild(b);
     box.appendChild(el);
   }
@@ -649,6 +683,7 @@ function renderFriends() {
     <h3>Друзья (${fr.length})</h3>
     ${fr.length ? fr.map(f => row(f, `${app.h2h?.get(f.id) ? `<b class="score" title="Личные встречи: ваши победы : его победы">${app.h2h.get(f.id).wins} : ${app.h2h.get(f.id).losses}</b>` : ''}
       ${f.where?.open && !inRoom ? `<button data-f="join" data-room="${f.where.id}">К нему</button>` : ''}
+      ${f.where?.playing && !app.room ? `<button data-f="watch" data-room="${f.where.id}" class="ghost">Смотреть</button>` : ''}
       ${!app.room && f.online && !f.where ? `<button data-f="play" data-id="${f.id}" class="primary" title="Стол на двоих и приглашение">Сыграть</button>` : ''}
       ${inRoom ? `<button data-f="invite" data-id="${f.id}" ${f.online ? '' : 'disabled title="Не в сети — отправьте ссылку"'}>Позвать</button>` : ''}
       <button data-f="remove" data-id="${f.id}" class="ghost danger" title="Удалить из друзей">✕</button>`)).join('') : '<p class="muted small">Пока никого. Добавьте по логину или из недавних соперников.</p>'}
@@ -669,6 +704,7 @@ function renderFriends() {
       const name = list.find(f => f.id === id)?.login || '';
       if (b.dataset.f === 'remove' && list.find(f => f.id === id)?.status === 'friend' && !(await ask(`Удалить ${name} из друзей?`, { ok: 'Удалить' }))) return;
       if (b.dataset.f === 'join') { closeModal(); return joinRoom(b.dataset.room); }
+      if (b.dataset.f === 'watch') { closeModal(); return watchRoom(b.dataset.room); }
       if (b.dataset.f === 'play') {
         const c = await emit('createRoom', { name: `${app.profile.user.login} и ${name}`.slice(0, 24), maxPlayers: 2 });
         if (!c.ok) return toast(c.error);
@@ -760,9 +796,75 @@ const LEFT_MESSAGES = {
   left: 'Вы вышли из-за стола',
 };
 
+// ---------- зритель ----------
+async function watchRoom(roomId) {
+  const r = await emit('watch', { roomId });
+  if (!r.ok) return toast(r.error);
+  app.chips = r.chips;
+}
+function onWatch(w) {
+  if (app.room) return; // сам за столом — не зритель
+  app.watching = w;
+  $('scrGame').classList.add('watching');
+  $('watchBar').classList.remove('hidden');
+  show('scrGame');
+  table.update(w);
+  const g = w.game;
+  $('watchChances').innerHTML = g.players.map((p, i) => `<span class="chance"><b>${esc(p.name)}</b> ${Math.round((w.chances[i] || 0) * 100)}%<i style="width:${Math.round((w.chances[i] || 0) * 100)}%"></i></span>`).join('');
+  const sel = $('betForm').seat;
+  const cur = sel.value;
+  sel.innerHTML = g.players.map((p, i) => p.out ? '' : `<option value="${i}">${esc(p.name)} · коэф. ${Math.min(20, Math.max(1.1, Math.round((0.95 / Math.max(w.chances[i], 0.01)) * 10) / 10))}</option>`).join('');
+  if (cur) sel.value = cur;
+  $('betForm').classList.toggle('hidden', g.finished);
+  $('betList').textContent = w.bets.length ? 'Ставки: ' + w.bets.map(b => `${b.login} → ${b.name}, ${b.stake} × ${b.odds}`).join('; ') : '';
+  $('watchChips').textContent = app.chips != null ? `фишек: ${app.chips}` : '';
+}
+function stopWatching(silent) {
+  if (!app.watching) return;
+  app.watching = null;
+  $('scrGame').classList.remove('watching');
+  $('watchBar').classList.add('hidden');
+  if (!silent) { emit('unwatch'); show('scrLobby'); renderLobby(); }
+}
+$('btnUnwatch').onclick = () => stopWatching();
+$('betForm').onsubmit = async e => {
+  e.preventDefault();
+  const r = await emit('bet', { seat: Number(e.target.seat.value), stake: Number(e.target.stake.value) });
+  if (!r.ok) return toast(r.error);
+  app.chips = r.chips;
+  $('watchChips').textContent = `фишек: ${r.chips}`;
+  toast(`Ставка принята: ${r.bet.stake} фишек на ${r.bet.name}, коэф. ${r.bet.odds}`);
+};
+
+// ---------- реакции ----------
+$('btnReact').onclick = () => {
+  const box = $('reactPicker');
+  box.innerHTML = (app.profile?.reactions || []).map(r => `<button class="ghost${r.unlocked ? '' : ' locked-btn'}" data-r="${r.id}" title="${r.unlocked ? '' : 'Откроется за достижение'}">${r.e}</button>`).join('');
+  box.classList.toggle('hidden');
+  box.querySelectorAll('[data-r]').forEach(b => {
+    b.onclick = async () => {
+      box.classList.add('hidden');
+      const r = await emit('react', { id: b.dataset.r });
+      if (!r.ok) toast(r.error);
+    };
+  });
+};
+function showReaction(m) {
+  const target = m.seat >= 0 && app.room?.game?.you === m.seat ? $('mySeat') : document.querySelector(`.seat[data-seat="${m.seat}"]`) || $('arena');
+  const r = target.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'reaction';
+  el.innerHTML = `<span class="e">${m.e}</span><small>${esc(m.from)}</small>`;
+  el.style.left = `${r.left + r.width / 2}px`;
+  el.style.top = `${r.top + Math.min(r.height / 2, 60)}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
 function onRoom(room, reason) {
   const wasIn = !!app.room;
   app.room = room;
+  if (room) stopWatching(true);
   if (!room) {
     $('chat').classList.add('hidden');
     closeModal();
@@ -817,6 +919,8 @@ function connect() {
   socket.on('lobby', list => { app.lobby = list; if (!app.room) renderLobby(); });
   socket.on('records', renderRecords);
   socket.on('room', onRoom);
+  socket.on('watch', onWatch);
+  socket.on('reaction', showReaction);
   socket.on('myGames', list => { app.myGames = list; if (!app.room) renderMyGames(); });
   socket.on('notice', n => { play('unlock'); notice(esc(n.text)); api('/api/notices/seen', { upTo: n.id }); });
   socket.on('friends', d => { app.friends = d; updateFriendsBadge(); if (app.modal === 'friends') renderFriends(); });

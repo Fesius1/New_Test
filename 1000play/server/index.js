@@ -14,6 +14,7 @@ import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
 import { flairOf, cleanShowcase, cleanSubtitle, forgetFlair } from './flair.js';
 import { calendar, claim, records } from './daily.js';
 import * as C from './compete.js';
+import { chipsOf, reactionsOf } from './watch.js';
 import { myGames as gameHistory, replayFor, headToHead, yearSummary } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
 import { BOT_LEVELS } from './bot/index.js';
@@ -31,7 +32,10 @@ const ODDS = fs.existsSync(path.join(config.root, 'server', 'ach-odds.json')) ? 
 const listArt = dir => (fs.existsSync(path.join(PUBLIC, dir)) ? fs.readdirSync(path.join(PUBLIC, dir)).map(f => f.replace(/\.webp$/, '')) : []);
 const ART = { medals: listArt('medals'), ranks: listArt('ranks') };
 const SECRET = new Set(ACHIEVEMENTS.filter(a => a.secret).map(a => a.id));
-const DEFAULT_SETTINGS = { deck: 'mine', back: 'mine', table: 'felt-green', sound: true };
+const DEFAULT_SETTINGS = { deck: 'mine', back: 'mine', table: 'felt-green', sound: true, soundPack: 'classic', effect: 'confetti' };
+const SOUND_PACKS = ['classic', 'casino', 'retro'];
+// Анимации побед: часть открывается достижениями (как в public/js/effects.js).
+const EFFECT_LOCK = { confetti: null, fireworks: 'wins_10', gold: 'kantrame_10', off: null };
 const DECKS = fs.readdirSync(path.join(PUBLIC, 'decks')).filter(d => fs.existsSync(path.join(PUBLIC, 'decks', d, 'deck.json')));
 
 const app = express();
@@ -103,6 +107,8 @@ function profile(user) {
     user: { id: user.id, login: user.login, admin: auth.isAdmin(user), creator: auth.isAdmin(user), avatarId: user.avatar?.startsWith('g:') ? user.avatar.slice(2) : null, country: user.country, telegram: users.hasTelegram(user.id) },
     medals: myMedals(user.id),
     calendar: calendar(user.id),
+    chips: chipsOf(user.id),
+    reactions: reactionsOf(user.id),
     art: ART,
     avatars: gallery(user.id),
     avatar: avatarOf(user),
@@ -183,7 +189,7 @@ app.post('/api/settings', api(async req => {
   const user = needUser(req);
   const p = profile(user);
   const s = { ...p.settings };
-  const { deck, back, table, sound, showcase, subtitle } = req.body || {};
+  const { deck, back, table, sound, showcase, subtitle, soundPack, effect } = req.body || {};
   if (deck !== undefined) {
     if (!DECKS.includes(deck)) throw new auth.AuthError('Нет такой колоды');
     s.deck = deck;
@@ -201,6 +207,13 @@ app.post('/api/settings', api(async req => {
     s.table = table;
   }
   if (sound !== undefined) s.sound = !!sound;
+  if (soundPack !== undefined) s.soundPack = SOUND_PACKS.includes(soundPack) ? soundPack : (() => { throw new auth.AuthError('Нет такого набора звуков'); })();
+  if (effect !== undefined) {
+    if (!(effect in EFFECT_LOCK)) throw new auth.AuthError('Нет такой анимации');
+    const need = EFFECT_LOCK[effect];
+    if (need && !unlocks.list(user.id).some(u => u.item === 'ach:' + need)) throw new auth.AuthError('Эта анимация ещё не открыта');
+    s.effect = effect;
+  }
   if (showcase !== undefined) {
     s.showcase = cleanShowcase(user.id, showcase) ?? (() => { throw new auth.AuthError('Неверная витрина'); })();
     forgetFlair(user.id);

@@ -681,3 +681,30 @@ test('соревнования: Эло растёт у победителя, б�
   assert.equal(view.status, 'done');
   assert.ok(unlocks.list(fin.b).some(x => x.item === 'ach:cup_winner'));
 });
+
+test('зрители: шансы в сумме 100 %, ставку игрок не делает, выигрыш по коэффициенту, отмена возвращает фишки', async () => {
+  const W = await import('../server/watch.js');
+  const { users } = await import('../server/db.js');
+  const fan = users.create('Зритель', 'x');
+  const g = E.newGame([{ id: 'u:999', name: 'Игрок' }, { id: 'b', name: 'Бот', bot: true, level: 3 }]);
+  E.startRound(g);
+  const ch = W.chances(g);
+  assert.ok(Math.abs(ch[0] + ch[1] - 1) < 0.01);
+  const room = { game: g, bets: [] };
+  assert.throws(() => W.placeBet(room, { id: 999, login: 'Игрок' }, 0, 50), /свою партию/);
+  const before = W.chipsOf(fan.id);
+  const { bet } = W.placeBet(room, fan, 1, 100);
+  assert.equal(W.chipsOf(fan.id), before - 100);
+  assert.throws(() => W.placeBet(room, fan, 0, 10), /уже поставили/);
+  g.finished = true; g.winners = [1];
+  const res = W.settleBets(room);
+  assert.ok(res[0].won);
+  assert.equal(W.chipsOf(fan.id), before - 100 + Math.round(100 * bet.odds));
+  const room2 = { game: { ...g, finished: false, players: g.players, state: g.state, target: 1000 }, bets: [] };
+  W.placeBet(room2, fan, 0, 50);
+  const mid = W.chipsOf(fan.id);
+  W.refundBets(room2);
+  assert.equal(W.chipsOf(fan.id), mid + 50);
+  assert.equal(W.reactionFor(fan.id, 'crown'), null, 'закрытая реакция');
+  assert.ok(W.reactionFor(fan.id, 'like'));
+});

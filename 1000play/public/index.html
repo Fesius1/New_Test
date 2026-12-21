@@ -153,11 +153,20 @@
     <button class="ghost hidden icon-btn" id="btnLeaveGame" title="Партия окончена — вернуться в лобби"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg><span>В лобби</span></button>
     <button class="ghost hidden icon-btn" id="btnPause" title="Отложить партию и продолжить позже"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>Отложить</span></button>
     <button class="ghost icon-btn" data-open="scores" title="Очки и журнал"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Очки</span></button>
+    <button class="ghost icon-btn" id="btnReact" title="Реакция"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.8h.01M15 9.8h.01"/></svg><span>Реакция</span></button>
     <button class="ghost icon-btn" id="btnChat" title="Чат"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Чат</span><span id="chatBadge" class="badge hidden"></span></button>
     <button class="ghost icon-btn" data-open="settings" title="Оформление: колода, рубашка, стол"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="11" height="15" rx="2"/><path d="M15 6l4 1.2-3.4 13.3-7-1.8"/></svg><span>Оформление</span></button>
     <button class="ghost icon-btn" id="btnSound" title="Звук"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
   </header>
   <div id="chaosBanner" class="chaos-banner hidden" role="status"></div>
+  <div id="reactPicker" class="react-picker hidden" role="menu" aria-label="Реакции"></div>
+  <div id="watchBar" class="watch-bar hidden">
+    <div class="row wrap"><b class="grow">Вы смотрите партию</b><span id="watchChips" class="small muted"></span><button id="btnUnwatch">Выйти в лобби</button></div>
+    <div id="watchChances" class="chances"></div>
+    <form id="betForm" class="row wrap"><span class="small muted">Ставка на победителя:</span>
+      <select name="seat" aria-label="На кого"></select><input name="stake" type="number" min="10" step="10" value="50" aria-label="Фишек"><button class="primary">Поставить</button></form>
+    <div id="betList" class="small muted"></div>
+  </div>
   <div id="spot" class="spot" aria-hidden="true"></div>
   <main id="arena" class="arena">
     <div id="seatsTop" class="seats seats-top"></div>

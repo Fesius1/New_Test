@@ -9,6 +9,7 @@ import { PERSONAS, personaById, personaFor, lineFor } from './bot/personas.js';
 import { CAMPAIGN, soloOf, soloResult } from './solo.js';
 import { frame, saveGame } from './history.js';
 import * as C from './compete.js';
+import * as W from './watch.js';
 import { unlocks } from './db.js';
 import { flairOf, forgetFlair } from './flair.js';
 import * as F from './friends.js';
@@ -79,7 +80,7 @@ export function createRooms(io) {
   const lobby = () => [...rooms.values()].filter(r => !r.paused && !r.mode).map(r => ({
     id: r.id, name: r.name, maxPlayers: r.maxPlayers,
     players: r.members.map(m => m.name),
-    target: r.target || 1000, chaos: !!r.chaos,
+    target: r.target || 1000, chaos: !!r.chaos, watchers: io.sockets.adapter.rooms.get('watch:' + r.id)?.size || 0,
     status: r.game ? (r.game.finished ? 'finished' : 'playing') : 'waiting',
   }));
 
@@ -95,6 +96,17 @@ export function createRooms(io) {
       flair: Object.fromEntries(room.members.filter(m => !m.bot).map(m => [m.id, flairOf(Number(m.id.slice(2)))])),
     };
   }
+
+  /** Что видит зритель: стол без рук (кроме конца раунда), шансы, ставки. */
+  const watchPayload = room => ({
+    id: room.id, name: room.name, maxPlayers: room.maxPlayers, hostId: room.hostId, manager: false, me: null, watching: true,
+    members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, online: isOnline(m) })),
+    chat: room.chat.slice(-60),
+    game: E.view(room.game, -1),
+    flair: Object.fromEntries(room.members.filter(m => !m.bot).map(m => [m.id, flairOf(Number(m.id.slice(2)))])),
+    chances: W.chances(room.game),
+    bets: (room.bets || []).map(b => ({ login: b.login, name: b.name, stake: b.stake, odds: b.odds })),
+  });
 
   const godView = room => ({
     id: room.id, name: room.name, created: room.created, hostId: room.hostId,
@@ -127,12 +139,14 @@ export function createRooms(io) {
       else sendMyGames(id);
     }
     io.to('god').emit('god:room', godView(room));
+    if (room.game) io.to('watch:' + room.id).emit('watch', watchPayload(room));
     roomStore.save(room);
     scheduleBot(room);
   }
 
   function drop(room) {
     clearTimeout(botTimers.get(room.id));
+    if (!room.game?.finished) W.refundBets(room);
     rooms.delete(room.id);
     roomStore.delete(room.id);
     for (const id of humans(room)) {
@@ -211,6 +225,7 @@ export function createRooms(io) {
         const s = C.seasonGame(u, g.winners.includes(i), g.track?.[i]?.kantrame || 0);
         for (const a of s.unlocked) io.to('user:' + u).emit('unlocked', a.achievement);
       });
+      for (const b of W.settleBets(room)) io.to('user:' + b.userId).emit('notice', { text: b.text });
       if (room.mode?.kind === 'cup') {
         const w = g.winners.length === 1 ? userIdOf(g, g.winners[0]) : null;
         if (w) {
@@ -646,6 +661,39 @@ export function createRooms(io) {
     catch (e) { console.error('[стол]', room?.id, e); socket.emit('room', null); }
 
     for (const [name, fn] of Object.entries(actions)) socket.on(name, wrap(p => fn(user, p)));
+    // Зритель: смотреть идущую партию (не за своим столом).
+    let watching = null;
+    socket.on('watch', wrap(({ roomId } = {}) => {
+      const room = rooms.get(roomId) || fail('Стол не найден');
+      if (!room.game || room.paused) fail('Партия не идёт');
+      if (isMember(room, user.id)) fail('Это ваш стол');
+      if (watching) socket.leave('watch:' + watching);
+      watching = room.id;
+      socket.join('watch:' + room.id);
+      socket.emit('watch', watchPayload(room));
+      pushLobby();
+      return { chips: W.chipsOf(user.id) };
+    }));
+    socket.on('unwatch', wrap(() => { if (watching) socket.leave('watch:' + watching); watching = null; pushLobby(); }));
+    socket.on('bet', wrap(({ seat, stake } = {}) => {
+      const room = rooms.get(watching) || fail('Вы не смотрите партию');
+      let r;
+      try { r = W.placeBet(room, user, Number(seat), stake); } catch (e) { if (e instanceof W.BetError) fail(e.message); throw e; }
+      push(room);
+      return r;
+    }));
+    // Реакции: игроки и зрители, не чаще раза в полторы секунды.
+    let reactedAt = 0;
+    socket.on('react', wrap(({ id } = {}) => {
+      if (Date.now() - reactedAt < 1500) fail('Не так часто');
+      const room = roomOfUser(user.id) || rooms.get(watching) || fail('Вы не за столом');
+      const r = W.reactionFor(user.id, id) || fail('Эта реакция ещё не открыта');
+      reactedAt = Date.now();
+      const seat = room.game ? room.game.players.findIndex(p => p.id === memberId(user.id)) : -1;
+      const msg = { from: user.login, seat, e: r.e };
+      for (const uidN of humans(room)) io.to('user:' + uidN).emit('reaction', msg);
+      io.to('watch:' + room.id).emit('reaction', msg);
+    }));
     if (isAdmin(user)) {
       socket.join('god');
       for (const [name, fn] of Object.entries(god)) socket.on(name, wrap(fn));

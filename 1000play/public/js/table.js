@@ -5,6 +5,7 @@ import { cardEl, backEl, sortHand, label, rankLabel } from './cards.js';
 import { play } from './sound.js';
 import { ask } from './dialog.js';
 import { playerHtml } from './flair.js';
+import { celebrate } from './effects.js';
 
 const $ = id => document.getElementById(id);
 
@@ -206,6 +207,7 @@ export function createTable({ emit, toast, openModal, levels }) {
         ${p.bot ? `<span class="tag bot">${esc(level)}</span>` : ''}
         ${offline ? '<span class="tag off">не в сети</span>' : ''}${p.out ? '<span class="tag">выбыл</span>' : ''}
         ${i === g.dealer ? '<span class="tag">сдаёт</span>' : ''}
+        ${ui.room.chances ? `<span class="tag on" title="Шанс на победу в партии (оценка)">шанс ${Math.round((ui.room.chances[i] || 0) * 100)}%</span>` : ''}
       </div>
       <div class="seat-melds"></div>`;
     const bubble = ui.bubbles.get(p.name);
@@ -497,9 +499,13 @@ export function createTable({ emit, toast, openModal, levels }) {
     const html = `${head}${r?.kantrame ? '<p><b>КАНТРАМЕ!</b> Очки победителя удвоены.</p>' : ''}
       <table class="grid"><tr><th>Игрок</th><th>Стол</th><th>Рука</th><th>Бонус</th><th>Раунд</th><th>Всего</th></tr>${rows}</table>
       <div class="row" style="margin-top:1rem;justify-content:flex-end">
-        ${g.finished ? `${ui.room.manager ? '<button class="primary" data-act="again">Новая партия</button>' : ''}<button data-act="lobby">В лобби</button>` : '<button class="primary" data-act="next">Следующий раунд</button>'}
+        ${ui.seat < 0 ? '' : g.finished ? `${ui.room.manager ? '<button class="primary" data-act="again">Новая партия</button>' : ''}<button data-act="lobby">В лобби</button>` : '<button class="primary" data-act="next">Следующий раунд</button>'}
         <button data-act="close">${g.finished ? 'Остаться у стола' : 'Закрыть'}</button></div>`;
     play(g.finished ? 'win' : 'meld');
+    // Праздник: моя победа в партии или кантраме — большой, моё закрытие раунда или чужое кантраме — малый.
+    const iWon = g.finished && g.winners.includes(ui.seat);
+    if (iWon || (r?.kantrame && r.winner === ui.seat)) celebrate(2);
+    else if (r?.winner === ui.seat || r?.kantrame) celebrate(1);
     openModal(html, {
       next: () => act('nextRound'),
       lobby: () => act('leaveRoom'),
@@ -523,10 +529,12 @@ export function createTable({ emit, toast, openModal, levels }) {
     if (m) $('chaosBanner').innerHTML = `<b>Хаос: ${esc(m.name)}</b> — ${esc(m.desc)}`;
     renderSeats();
     renderCenter();
-    if (ui.seat >= 0) fillMelds($('myMelds'), ui.seat);
-    renderStaging();
-    renderHand();
-    renderStatus();
+    if (ui.seat >= 0) {
+      fillMelds($('myMelds'), ui.seat);
+      renderStaging();
+      renderHand();
+      renderStatus();
+    }
     requestAnimationFrame(moveSpot);
     renderResult();
   }

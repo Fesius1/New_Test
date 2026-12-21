@@ -61,6 +61,9 @@ class Client {
       this.invites = []; this.requests = [];
       this.socket.on('invite', i => this.invites.push(i));
       this.socket.on('friendRequest', f => this.requests.push(f));
+      this.watch = null; this.reactions = [];
+      this.socket.on('watch', w => { this.watch = w; });
+      this.socket.on('reaction', r => this.reactions.push(r));
       this.socket.on('connect', resolve);
       this.socket.on('connect_error', reject);
     });
@@ -259,6 +262,27 @@ await check('одиночная игра: кампания открываетс�
   await wait(() => C.room === null, 8000, 'вышли');
   const del = await C.emit('deleteGame', { roomId: r.roomId });
   assert.ok(del.ok, del.error);
+});
+
+await check('зритель: смотрит чужую партию, видит шансы, ставит фишки, реакция доходит до игрока', async () => {
+  const g = await C.emit('playLadder');
+  assert.ok(g.ok, g.error);
+  await wait(() => C.room?.game?.state, 8000, 'партия лестницы');
+  const w = await A.emit('watch', { roomId: g.roomId });
+  assert.ok(w.ok, w.error);
+  await wait(() => A.watch?.game, 5000, 'зрителю пришёл стол');
+  assert.ok(A.watch.chances.length === 2 && A.watch.game.players.every(p => !p.hand), 'шансы есть, рук не видно');
+  assert.equal((await C.emit('bet', { seat: 0, stake: 50 })).ok, false, 'игрок не ставит');
+  const bet = await A.emit('bet', { seat: 1, stake: 50 });
+  assert.ok(bet.ok && bet.bet.odds >= 1.1, bet.error);
+  assert.ok((await A.emit('react', { id: 'like' })).ok);
+  await wait(() => C.reactions.some(r => r.from === A.login), 5000, 'реакция дошла');
+  assert.ok((await A.emit('unwatch')).ok);
+  assert.ok((await C.emit('pauseGame')).ok);
+  await wait(() => C.room === null, 8000);
+  const chipsBefore = (await A.api('/api/me')).chips;
+  assert.ok((await C.emit('deleteGame', { roomId: g.roomId })).ok);
+  assert.equal((await A.api('/api/me')).chips, chipsBefore + 50, 'стол удалён — ставка вернулась');
 });
 
 await check('клуб и кубок: создание, вступление по коду, набор в кубок и выход', async () => {
