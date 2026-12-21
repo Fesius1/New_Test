@@ -1,0 +1,16 @@
+{
+  "northStar": "Луч на игроке",
+  "motion": { "ease": "cubic-bezier(.16, 1, .3, 1)", "spot": "transform .8s", "stamp": ".55s", "reducedMotion": "переезд без анимации, штамп и дыхание колоды выключены" },
+  "shadows": { "card": "0 1px 3px rgba(0,0,0,.45)", "cardLifted": "0 6px 12px rgba(0,0,0,.5)", "panels": "none" },
+  "breakpoints": { "phone": "max-width: 760px" },
+  "cardSizes": { "hand": "clamp(66px, 7.2vw, 122px)", "meld": "clamp(48px, 4.3vw, 78px)", "bridge": "clamp(50px, 4.6vw, 82px)", "phone": { "hand": "64px", "meld": "40px", "bridge": "46px" } },
+  "rules": [
+    "Правило одного луча: свет и латунная рамка места означают только «чей ход».",
+    "Правило одной золотой кнопки: не больше одной залитой золотом кнопки на экране.",
+    "Правило плоского стола: панели без теней, границы — латунная линия 1px."
+  ],
+  "components": {
+    "button-primary": "<button style=\"background:#e3b448;color:#1b1404;border:0;border-radius:8px;padding:.5rem .8rem;font:600 1rem 'Golos Text',system-ui\">Выложить (45)</button>",
+    "seat": "<section style=\"border:1px solid #c9a13b;border-radius:14px;background:rgba(40,30,8,.32);padding:.55rem .7rem;color:#f2efe6;font-family:'Golos Text',system-ui\"><b>Бот Анна</b><span style=\"float:right;font-weight:700\">180</span></section>"
+  }
+}

@@ -64,6 +64,8 @@ function expected(a) {
 }
 
 const rows = [];
+// Для сайта: вероятности в server/ach-odds.json (ODDS_OUT=путь), чтобы показать их в профиле рядом с каждым достижением.
+const odds = {};
 rows.push('| Достижение | Редкость | Вдвоём, за партию | Вчетвером, за партию |', '|---|---|---|---|');
 for (const a of ACHIEVEMENTS) {
   const exp = expected(a);
@@ -75,6 +77,13 @@ for (const a of ACHIEVEMENTS) {
     return fmtP(x, n) + oneIn(x, n);
   });
   rows.push(`| ${a.name}${a.secret ? ' (секрет)' : ''} | ${RAR[a.rarity]} | ${cells[0]} | ${cells[1]} |`);
+  if (CUMULATIVE[a.id]) {
+    const [k, need] = CUMULATIVE[a.id];
+    odds[a.id] = { games: ['2p', '4p'].map(c => { const per = d[c].sums[k] / d[c].seats; return per > 0 ? games(need, per) : null; }) };
+  } else if (STREAK[a.id]) {
+    odds[a.id] = { games: ['2p', '4p'].map(c => { const p = d[c].sums.wins / d[c].seats, k = STREAK[a.id]; return Math.round((1 - p ** k) / ((1 - p) * p ** k)); }) };
+  } else if (OUTSIDE[a.id]) odds[a.id] = { outside: OUTSIDE[a.id] };
+  else odds[a.id] = { p: ['2p', '4p'].map(c => +((d[c].counts[a.id] || 0) / d[c].seats).toPrecision(3)), n: d['2p'].seats + d['4p'].seats };
 }
 
 const s2 = d['2p'], s4 = d['4p'];
@@ -105,3 +114,4 @@ if (s2.x && s4.x) {
 }
 console.log('');
 console.log(rows.join('\n'));
+if (process.env.ODDS_OUT) fs.writeFileSync(process.env.ODDS_OUT, JSON.stringify({ games: s2.games + s4.games, odds }));

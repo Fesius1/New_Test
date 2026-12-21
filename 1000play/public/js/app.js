@@ -84,6 +84,7 @@ function setProfile(p) {
   const sel = $('botLevel');
   const saved = Number(localStorage.getItem('botLevel')) || 3;
   showNotices(p.notices);
+  $('quickLevel').innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === (Number(localStorage.getItem('botLevel')) || 3) ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
   sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}${l.note ? ` (${esc(l.note)})` : ''}</option>`).join('');
 }
 const LOCK = '<svg class="ic lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -113,6 +114,25 @@ function howToUnlock(item) {
     progress = `<div class="progress"><span style="width:${Math.round((100 * have) / need)}%"></span></div><span class="small muted">${Math.floor(have / div)} из ${need / div}${unit ? ' ' + unit : ''}</span>`;
   }
   return `<b>${esc(item.name)}</b> откроется за достижение «${esc(a.name)}»<div>${esc(a.desc)}</div>${progress}`;
+}
+
+/** Реальная вероятность достижения (симуляция 40 000 партий): за одну партию вдвоём / вчетвером или сколько партий нужно. */
+const pct = x => {
+  if (x >= 0.995) return 'почти всегда';
+  const v = x * 100;
+  return (v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v >= 0.1 ? v.toFixed(2) : v.toFixed(3)).replace('.', ',') + ' %';
+};
+const nf = n => (n == null ? '—' : n.toLocaleString('ru-RU'));
+function oddsHtml(o) {
+  if (!o) return '';
+  if (o.outside) return `<span class="odds" title="Зависит не от игры, а от: ${esc(o.outside)}">${esc(o.outside)}</span>`;
+  if (o.games) {
+    const [g2, g4] = o.games;
+    return `<span class="odds" title="Сколько партий в среднем нужно сыграть: вдвоём / вчетвером"><b>≈ ${nf(g2)}</b> партий вдвоём<br>${g4 ? `≈ ${nf(g4)} вчетвером` : 'только вдвоём'}</span>`;
+  }
+  const [a, b] = o.p;
+  const z = x => (x ? pct(x) : 'не выпало');
+  return `<span class="odds" title="Шанс получить за одну партию (симуляция 40 000 партий): вдвоём / вчетвером"><b>${z(a)}</b> вдвоём<br>${z(b)} вчетвером</span>`;
 }
 
 const MEDAL = ['🥇', '🥈', '🥉'];
@@ -163,6 +183,7 @@ const modals = {
       const icon = a.badge && !hidden ? `<img class="badge" src="/badges/${a.id}.webp" alt="">` : `<span class="dot" title="${RARITY[a.rarity] || ''}"></span>`;
       return `<div class="ach r-${a.rarity || 'common'} ${a.unlocked ? '' : 'locked'}">${icon}
         <div class="grow"><b>${hidden ? '???' : esc(a.name)}</b><div class="small muted">${hidden ? 'Секретное достижение' : esc(a.desc)}</div></div>
+        ${oddsHtml(a.odds)}
         ${a.unlocked ? `<button class="ghost pick${showcase.includes(a.id) ? ' on' : ''}" data-pick="${a.id}" title="На витрину рядом с именем (до трёх)">${showcase.includes(a.id) ? '★' : '☆'}</button>` : ''}</div>`;
     }).join('');
     const banner = pickBanner(s);
@@ -372,7 +393,7 @@ function renderLobby() {
   const list = app.lobby.filter(r =>
     (!q || r.name.toLowerCase().includes(q) || r.players.some(p => p.toLowerCase().includes(q))) &&
     (!free || (r.status !== 'playing' && r.players.length < r.maxPlayers)));
-  if (!app.lobby.length) box.innerHTML = '<p class="muted">Столов пока нет — создайте первый.</p>';
+  if (!app.lobby.length) box.innerHTML = '<div class="empty"><b>Свободных столов пока нет</b><p class="muted">Создайте стол и позовите родных через «Друзья» или ссылкой, а можно сразу сыграть с ботом.</p></div>';
   else if (!list.length) box.innerHTML = '<p class="muted">Ничего не найдено.</p>';
   for (const r of list) {
     const el = document.createElement('div');
@@ -393,6 +414,16 @@ $('roomSearch').oninput = renderLobby;
 $('roomFree').onchange = renderLobby;
 $('btnPause').onclick = async () => (await ask('Отложить партию? Все вернутся в лобби, а продолжить можно будет из «Моих партий» с того же места.', { ok: 'Отложить' })) &&
   emit('pauseGame').then(r => !r.ok && toast(r.error));
+
+// Быстрая игра: стол на двоих, бот выбранного уровня и сразу старт.
+$('btnQuick').onclick = async () => {
+  const level = Number($('quickLevel').value) || 3;
+  localStorage.setItem('botLevel', level);
+  for (const [ev, payload] of [['createRoom', { name: 'Быстрая игра', maxPlayers: 2 }], ['addBot', { level }], ['startGame', {}]]) {
+    const r = await emit(ev, payload);
+    if (!r.ok) return toast(r.error);
+  }
+};
 
 $('createForm').onsubmit = async e => {
   e.preventDefault();

@@ -45,12 +45,12 @@
     <b class="logo">Тысяча Благого</b>
     <span class="grow"></span>
     <a id="godLink" class="hidden" href="/godeye">God Eye</a>
-    <button class="ghost" data-open="profile">Профиль</button>
-    <button class="ghost" data-open="friends">Друзья<span id="friendsBadge" class="count hidden"></span></button>
-    <button class="ghost" data-open="leaders">Рейтинг</button>
-    <button class="ghost" data-open="settings">Оформление</button>
-    <a href="/rules" target="_blank">Правила</a>
-    <button class="ghost" id="btnLogout">Выйти</button>
+    <button class="ghost icon-btn" data-open="profile" title="Профиль"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Профиль</span></button>
+    <button class="ghost icon-btn" data-open="friends" title="Друзья"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.6 3.5 5.2"/></svg><span>Друзья</span><span id="friendsBadge" class="count hidden"></span></button>
+    <button class="ghost icon-btn" data-open="leaders" title="Рейтинг и живые медали"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></svg><span>Рейтинг</span></button>
+    <button class="ghost icon-btn" data-open="settings" title="Оформление"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="11" height="15" rx="2"/><path d="M15 6l4 1.2-3.4 13.3-7-1.8"/></svg><span>Оформление</span></button>
+    <a class="icon-btn" href="/rules" target="_blank" title="Правила с учебной партией"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></svg><span>Правила</span></a>
+    <button class="ghost icon-btn" id="btnLogout" title="Выйти"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg><span>Выйти</span></button>
   </header>
   <div class="lobby">
     <div class="stack">
@@ -78,6 +78,11 @@
         </label>
         <button class="primary">Создать стол</button>
       </form>
+      <div class="quick">
+        <h2>Быстрая игра</h2>
+        <p class="muted small">Стол на двоих с ботом, сразу в игру.</p>
+        <div class="row"><select id="quickLevel" aria-label="Уровень бота"></select><button id="btnQuick">Играть с ботом</button></div>
+      </div>
     </div>
   </div>
 </section>

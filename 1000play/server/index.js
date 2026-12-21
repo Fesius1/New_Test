@@ -22,6 +22,8 @@ const PUBLIC = path.join(config.root, 'public');
 const BACKS = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'backs', 'backs.json'), 'utf8'));
 const TABLES = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'tables', 'tables.json'), 'utf8'));
 const BADGES = new Set(fs.readdirSync(path.join(PUBLIC, 'badges')).map(f => f.replace(/\.webp$/, '')));
+// Вероятность каждого достижения по симуляции 40 000 партий (tools/ach-report.js → server/ach-odds.json).
+const ODDS = fs.existsSync(path.join(config.root, 'server', 'ach-odds.json')) ? JSON.parse(fs.readFileSync(path.join(config.root, 'server', 'ach-odds.json'), 'utf8')).odds : {};
 const SECRET = new Set(ACHIEVEMENTS.filter(a => a.secret).map(a => a.id));
 const DEFAULT_SETTINGS = { deck: 'mine', back: 'mine', table: 'felt-green', sound: true };
 const DECKS = fs.readdirSync(path.join(PUBLIC, 'decks')).filter(d => fs.existsSync(path.join(PUBLIC, 'decks', d, 'deck.json')));
@@ -100,7 +102,7 @@ function profile(user) {
     notices: notices.unseen(user.id),
     settings: { ...DEFAULT_SETTINGS, ...users.settings(user) },
     stats: stats.get(user.id),
-    achievements: ACHIEVEMENTS.map(a => ({ ...a, unlocked: has.has('ach:' + a.id), badge: BADGES.has(a.id) })),
+    achievements: ACHIEVEMENTS.map(a => ({ ...a, unlocked: has.has('ach:' + a.id), badge: BADGES.has(a.id), odds: ODDS[a.id] || null })),
     backs,
     tables,
     botLevels: BOT_LEVELS,
