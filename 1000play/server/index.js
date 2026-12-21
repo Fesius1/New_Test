@@ -13,6 +13,7 @@ import { createRooms } from './rooms.js';
 import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
 import { flairOf, cleanShowcase, cleanSubtitle, forgetFlair } from './flair.js';
 import { calendar, claim, records } from './daily.js';
+import * as C from './compete.js';
 import { myGames as gameHistory, replayFor, headToHead, yearSummary } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
 import { BOT_LEVELS } from './bot/index.js';
@@ -230,6 +231,17 @@ app.post('/api/daily/claim', api(async req => {
   return { ...r, calendar: calendar(user.id) };
 }));
 app.get('/api/records', api(async () => records()));
+const competeCall = fn => api(async req => {
+  const user = needUser(req);
+  try { return fn(user, req.body || {}) || {}; } catch (e) { if (e instanceof C.CompeteError) throw new auth.AuthError(e.message); throw e; }
+});
+app.get('/api/compete', competeCall(user => ({
+  elo: C.eloOf(user.id), season: C.seasonOf(user.id), club: C.clubOf(user.id),
+  eloTop: C.eloTop(20), seasonTop: C.seasonTop(undefined, 10), clubTop: C.clubTop(10), leagues: C.LEAGUES,
+})));
+app.post('/api/club/create', competeCall((user, b) => ({ club: C.createClub(user.id, b.name) })));
+app.post('/api/club/join', competeCall((user, b) => ({ club: C.joinClub(user.id, b.code) })));
+app.post('/api/club/leave', competeCall(user => { C.leaveClub(user.id); return { club: null }; }));
 app.get('/api/history', api(async req => ({ games: gameHistory(needUser(req).id, 30) })));
 app.get('/api/h2h', api(async req => ({ opponents: headToHead(needUser(req).id) })));
 app.get('/api/year/:year', api(async req => yearSummary(needUser(req).id, Number(req.params.year) || new Date().getFullYear())));
@@ -262,5 +274,7 @@ io.use((socket, next) => {
 io.on('connection', socket => rooms.attach(socket, socket.data.user));
 
 updateMedals();
+C.awardLastSeason();
+setInterval(() => C.awardLastSeason(), 3600e3).unref();
 server.listen(config.port, () => console.log(`1000play слушает :${config.port}`));
 startBot({ token: config.telegramToken, url: config.publicUrl });

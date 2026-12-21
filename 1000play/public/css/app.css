@@ -523,3 +523,40 @@ input[type="checkbox"] { flex: none !important; }
 .year-months i { width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--brass); }
 .year-months small { font-size: .62rem; color: var(--muted); }
 .year-facts { margin: 0; padding-left: 1.1rem; line-height: 1.6; }
+
+/* Лиги, сезон, клубы */
+.league { display: inline-block; padding: .05rem .45rem; border-radius: 999px; font-size: .72rem; font-weight: 600; margin: 0 .35rem; }
+.l-bronze { background: rgba(192, 122, 67, .3); color: #f1c39a; }
+.l-silver { background: rgba(196, 204, 216, .25); color: #e6ebf2; }
+.l-gold { background: rgba(227, 179, 65, .3); color: #f5d77e; }
+.l-platinum { background: rgba(120, 200, 210, .25); color: #c6f0f4; }
+.l-diamond { background: rgba(150, 170, 255, .3); color: #dfe5ff; }
+.rank-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.rank-list { margin: 0; padding-left: 1.3rem; }
+.rank-list li { padding: .25rem 0; }
+.rank-list li > * { vertical-align: middle; }
+.rank-list li { display: list-item; }
+.rank-list li span.grow { display: inline-block; min-width: 6rem; }
+.compete { margin-bottom: 1rem; }
+.compete-row { display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; margin-bottom: .7rem; }
+.compete-row > div { display: flex; flex-direction: column; gap: .15rem; }
+.compete-row b { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.club { padding: .6rem .7rem; border: 1px solid var(--brass-line); border-radius: 12px; display: flex; flex-direction: column; gap: .45rem; }
+.club .code { letter-spacing: .08em; color: #f0d68a; }
+/* Кубок */
+.cup-list { display: flex; flex-direction: column; gap: .6rem; margin: .6rem 0; }
+.cup { padding: .55rem .65rem; border: 1px solid var(--brass-line); border-radius: 12px; display: flex; flex-direction: column; gap: .4rem; }
+.cup.done { opacity: .75; }
+.bracket { display: flex; gap: .6rem; overflow-x: auto; }
+.b-round { display: flex; flex-direction: column; justify-content: space-around; gap: .4rem; min-width: 7.5rem; }
+.b-match { display: flex; flex-direction: column; border: 1px solid var(--brass-line); border-radius: 8px; font-size: .8rem; }
+.b-match span { padding: .2rem .45rem; min-height: 1.4rem; }
+.b-match span + span { border-top: 1px solid var(--brass-line); }
+.b-match .w { color: #f0d68a; font-weight: 700; }
+.b-match.mine { border-color: var(--brass); }
+#cupForm input[name=name] { flex: 1 1 10rem; }
+.rank-list { list-style: none; padding: 0; counter-reset: rk; }
+.rank-list li { display: flex; align-items: center; gap: .5rem; counter-increment: rk; }
+.rank-list li::before { content: counter(rk) '.'; width: 1.4rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rank-list li b { font-variant-numeric: tabular-nums; min-width: 2.5rem; text-align: right; }
+.rank-list li .league { margin: 0; }

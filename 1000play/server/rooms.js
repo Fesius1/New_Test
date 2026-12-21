@@ -8,6 +8,8 @@ import { updateRecords, records, RECORDS } from './daily.js';
 import { PERSONAS, personaById, personaFor, lineFor } from './bot/personas.js';
 import { CAMPAIGN, soloOf, soloResult } from './solo.js';
 import { frame, saveGame } from './history.js';
+import * as C from './compete.js';
+import { unlocks } from './db.js';
 import { flairOf, forgetFlair } from './flair.js';
 import * as F from './friends.js';
 import { resetAvatar } from './avatars.js';
@@ -192,6 +194,31 @@ export function createRooms(io) {
     if (g.finished && !room.recorded) {
       room.recorded = true;
       room.lastReplay = saveGame(room, seat => userIdOf(g, seat));
+      // Эло, лиги, сезон, кубок.
+      const tell = (userId, text) => io.to('user:' + userId).emit('notice', { text });
+      const live = g.players.map((p, i) => ({ userId: userIdOf(g, i), level: p.level, total: p.total, out: p.out })).filter(p => !p.out);
+      if (live.some(p => p.userId)) {
+        for (const r of C.rateGame(live)) {
+          const d = r.after - r.before;
+          tell(r.userId, `Рейтинг: ${r.after} (${d >= 0 ? '+' : ''}${d})${r.promoted ? ` — новая лига: ${r.promoted.name}!` : ''}`);
+          if (r.league.id === 'diamond' && unlocks.add(r.userId, 'ach:league_diamond')) io.to('user:' + r.userId).emit('unlocked', { id: 'league_diamond', name: 'Алмазная лига', desc: 'Подняться в алмазную лигу (Эло 1700+)' });
+          forgetFlair(r.userId);
+        }
+      }
+      g.players.forEach((p, i) => {
+        const u = userIdOf(g, i);
+        if (!u) return;
+        const s = C.seasonGame(u, g.winners.includes(i), g.track?.[i]?.kantrame || 0);
+        for (const a of s.unlocked) io.to('user:' + u).emit('unlocked', a.achievement);
+      });
+      if (room.mode?.kind === 'cup') {
+        const w = g.winners.length === 1 ? userIdOf(g, g.winners[0]) : null;
+        if (w) {
+          const r = C.cupResult(room.mode, w);
+          for (const n of r.notes) tell(n.userId, n.text);
+          for (const a of r.unlocked) io.to('user:' + a.userId).emit('unlocked', a.achievement);
+        }
+      }
       room.replay = [];
       // Одиночная игра (кампания, лестница): прогресс и уведомление.
       if (room.mode) {
@@ -269,6 +296,8 @@ export function createRooms(io) {
     }
   }
 
+  const compete = fn => { try { return fn(); } catch (e) { if (e instanceof C.CompeteError) fail(e.message); throw e; } };
+
   function startSolo(user, mode, name, bots, target, chaos) {
     if (roomOfUser(user.id)) fail('Сначала выйдите из-за текущего стола или отложите партию');
     const room = {
@@ -324,6 +353,7 @@ export function createRooms(io) {
 
     joinRoom(user, { roomId } = {}) {
       const room = rooms.get(roomId) || fail('Стол не найден');
+      if (room.mode?.kind === 'cup' && !isMember(room, user.id) && C.myMatch(user.id, room.mode.cupId)?.index !== room.mode.index) fail('Это матч кубка для двух участников');
       const cur = roomOfUser(user.id);
       if (cur && cur !== room) fail('Сначала выйдите из-за текущего стола или отложите партию');
       if (room.paused) fail('Партия отложена — её можно продолжить из «Моих партий»');
@@ -366,6 +396,30 @@ export function createRooms(io) {
     },
 
     solo(user) { return soloOf(user.id); },
+
+    // ---------- кубок ----------
+    cups(user) { return { cups: compete(() => C.cupsFor(user.id)) }; },
+    cupCreate(user, p = {}) { return { cup: compete(() => C.createCup(user.id, p)) }; },
+    cupJoin(user, { id } = {}) { return { cup: compete(() => C.joinCup(user.id, Number(id))) }; },
+    cupLeave(user, { id } = {}) { return { cup: compete(() => C.leaveCup(user.id, Number(id))) }; },
+    /** Матч кубка: если соперник уже создал стол — сесть к нему, иначе создать стол на двоих и позвать его. */
+    cupPlay(user, { id } = {}) {
+      const m = compete(() => C.myMatch(user.id, Number(id)));
+      if (roomOfUser(user.id)) fail('Сначала выйдите из-за текущего стола');
+      const same = [...rooms.values()].find(r => r.mode?.kind === 'cup' && r.mode.cupId === m.cupId && r.mode.round === m.round && r.mode.index === m.index && !r.game);
+      if (same) return actions.joinRoom(user, { roomId: same.id }) || { roomId: same.id };
+      const room = {
+        id: uid(), name: m.name, hostId: memberId(user.id), maxPlayers: 2,
+        members: [{ id: memberId(user.id), name: user.login, bot: false }],
+        game: null, chat: [], created: Date.now(), recorded: false, target: 500, chaos: false,
+        mode: { kind: 'cup', cupId: m.cupId, round: m.round, index: m.index },
+      };
+      rooms.set(room.id, room);
+      active.set(user.id, room.id);
+      if (online.has(m.opponent)) io.to('user:' + m.opponent).emit('invite', { from: user.login, roomId: room.id, roomName: room.name });
+      push(room);
+      return { roomId: room.id };
+    },
 
     /** Кампания «Путь к Тысяче»: стол с персонажами этапа и сразу партия. */
     playCampaign(user, { stage } = {}) {

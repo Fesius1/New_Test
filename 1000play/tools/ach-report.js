@@ -30,7 +30,7 @@ const OUTSIDE = {
   night_owl: 'время суток', week: 'календарь', t_lodger: 'календарь', t_tea: 'календарь', t_dacha: 'календарь',
   t_summer: 'календарь', t_newyear: 'календарь', t_veteran: 'календарь', t_cabinetmaker: 'время за столом',
   t_gentleman: 'время за столом', t_fellow: 'живые соперники', big_table: 'стол на 6+', full_table: 'стол на 8',
-  bridge_twice: 'боты так не ходят', login_7: 'календарь', login_30: 'календарь', day_record: 'соперники', chaos_win: 'режим «Хаос»', fast_win: 'партия до 500', ladder_top: 'одиночная игра', campaign_half: 'одиночная игра', campaign_done: 'одиночная игра',
+  bridge_twice: 'боты так не ходят', login_7: 'календарь', login_30: 'календарь', day_record: 'соперники', chaos_win: 'режим «Хаос»', fast_win: 'партия до 500', ladder_top: 'одиночная игра', campaign_half: 'одиночная игра', campaign_done: 'одиночная игра', season_full: 'соперники', season_champion: 'соперники', cup_winner: 'соперники', league_diamond: 'соперники',
 };
 
 const fmtP = (x, n) => {

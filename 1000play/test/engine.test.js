@@ -206,9 +206,9 @@ test('достижения: реестр и прогон партии ботов
   process.env.DATA_DIR = (await import('node:fs')).mkdtempSync(path.join(os.tmpdir(), '1000play-test-'));
   const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
   const { users, unlocks, stats } = await import('../server/db.js');
-  assert.equal(ACHIEVEMENTS.length, 167);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 167);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 167);
+  assert.equal(ACHIEVEMENTS.length, 171);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 171);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 171);
   const u = users.create('Тестер', 'x');
   const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }]);
   while (!g.finished) {
@@ -644,4 +644,40 @@ test('история: партия записывается каждому че�
   const y = yearSummary(a.id, new Date().getFullYear());
   assert.equal(y.games, 1);
   assert.equal(y.favorite.login, 'ИсторияБ');
+});
+
+test('соревнования: Эло растёт у победителя, бот не меняется, лиги; сезон; клуб; кубок на 4 доходит до чемпиона', async () => {
+  const C = await import('../server/compete.js');
+  const { users, unlocks } = await import('../server/db.js');
+  const [a, b, c, d] = ['ЭлоА', 'ЭлоБ', 'ЭлоВ', 'ЭлоГ'].map(n => users.create(n, 'x'));
+  const r = C.rateGame([{ userId: a.id, total: 1000 }, { userId: b.id, total: 600 }, { userId: null, level: 3, total: 700 }]);
+  const ra = r.find(x => x.userId === a.id), rb = r.find(x => x.userId === b.id);
+  assert.ok(ra.after > 1200 && rb.after < 1200, 'победитель вверх, проигравший вниз');
+  assert.equal(C.leagueOf(1750).id, 'diamond');
+  assert.equal(C.leagueOf(1000).id, 'bronze');
+  // сезон
+  const s1 = C.seasonGame(a.id, true, 1, '2027-03');
+  assert.equal(s1.points, 4);
+  for (let i = 0; i < 30; i++) C.seasonGame(a.id, true, 0, '2027-03');
+  assert.equal(C.seasonOf(a.id, '2027-03').level, 9);
+  // клуб
+  const club = C.createClub(a.id, 'Благие');
+  assert.ok(club.code.length === 8);
+  assert.throws(() => C.createClub(a.id, 'Второй'), /уже в клубе/);
+  C.joinClub(b.id, club.code.toLowerCase());
+  assert.equal(C.clubOf(a.id).members.length, 2);
+  C.leaveClub(b.id);
+  assert.equal(C.clubOf(b.id), null);
+  // кубок
+  const cup = C.createCup(a.id, { name: 'Кубок теста', size: 4 });
+  for (const u of [b, c, d]) C.joinCup(u.id, cup.id);
+  let view = C.cupsFor(a.id).find(x => x.id === cup.id);
+  assert.equal(view.status, 'running');
+  for (const m of view.rounds[0]) C.cupResult({ cupId: cup.id, round: 0, index: view.rounds[0].indexOf(m) }, m.a);
+  view = C.cupsFor(a.id).find(x => x.id === cup.id);
+  const fin = view.rounds[1][0];
+  C.cupResult({ cupId: cup.id, round: 1, index: 0 }, fin.b);
+  view = C.cupsFor(a.id).find(x => x.id === cup.id);
+  assert.equal(view.status, 'done');
+  assert.ok(unlocks.list(fin.b).some(x => x.item === 'ach:cup_winner'));
 });

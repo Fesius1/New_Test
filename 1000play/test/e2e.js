@@ -172,9 +172,9 @@ await check('вход/выход: неверный пароль, сессия, �
   assert.equal((await x.api('/api/me')).user, null);
 });
 
-await check('личный кабинет: профиль, статистика, 167 достижений, колоды/рубашки/столы', async () => {
+await check('личный кабинет: профиль, статистика, 171 достижение, колоды/рубашки/столы', async () => {
   const p = await A.api('/api/me');
-  assert.equal(p.achievements.length, 167);
+  assert.equal(p.achievements.length, 171);
   assert.ok(p.decks.some(d => d.id === 'russian') && p.decks.some(d => d.id === 'mine'));
   assert.equal(p.settings.deck, 'mine', 'колода игрока — по умолчанию');
   assert.ok(p.backs.length >= 50 && p.tables.length === 15);
@@ -261,6 +261,22 @@ await check('одиночная игра: кампания открываетс�
   assert.ok(del.ok, del.error);
 });
 
+await check('клуб и кубок: создание, вступление по коду, набор в кубок и выход', async () => {
+  const club = await A.api('/api/club/create', { name: 'Благие e2e' });
+  assert.ok(club.ok, club.error);
+  const joined = await B.api('/api/club/join', { code: club.club.code });
+  assert.ok(joined.ok && joined.club.members.length === 2);
+  const comp = await A.api('/api/compete');
+  assert.ok(comp.ok && comp.club.name === 'Благие e2e' && comp.season && comp.elo);
+  const cup = await A.emit('cupCreate', { name: 'Кубок e2e', size: 4, clubOnly: true });
+  assert.ok(cup.ok, cup.error);
+  assert.equal((await C.emit('cupJoin', { id: cup.cup.id })).ok, false, 'не член клуба — нельзя');
+  assert.ok((await B.emit('cupJoin', { id: cup.cup.id })).ok);
+  assert.ok((await B.emit('cupLeave', { id: cup.cup.id })).ok);
+  assert.ok((await A.emit('cupLeave', { id: cup.cup.id })).ok, 'создатель отменяет кубок');
+  assert.ok((await B.api('/api/club/leave', {})).ok);
+});
+
 let roomId;
 await check('лобби: создание стола, он виден другим, вход, заполненный стол, выход и возврат', async () => {
   const r = await A.emit('createRoom', { name: 'Проверка e2e', maxPlayers: 3 });
@@ -333,6 +349,8 @@ await check('после партии: статистика, достижения
   const rp = await A.api('/api/replay/' + hist.games[0].replay_id);
   assert.ok(rp.ok && rp.replay.frames.length > 10, 'реплей записан');
   assert.equal((await A.api('/api/h2h')).opponents[0].login, B.login, 'личные встречи');
+  const comp = await A.api('/api/compete');
+  assert.ok(comp.elo.games === 1 && comp.season.games === 1, 'Эло и сезон после партии');
   const lb = await A.api('/api/leaderboard');
   assert.ok(lb.leaderboard.some(x => x.login === A.login));
 });

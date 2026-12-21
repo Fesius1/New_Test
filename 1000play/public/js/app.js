@@ -220,6 +220,7 @@ const modals = {
         <div><b>${s.round_wins ?? 0}</b>раундов закрыто</div><div><b>${s.kantrame ?? 0}</b>кантраме</div>
         <div><b>${s.points ?? 0}</b>очков всего</div><div><b>${s.best_game ?? '—'}</b>лучшая партия</div>
       </div>
+      <div id="competeBox" class="compete"></div>
       <div class="row wrap" style="margin:.2rem 0 1rem"><button id="btnYear">Итоги ${new Date().getFullYear()} года</button></div>
       <h3>Личные встречи</h3><div id="h2hList" class="h2h"><p class="small muted">Загрузка…</p></div>
       <h3 style="margin-top:1rem">История партий</h3><div id="historyList" class="history"><p class="small muted">Загрузка…</p></div>
@@ -227,6 +228,7 @@ const modals = {
       <p class="small muted">★ — достижения на витрине рядом с вашим именем (до трёх). Если не выбрать, показываются самые редкие.</p>${ach}
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`);
     $('btnYear').onclick = () => modals.year(new Date().getFullYear());
+    renderCompete();
     api('/api/h2h').then(r => {
       const list = (r.opponents || []).slice(0, 10);
       $('h2hList').innerHTML = list.length ? list.map(o => `<div class="h2h-row"><span class="grow">${esc(o.login)}</span><b class="score">${o.wins} : ${o.losses}</b><span class="small muted">${o.games} ${plural(o.games, 'партия', 'партии', 'партий')}</span></div>`).join('')
@@ -319,7 +321,17 @@ const modals = {
     const rows = (r.leaderboard || []).map((x, i) => `<tr><td>${i + 1}. ${playerHtml(x.login, x.flair, 's')}</td><td>${x.wins}</td><td>${x.games}</td><td>${x.round_wins}</td><td>${x.points}</td></tr>`).join('');
     const board = (r.medals || []).map(n => `<div class="nom"><b>${esc(n.name)}</b><span class="small muted">${esc(n.unit)}</span>
       ${n.holders.length ? n.holders.map(h => `<div class="medal ${MEDAL_CLASS[h.place]}">${medalIcon(n.id, h.place)} ${esc(h.login)} <span class="small muted">${h.value}</span></div>`).join('') : '<div class="small muted">свободно</div>'}</div>`).join('');
+    const c = await api('/api/compete');
+    const lg = id => `<span class="league l-${id}">${esc((c.leagues || []).find(l => l.id === id)?.name || '')}</span>`;
+    const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+    const season = c.season ? `${MONTHS[Number(c.season.season.slice(5)) - 1]} ${c.season.season.slice(0, 4)}` : '';
     openModal(`<h2>Рейтинг</h2>
+      <div class="rank-cols">
+        <section><h3>Лиги · Эло</h3>${(c.eloTop || []).length ? `<ol class="rank-list">${c.eloTop.map(r => `<li><span class="grow">${esc(r.login)}</span>${lg(r.league.id)}<b>${r.elo}</b></li>`).join('')}</ol>` : '<p class="small muted">Рейтинг появится после первых партий.</p>'}</section>
+        <section><h3>Сезон: ${season}</h3>${(c.seasonTop || []).length ? `<ol class="rank-list">${c.seasonTop.map(r => `<li><span class="grow">${esc(r.login)}</span><b>${r.points}</b><span class="small muted">${r.games} п.</span></li>`).join('')}</ol>` : '<p class="small muted">В этом месяце ещё никто не играл.</p>'}
+          <p class="small muted">Победа — 3 очка, партия — 1, кантраме — +1. Победитель месяца — «Чемпион сезона».</p></section>
+        <section><h3>Клубы</h3>${(c.clubTop || []).length ? `<ol class="rank-list">${c.clubTop.map(r => `<li><span class="grow">${esc(r.name)}</span><b>${r.points}</b><span class="small muted">${r.members} чел.</span></li>`).join('')}</ol>` : '<p class="small muted">Клубов пока нет: создайте свой в профиле.</p>'}</section>
+      </div>
       <h3>Живые медали</h3><p class="small muted">Медаль принадлежит тому, кто держит рекорд сейчас. Побьёте рекорд, и она перейдёт к вам.</p>
       <div class="noms">${board}</div>
       <h3>Таблица</h3><table class="grid"><tr><th>Игрок</th><th>Победы</th><th>Партии</th><th>Раунды</th><th>Очки</th></tr>${rows || '<tr><td colspan="5">Пока никого</td></tr>'}</table>
@@ -478,6 +490,32 @@ $('btnPause').onclick = async () => (await ask('Отложить партию? �
   emit('pauseGame').then(r => !r.ok && toast(r.error));
 
 // ---------- награда дня и рекорды дня ----------
+/** Профиль: лига, сезон и клуб. */
+async function renderCompete() {
+  const box = $('competeBox');
+  if (!box) return;
+  const c = await api('/api/compete');
+  if (!c.ok) return;
+  const s = c.season;
+  const club = c.club;
+  box.innerHTML = `<div class="compete-row">
+      <div><span class="small muted">Рейтинг</span><b>${c.elo.games ? c.elo.elo : '—'}</b><span class="league l-${c.elo.league.id}">${esc(c.elo.league.name)}</span></div>
+      <div class="grow"><span class="small muted">Сезон · уровень ${s.level} из 10</span>
+        <div class="xpbar"><span style="width:${Math.min(100, s.points)}%"></span></div><span class="small muted">${s.points} очков сезона · ${s.games} партий</span></div>
+    </div>
+    <div class="club">${club ? `<div class="row wrap"><b class="grow">Клуб «${esc(club.name)}»</b><span class="small muted">код: <b class="code">${esc(club.code)}</b></span><button id="clubLeave" class="ghost danger">Выйти</button></div>
+      <div class="small muted">Очки клуба в этом сезоне: <b>${club.points}</b> · ${club.members.map(m => `${esc(m.login)} (${m.season})`).join(', ')}</div>`
+      : `<div class="row wrap"><b class="grow">Семейный клуб</b></div>
+      <div class="row wrap"><input id="clubName" placeholder="Название нового клуба" maxlength="30"><button id="clubCreate">Создать</button></div>
+      <div class="row wrap"><input id="clubCode" placeholder="Код клуба" maxlength="8"><button id="clubJoin">Вступить</button></div>`}</div>`;
+  const reload = r => { if (!r.ok) return toast(r.error); renderCompete(); };
+  if (club) $('clubLeave').onclick = async () => (await ask(`Выйти из клуба «${club.name}»?`, { ok: 'Выйти' })) && reload(await api('/api/club/leave', {}));
+  else {
+    $('clubCreate').onclick = async () => reload(await api('/api/club/create', { name: $('clubName').value }));
+    $('clubJoin').onclick = async () => reload(await api('/api/club/join', { code: $('clubCode').value }));
+  }
+}
+
 function renderDaily(c) {
   if (!c) return;
   app.calendar = c;
@@ -527,6 +565,40 @@ async function loadSolo() {
     b.onclick = async () => { const r = await emit('playCampaign', { stage: Number(b.dataset.stage) }); if (!r.ok) toast(r.error); };
   });
 }
+// ---------- кубок ----------
+async function loadCups() {
+  const r = await emit('cups');
+  if (!r.ok) return;
+  const box = $('cupList');
+  box.innerHTML = r.cups.length ? r.cups.map(c => {
+    const round = c.rounds[c.rounds.length - 1] || [];
+    const myMatch = c.status === 'running' && round.some(m => m.mine && !m.winner);
+    return `<div class="cup ${c.status}"><div class="row wrap"><b class="grow">${esc(c.name)}</b>
+      <span class="small muted">${c.status === 'open' ? `набор ${c.players.length}/${c.size}` : c.status === 'running' ? 'идёт' : `победитель: ${esc(c.champion)}`}</span>
+      ${c.status === 'open' && !c.joined ? `<button data-cup="join" data-id="${c.id}">Вступить</button>` : ''}
+      ${c.status === 'open' && c.joined ? `<button data-cup="leave" data-id="${c.id}" class="ghost">${c.owner ? 'Отменить' : 'Выйти'}</button>` : ''}
+      ${myMatch ? `<button data-cup="play" data-id="${c.id}" class="primary">Играть матч</button>` : ''}</div>
+      ${c.rounds.length ? `<div class="bracket">${c.rounds.map(rd => `<div class="b-round">${rd.map(m => `<div class="b-match${m.mine ? ' mine' : ''}"><span class="${m.winner && m.winner === m.a ? 'w' : ''}">${esc(m.aLogin)}</span><span class="${m.winner && m.winner === m.b ? 'w' : ''}">${esc(m.bLogin)}</span></div>`).join('')}</div>`).join('')}</div>`
+        : `<div class="small muted">${c.players.map(p => esc(p.login)).join(', ')}</div>`}</div>`;
+  }).join('') : '<p class="small muted">Кубков пока нет — создайте первый и позовите родных.</p>';
+  box.querySelectorAll('[data-cup]').forEach(b => {
+    b.onclick = async () => {
+      const ev = { join: 'cupJoin', leave: 'cupLeave', play: 'cupPlay' }[b.dataset.cup];
+      const x = await emit(ev, { id: Number(b.dataset.id) });
+      if (!x.ok) return toast(x.error);
+      if (b.dataset.cup !== 'play') loadCups();
+    };
+  });
+}
+$('cupForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  const r = await emit('cupCreate', { name: f.name.value, size: Number(f.size.value), clubOnly: f.clubOnly.checked });
+  if (!r.ok) return toast(r.error);
+  f.name.value = '';
+  loadCups();
+};
+
 $('btnLadder').onclick = async () => { const r = await emit('playLadder'); if (!r.ok) toast(r.error); };
 
 const loadRecords = () => api('/api/records').then(r => r.ok && renderRecords(r));
@@ -698,6 +770,7 @@ function onRoom(room, reason) {
     show('scrLobby');
     renderLobby();
     loadSolo();
+    loadCups();
     return;
   }
   if (!wasIn) app.chatSeen = room.chat.length;
@@ -724,6 +797,7 @@ function connect() {
     emit('friends').then(r => { if (r.ok) { app.friends = r; updateFriendsBadge(); } });
     loadRecords();
     loadSolo();
+    loadCups();
     if (!app.room) show('scrLobby');
     const roomId = new URLSearchParams(location.search).get('room');
     if (roomId) {

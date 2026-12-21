@@ -66,6 +66,17 @@
         </div>
         <div id="roomList" class="room-list" style="margin-top:.6rem"></div>
       </div>
+      <div class="panel cups">
+        <div class="row"><h2 class="grow" style="margin:0">Кубок семьи</h2></div>
+        <p class="small muted">Сетка на 4 или 8 игроков, матчи один на один до 500. Победитель проходит дальше сам.</p>
+        <div id="cupList" class="cup-list"></div>
+        <form id="cupForm" class="row wrap">
+          <input name="name" maxlength="30" placeholder="Название кубка">
+          <select name="size" aria-label="Участников"><option value="4">4 игрока</option><option value="8">8 игроков</option></select>
+          <label class="row small"><input type="checkbox" name="clubOnly"> только мой клуб</label>
+          <button class="primary">Создать кубок</button>
+        </form>
+      </div>
       <div class="panel solo">
         <h2>Одиночная игра</h2>
         <div class="ladder">
