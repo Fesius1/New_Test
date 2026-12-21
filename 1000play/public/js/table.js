@@ -13,6 +13,8 @@ const $ = id => document.getElementById(id);
 export const albumKey = c => (c.joker ? (c.color === 'red' ? 'JR' : 'JB') : c.suit + c.rank);
 
 export function createTable({ emit, toast, openModal, levels, album = () => ({}) }) {
+  /** Золотая карта этой раздачи: взята из колоды, светится везде — в руке, на мосту и в выкладках. */
+  const isGold = c => (st()?.goldTaken || []).includes(c.id);
   const ui = {
     room: null,
     g: null,
@@ -298,6 +300,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     box.classList.toggle('can', canTake);
     s.bridge.forEach((c, i) => {
       const el = cardEl(c);
+      if (isGold(c)) el.classList.add('gold');
       const row = Math.floor(i / cols);
       const k = i % cols;
       const leftward = row % 2 === 0;
@@ -364,6 +367,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       el.dataset.drop = `meld:${m.id}`;
       for (const s of m.slots) {
         const c = cardEl(s.card, { as: s.card.joker ? s.as : null });
+        if (isGold(s.card)) c.classList.add('gold');
         if (s.card.joker) {
           c.classList.add('joker-slot');
           c.dataset.drop = `joker:${m.id}:${s.card.id}`;
@@ -401,6 +405,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       row.className = 'cards';
       for (const s of (choice ? choice.slots : cards.map(card => ({ card })))) {
         const c = cardEl(s.card, { as: s.card.joker ? s.as : null });
+        if (isGold(s.card)) c.classList.add('gold');
         c.addEventListener('pointerdown', e => startPress(e, [s.card.id], 'stage'));
         row.appendChild(c);
       }
@@ -458,7 +463,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     for (const c of cards) {
       const el = cardEl(c);
       if (ui.selected.has(c.id)) el.classList.add('sel');
-      if ((st().goldTaken || []).includes(c.id)) { el.classList.add('gold'); el.title = 'Золотая карта'; }
+      if (isGold(c)) { el.classList.add('gold'); el.title = 'Золотая карта'; }
       if (ui.newIds.has(c.id)) { el.classList.add('new'); el.title = 'Только что взята'; }
       el.addEventListener('pointerdown', e => startPress(e, dragIds(c.id), 'hand'));
       box.appendChild(el);
