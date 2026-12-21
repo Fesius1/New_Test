@@ -367,3 +367,15 @@ test('добор из моста и отмена действий в свой х
   assert.equal(g.state.melds.length, 0);
   assert.ok(g.state.hands[seat].some(x => x.id === '1S5'));
 });
+
+test('партия, сохранённая старой версией, загружается и играется дальше', () => {
+  const g = game2();
+  const old = JSON.parse(JSON.stringify(g));
+  delete old.state.undo; delete old.state.fromBridge; delete old.state.reshuffles;
+  E.migrate(old);
+  assert.equal(E.canUndo(old), false);
+  assert.ok(E.view(old, 0).state);
+  const { seat, id } = cur(old);
+  E.discard(old, id, old.state.hands[seat][0].id);
+  assert.equal(old.state.phase, 'draw');
+});

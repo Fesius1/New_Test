@@ -16,7 +16,7 @@ const fail = m => { throw new RoomError(m); };
 
 export function createRooms(io) {
   /** @type {Map<string, any>} */
-  const rooms = new Map(roomStore.all().map(r => [r.id, r]));
+  const rooms = new Map(roomStore.all().map(r => { E.migrate(r.game); return [r.id, r]; }));
   const botTimers = new Map();
   const online = new Map(); // userId -> число сокетов
 
@@ -413,7 +413,9 @@ export function createRooms(io) {
     socket.emit('myGames', myGames(user.id));
     const room = roomOfUser(user.id);
     // При переподключении клиент должен узнать, что его уже нет за прежним столом (например, заменили ботом).
-    if (room) push(room); else socket.emit('room', null);
+    // Ошибка в одном столе не должна ронять весь сервер.
+    try { if (room) push(room); else socket.emit('room', null); }
+    catch (e) { console.error('[стол]', room?.id, e); socket.emit('room', null); }
 
     for (const [name, fn] of Object.entries(actions)) socket.on(name, wrap(p => fn(user, p)));
     if (isAdmin(user)) {

@@ -164,6 +164,23 @@ function withUndo(game, fn) {
   return result;
 }
 
+/**
+ * Приведение сохранённой партии к текущему формату (столы, сохранённые старой версией сервера).
+ * Вызывается при загрузке столов из базы.
+ */
+export function migrate(game) {
+  if (!game) return game;
+  game.events ??= [];
+  const st = game.state;
+  if (st) {
+    st.undo ??= [];
+    st.turnInfo ??= { drew: null, newMelds: 0, adds: 0, meldValue: 0 };
+    st.fromBridge ??= game.players.map(() => []);
+    st.reshuffles ??= 0;
+  }
+  return game;
+}
+
 /** Можно ли сейчас что-то отменить (и пока нельзя засчитывать события хода). */
 export const canUndo = game => !!game.state && !game.state.roundOver && game.state.undo.length > 0;
 
