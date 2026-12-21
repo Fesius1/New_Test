@@ -328,6 +328,11 @@ await check('после партии: статистика, достижения
   const got = pa.achievements.filter(a => a.unlocked).map(a => a.id);
   assert.ok(got.includes('first_open'), 'Открытие: ' + got.join(','));
   assert.ok(A.unlocked.includes('first_open'), 'пришло уведомление');
+  const hist = await A.api('/api/history');
+  assert.equal(hist.games.length, 1, 'партия в истории');
+  const rp = await A.api('/api/replay/' + hist.games[0].replay_id);
+  assert.ok(rp.ok && rp.replay.frames.length > 10, 'реплей записан');
+  assert.equal((await A.api('/api/h2h')).opponents[0].login, B.login, 'личные встречи');
   const lb = await A.api('/api/leaderboard');
   assert.ok(lb.leaderboard.some(x => x.login === A.login));
 });

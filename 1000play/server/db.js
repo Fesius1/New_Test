@@ -206,7 +206,8 @@ export const history = {
 };
 
 export const roomStore = {
-  save: room => q.saveRoom.run(room.id, JSON.stringify(room)),
+  // Кадры реплея в сохранение стола не пишутся: стол сохраняется на каждом ходу, а кадры растут всю партию.
+  save: room => q.saveRoom.run(room.id, JSON.stringify(room, (k, v) => (k === 'replay' || k === 'replayKey' ? undefined : v))),
   delete: id => q.deleteRoom.run(id),
   all: () => q.allRooms.all().map(r => JSON.parse(r.data)),
 };

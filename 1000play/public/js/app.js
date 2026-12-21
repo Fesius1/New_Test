@@ -5,6 +5,7 @@ import { createTable, esc } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
 import { playerHtml, avatarHtml, showcaseHtml, setArt } from './flair.js';
+import { mountReplay } from './replay.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['scrAuth', 'scrLobby', 'scrWait', 'scrGame'];
@@ -219,9 +220,26 @@ const modals = {
         <div><b>${s.round_wins ?? 0}</b>раундов закрыто</div><div><b>${s.kantrame ?? 0}</b>кантраме</div>
         <div><b>${s.points ?? 0}</b>очков всего</div><div><b>${s.best_game ?? '—'}</b>лучшая партия</div>
       </div>
-      <h3>Достижения ${got}/${p.achievements.length}</h3>
+      <div class="row wrap" style="margin:.2rem 0 1rem"><button id="btnYear">Итоги ${new Date().getFullYear()} года</button></div>
+      <h3>Личные встречи</h3><div id="h2hList" class="h2h"><p class="small muted">Загрузка…</p></div>
+      <h3 style="margin-top:1rem">История партий</h3><div id="historyList" class="history"><p class="small muted">Загрузка…</p></div>
+      <h3 style="margin-top:1rem">Достижения ${got}/${p.achievements.length}</h3>
       <p class="small muted">★ — достижения на витрине рядом с вашим именем (до трёх). Если не выбрать, показываются самые редкие.</p>${ach}
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`);
+    $('btnYear').onclick = () => modals.year(new Date().getFullYear());
+    api('/api/h2h').then(r => {
+      const list = (r.opponents || []).slice(0, 10);
+      $('h2hList').innerHTML = list.length ? list.map(o => `<div class="h2h-row"><span class="grow">${esc(o.login)}</span><b class="score">${o.wins} : ${o.losses}</b><span class="small muted">${o.games} ${plural(o.games, 'партия', 'партии', 'партий')}</span></div>`).join('')
+        : '<p class="small muted">Сыграйте с живыми соперниками — здесь появится счёт против каждого.</p>';
+    });
+    api('/api/history').then(r => {
+      const list = (r.games || []).slice(0, 12);
+      $('historyList').innerHTML = list.length ? list.map(g => `<div class="h-row ${g.won ? 'won' : ''}"><span class="when small muted">${new Date(g.finished_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</span>
+        <span class="grow"><b>${esc(g.room)}</b><span class="small muted"> · ${g.players.map(x => esc(x.name)).join(', ')}</span></span>
+        <b class="score">${g.won ? 'победа' : g.total}</b>${g.replay_id ? `<button data-replay="${g.replay_id}" class="ghost">Смотреть</button>` : ''}</div>`).join('')
+        : '<p class="small muted">Пока нет законченных партий.</p>';
+      $('historyList').querySelectorAll('[data-replay]').forEach(b => { b.onclick = () => modals.replay(Number(b.dataset.replay)); });
+    });
     $('subtitleSel').onchange = async e => { await saveSettings({ subtitle: e.target.value }); modals.profile(); };
     $('modalBody').querySelectorAll('[data-ava]').forEach(b => {
       const av = (p.avatars || []).find(a => a.id === b.dataset.ava);
@@ -252,10 +270,47 @@ const modals = {
     });
   },
 
+  async replay(id) {
+    const r = await api('/api/replay/' + id);
+    if (!r.ok) return toast(r.error);
+    openModal('<div id="rpHost"></div>', {}, 'replay');
+    $('modal').querySelector('.panel').classList.add('wide');
+    const stop = mountReplay($('rpHost'), r.replay);
+    const close = $('modal').querySelector('[data-act="close"]');
+    close.onclick = () => { stop(); closeModal(); };
+  },
+
+  async year(y) {
+    const s = await api('/api/year/' + y);
+    if (!s.ok) return toast(s.error);
+    const M = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+    const max = Math.max(1, ...s.months);
+    const text = `Мой ${y} в «Тысяче Благого»: ${s.games} партий, ${s.wins} побед, лучший раунд ${s.bestRound}.`;
+    openModal(`<div class="year-card">
+      <div class="year-top"><span class="small">Итоги года</span><b>${y}</b></div>
+      ${s.games ? `<div class="year-grid">
+        <div><b>${s.games}</b>партий</div><div><b>${s.wins}</b>побед</div><div><b>${s.rounds}</b>раундов</div>
+        <div><b>${s.points}</b>очков</div><div><b>${s.bestRound}</b>лучший раунд</div><div><b>${s.kantrame}</b>кантраме</div>
+      </div>
+      <div class="year-months">${s.months.map((n, i) => `<span title="${M[i]}: ${n}"><i style="height:${Math.round((100 * n) / max)}%"></i><small>${M[i][0].toUpperCase()}</small></span>`).join('')}</div>
+      <ul class="year-facts">
+        ${s.bestGame ? `<li>Лучшая партия — <b>${s.bestGame.total}</b> очков («${esc(s.bestGame.room)}»)</li>` : ''}
+        ${s.favorite ? `<li>Чаще всего играли с <b>${esc(s.favorite.login)}</b>: ${s.favorite.games} ${plural(s.favorite.games, 'партия', 'партии', 'партий')}</li>` : ''}
+        ${s.busiestMonth != null ? `<li>Самый жаркий месяц — <b>${M[s.busiestMonth]}</b></li>` : ''}
+        ${s.chaos ? `<li>Партий в «Хаосе»: <b>${s.chaos}</b></li>` : ''}${s.fast ? `<li>Быстрых партий до 500: <b>${s.fast}</b></li>` : ''}
+      </ul>` : '<p>В этом году партий пока не было. Самое время сесть за стол!</p>'}
+    </div>
+    <div class="row wrap" style="margin-top:1rem;justify-content:flex-end">
+      ${s.games ? `<a class="button" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(location.origin)}&text=${encodeURIComponent(text)}">Поделиться в Telegram</a>` : ''}
+      <button data-act="close">Закрыть</button></div>`, {}, 'year');
+  },
+
   async friends() {
     const r = await emit('friends');
     if (!r.ok) return toast(r.error);
     app.friends = r;
+    const h = await api('/api/h2h');
+    app.h2h = new Map((h.opponents || []).map(o => [o.id, o]));
     renderFriends();
   },
 
@@ -520,7 +575,9 @@ function renderFriends() {
     <div class="row"><input id="friendLogin" placeholder="Логин друга" maxlength="40"><button id="friendAdd" class="primary">Добавить</button></div>
     ${inc.length ? `<h3>Заявки</h3>${inc.map(f => row(f, `<button data-f="accept" data-id="${f.id}" class="primary">Принять</button><button data-f="remove" data-id="${f.id}" class="ghost">Отклонить</button>`)).join('')}` : ''}
     <h3>Друзья (${fr.length})</h3>
-    ${fr.length ? fr.map(f => row(f, `${f.where?.open && !inRoom ? `<button data-f="join" data-room="${f.where.id}">К нему</button>` : ''}
+    ${fr.length ? fr.map(f => row(f, `${app.h2h?.get(f.id) ? `<b class="score" title="Личные встречи: ваши победы : его победы">${app.h2h.get(f.id).wins} : ${app.h2h.get(f.id).losses}</b>` : ''}
+      ${f.where?.open && !inRoom ? `<button data-f="join" data-room="${f.where.id}">К нему</button>` : ''}
+      ${!app.room && f.online && !f.where ? `<button data-f="play" data-id="${f.id}" class="primary" title="Стол на двоих и приглашение">Сыграть</button>` : ''}
       ${inRoom ? `<button data-f="invite" data-id="${f.id}" ${f.online ? '' : 'disabled title="Не в сети — отправьте ссылку"'}>Позвать</button>` : ''}
       <button data-f="remove" data-id="${f.id}" class="ghost danger" title="Удалить из друзей">✕</button>`)).join('') : '<p class="muted small">Пока никого. Добавьте по логину или из недавних соперников.</p>'}
     ${out.length ? `<h3>Ждут ответа</h3>${out.map(f => row({ ...f, status: '' }, `<button data-f="remove" data-id="${f.id}" class="ghost">Отозвать</button>`)).join('')}` : ''}
@@ -540,6 +597,13 @@ function renderFriends() {
       const name = list.find(f => f.id === id)?.login || '';
       if (b.dataset.f === 'remove' && list.find(f => f.id === id)?.status === 'friend' && !(await ask(`Удалить ${name} из друзей?`, { ok: 'Удалить' }))) return;
       if (b.dataset.f === 'join') { closeModal(); return joinRoom(b.dataset.room); }
+      if (b.dataset.f === 'play') {
+        const c = await emit('createRoom', { name: `${app.profile.user.login} и ${name}`.slice(0, 24), maxPlayers: 2 });
+        if (!c.ok) return toast(c.error);
+        const inv = await emit('inviteFriend', { id });
+        toast(inv.ok ? `${name} получил приглашение` : inv.error);
+        return closeModal();
+      }
       const r = await emit({ accept: 'friendAccept', remove: 'friendRemove', invite: 'inviteFriend', add: 'friendAdd' }[b.dataset.f], { id });
       if (!r.ok) return toast(r.error);
       if (b.dataset.f === 'invite') toast(`${name} получил приглашение`);

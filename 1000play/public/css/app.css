@@ -489,3 +489,37 @@ input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px 
 .stage .grow { min-width: 0; }
 .stage button { flex: none; }
 input[type="checkbox"] { flex: none !important; }
+
+/* Личные встречи и история */
+.h2h-row, .h-row { display: flex; align-items: center; gap: .6rem; padding: .4rem 0; border-bottom: 1px solid var(--brass-line); }
+.h2h-row:last-child, .h-row:last-child { border-bottom: 0; }
+.score { font-variant-numeric: tabular-nums; }
+.h-row .when { width: 3.6rem; flex: none; }
+.h-row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-row.won .score { color: #f0d68a; }
+/* Реплей */
+.modal .panel.wide { max-width: 1100px; }
+.rp-head { display: flex; gap: 1rem; flex-wrap: wrap; align-items: baseline; margin-bottom: .6rem; }
+.rp-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: .6rem; }
+.rp-seat { border: 1px solid var(--brass-line); border-radius: 12px; padding: .5rem .6rem; background: rgba(4, 18, 12, .4); }
+.rp-seat.lit { border-color: var(--brass); background: rgba(40, 30, 8, .32); }
+.rp-name { display: flex; align-items: center; gap: .4rem; margin-bottom: .35rem; }
+.rp-cards { display: flex; flex-wrap: wrap; }
+.rp-cards .card { --cw: 34px; margin-right: -14px; margin-bottom: 4px; }
+.rp-melds { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .3rem; }
+.rp-melds .rp-cards .card { --cw: 30px; }
+.rp-center { grid-column: 1 / -1; border-top: 1px dashed var(--brass-line); padding-top: .5rem; }
+.rp-controls { display: flex; align-items: center; gap: .4rem; margin-top: .8rem; flex-wrap: wrap; }
+.rp-controls input[type=range] { flex: 1; min-width: 160px; accent-color: var(--brass); }
+/* Итоги года */
+.year-card { border-radius: 16px; padding: 1.2rem; border: 1px solid var(--brass); background: radial-gradient(ellipse at 20% 0%, rgba(201, 161, 59, .25), transparent 60%), rgba(4, 18, 12, .6); }
+.year-top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1rem; }
+.year-top b { font-size: 2.4rem; color: #f0d68a; letter-spacing: -.02em; }
+.year-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin-bottom: 1rem; }
+.year-grid div { padding: .6rem; border-radius: 10px; background: rgba(255, 255, 255, .05); font-size: .85rem; color: var(--muted); }
+.year-grid b { display: block; font-size: 1.5rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.year-months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 90px; align-items: end; margin-bottom: 1rem; }
+.year-months span { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 2px; }
+.year-months i { width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--brass); }
+.year-months small { font-size: .62rem; color: var(--muted); }
+.year-facts { margin: 0; padding-left: 1.1rem; line-height: 1.6; }

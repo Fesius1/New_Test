@@ -7,6 +7,7 @@ import { updateMedals } from './medals.js';
 import { updateRecords, records, RECORDS } from './daily.js';
 import { PERSONAS, personaById, personaFor, lineFor } from './bot/personas.js';
 import { CAMPAIGN, soloOf, soloResult } from './solo.js';
+import { frame, saveGame } from './history.js';
 import { flairOf, forgetFlair } from './flair.js';
 import * as F from './friends.js';
 import { resetAvatar } from './avatars.js';
@@ -180,8 +181,18 @@ export function createRooms(io) {
       for (const n of updateMedals()) { forgetFlair(n.userId); io.to('user:' + n.userId).emit('notice', n); }
     }
     chatter(room, events);
+    // Реплей: кадр в начале каждого хода и в конце раунда.
+    if (g.state) {
+      const key = `${g.round}:${g.state.turn}:${g.state.roundOver}`;
+      if (room.replayKey !== key) {
+        room.replayKey = key;
+        (room.replay ||= []).push(frame(g));
+      }
+    }
     if (g.finished && !room.recorded) {
       room.recorded = true;
+      room.lastReplay = saveGame(room, seat => userIdOf(g, seat));
+      room.replay = [];
       // Одиночная игра (кампания, лестница): прогресс и уведомление.
       if (room.mode) {
         const human = room.members.find(m => !m.bot);
@@ -270,6 +281,7 @@ export function createRooms(io) {
     active.set(user.id, room.id);
     room.game = E.newGame(room.members, { target, chaos });
     room.game.startedAt = Date.now();
+    room.replay = [];
     E.startRound(room.game);
     const greeter = room.game.players.findIndex(p => p.bot);
     botSay(room, greeter, 'greet', true);
@@ -375,6 +387,7 @@ export function createRooms(io) {
       if (room.game && !room.game.finished) fail('Игра уже идёт');
       if (room.members.length < 2) fail('Нужно минимум 2 игрока');
       room.game = E.newGame(room.members, { target: room.target || 1000, chaos: !!room.chaos });
+      room.replay = []; room.replayKey = null;
       room.game.startedAt = Date.now();
       room.recorded = false;
       E.startRound(room.game);

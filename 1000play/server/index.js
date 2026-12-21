@@ -13,6 +13,7 @@ import { createRooms } from './rooms.js';
 import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
 import { flairOf, cleanShowcase, cleanSubtitle, forgetFlair } from './flair.js';
 import { calendar, claim, records } from './daily.js';
+import { myGames as gameHistory, replayFor, headToHead, yearSummary } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
 import { BOT_LEVELS } from './bot/index.js';
 import { verifyInitData, startBot } from './telegram.js';
@@ -229,6 +230,15 @@ app.post('/api/daily/claim', api(async req => {
   return { ...r, calendar: calendar(user.id) };
 }));
 app.get('/api/records', api(async () => records()));
+app.get('/api/history', api(async req => ({ games: gameHistory(needUser(req).id, 30) })));
+app.get('/api/h2h', api(async req => ({ opponents: headToHead(needUser(req).id) })));
+app.get('/api/year/:year', api(async req => yearSummary(needUser(req).id, Number(req.params.year) || new Date().getFullYear())));
+app.get('/api/replay/:id', api(async req => {
+  const user = needUser(req);
+  const r = replayFor(user.id, Number(req.params.id), auth.isAdmin(user));
+  if (!r) throw new auth.AuthError('Реплей не найден или недоступен');
+  return { replay: r };
+}));
 
 app.post('/api/notices/seen', api(async req => {
   const user = needUser(req);

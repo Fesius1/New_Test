@@ -619,3 +619,29 @@ test('персонажи ботов: у каждого уровня есть п�
   for (let l = 1; l <= 5; l++) assert.ok(PERSONAS.some(p => p.level === l), `уровень ${l}`);
   for (const p of PERSONAS) for (const ev of ['greet', 'open', 'bigBridge', 'swap', 'close', 'kantrame', 'rivalKantrame', 'win', 'lose']) assert.ok(lineFor(p, ev), `${p.name}: ${ev}`);
 });
+
+test('история: партия записывается каждому человеку с реплеем, личные встречи и итоги года считаются', async () => {
+  const { saveGame, myGames, replayFor, headToHead, yearSummary, frame } = await import('../server/history.js');
+  const { users } = await import('../server/db.js');
+  const a = users.create('ИсторияА', 'x'), b = users.create('ИсторияБ', 'x');
+  const g = E.newGame([{ id: 'u:a', name: 'ИсторияА' }, { id: 'u:b', name: 'ИсторияБ' }, { id: 'bot', name: 'Бот', bot: true, level: 3 }], { target: 500 });
+  const room = { name: 'Проверка', game: g, replay: [] };
+  let n = 0;
+  while (!g.finished && n++ < 200000) {
+    if (!g.state || g.state.roundOver) E.startRound(g);
+    else botStep(g, g.state.turn);
+    if (room.replay.length < 500) room.replay.push(frame(g));
+  }
+  const id = saveGame(room, s => [a.id, b.id, null][s]);
+  assert.ok(id > 0);
+  assert.equal(myGames(a.id).length, 1);
+  assert.equal(replayFor(a.id, id).frames.length, room.replay.length);
+  const stranger = users.create('Чужой', 'x');
+  assert.equal(replayFor(stranger.id, id), null, 'чужой реплей не виден');
+  const h = headToHead(a.id);
+  assert.equal(h.length, 1, 'бот в личные встречи не входит');
+  assert.equal(h[0].games, 1);
+  const y = yearSummary(a.id, new Date().getFullYear());
+  assert.equal(y.games, 1);
+  assert.equal(y.favorite.login, 'ИсторияБ');
+});
