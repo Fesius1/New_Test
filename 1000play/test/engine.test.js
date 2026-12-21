@@ -412,3 +412,47 @@ test('полный сет из 4 настоящих карт закрывает�
   assert.ok(g.state.roundOver);
   assert.equal(g.state.roundResult.scores[seat].table, 20 + 15, 'закрытый сет считается');
 });
+
+test('тестовая партия на странице правил совпадает с движком', async () => {
+  const { STEPS, parseCard } = await import('../public/js/tutorial.js');
+  // Каждая выкладка допустима и стоит столько, сколько написано.
+  for (const s of STEPS) {
+    for (const m of s.melds) {
+      const cards = m.cards.map(parseCard);
+      const nat = cards.filter(x => !x.joker);
+      const type = nat.every(x => x.rank === nat[0].rank) ? 'set' : 'seq';
+      const r = validateMeld(type, cards);
+      assert.ok(r.ok, `${s.title}: ${m.cards} — ${r.error}`);
+      assert.equal(r.value, m.value, `${s.title}: ${m.cards}`);
+      cards.forEach((x, i) => { if (x.joker) assert.equal(r.slots[i].as, x.as, `${s.title}: джокер`); });
+    }
+  }
+  // Подсчёт в конце раунда — через настоящий движок.
+  const g = E.newGame([{ id: 'you', name: 'Вы' }, { id: 'b', name: 'Борис' }], { rnd: () => 0.5 });
+  g.round = 1;
+  E.startRound(g);
+  const st = g.state;
+  const you = g.players.findIndex(p => p.id === 'you');
+  const boris = 1 - you;
+  const k = code => ({ ...parseCard(code), id: '0' + code });
+  const slots = (codes, byOf) => codes.map(code => { const c = k(code); return { card: c, as: c.rank, by: byOf(code) }; });
+  st.melds = [
+    { id: 1, owner: you, type: 'seq', slots: slots(['5H', '6H', '7H'], () => you) },
+    { id: 2, owner: you, type: 'set', slots: slots(['8S', '8D', '8C'], () => you) },
+    { id: 3, owner: you, type: 'seq', slots: slots(['AD', '2D', '3D'], c => (c === '2D' ? boris : you)) },
+    { id: 4, owner: boris, type: 'set', closed: true, slots: slots(['KC', 'KH', 'KD', 'KS'], c => (c === 'KS' ? you : boris)) },
+    { id: 5, owner: you, type: 'set', closed: true, slots: slots(['4S', '4H', '4C', '4D'], () => you) },
+  ];
+  st.opened = [true, true];
+  st.onTable = [true, true];
+  st.hands[you] = [k('7C')];
+  st.hands[boris] = [{ id: 'J1', joker: true, color: 'red', suit: null, rank: 0 }, k('9D'), k('5C'), k('AH')];
+  st.turn = you;
+  st.phase = 'play';
+  E.discard(g, 'you', '07C');
+  const sc = g.state.roundResult.scores;
+  const step = STEPS.find(s => s.score);
+  assert.equal(sc[you].score, step.score[0].total, 'ваши очки');
+  assert.equal(sc[boris].score, step.score[1].total, 'очки Бориса');
+  assert.equal(g.state.roundResult.kantrame, false);
+});
