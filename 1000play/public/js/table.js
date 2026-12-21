@@ -1,5 +1,5 @@
 // Игровой стол: отрисовка состояния с сервера и действия игрока.
-import { arrangements, planExtension, canSwapJoker, OPEN_MIN } from '/shared/rules.js';
+import { arrangements, planExtension, canSwapJoker } from '/shared/rules.js';
 import { bestMelds } from '/shared/analysis.js';
 import { cardEl, backEl, sortHand, label, rankLabel } from './cards.js';
 import { play } from './sound.js';
@@ -25,6 +25,7 @@ export function createTable({ emit, toast, openModal, levels }) {
   };
 
   const st = () => ui.g?.state;
+  const openMin = () => st()?.openMin || 30;
   const me = () => ui.g?.players[ui.seat];
   const myHand = () => me()?.hand || [];
   const myTurn = () => st() && !st().roundOver && st().turn === ui.seat;
@@ -277,7 +278,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     const width = box.parentElement.clientWidth - 8;
     const cols = Math.max(3, Math.floor((width - cw) / step) + 1);
     box.style.setProperty('--cols', cols);
-    const canTake = myTurn() && me().opened && (s.phase === 'draw' || s.bridgeAgain);
+    const canTake = myTurn() && s.canBridge && (s.phase === 'draw' || s.bridgeAgain);
     box.classList.toggle('can', canTake);
     s.bridge.forEach((c, i) => {
       const el = cardEl(c);
@@ -410,12 +411,12 @@ export function createTable({ emit, toast, openModal, levels }) {
       const actions = document.createElement('div');
       actions.className = 'stage-actions';
       const opened = me().opened;
-      const enough = opened || total >= OPEN_MIN;
+      const enough = opened || total >= openMin();
       const go = document.createElement('button');
       go.className = 'primary';
       go.textContent = `Выложить (${total})`;
       go.disabled = !allOk || !enough || !(myTurn() && st().phase === 'play');
-      go.title = enough ? '' : `Для открытия нужно ${OPEN_MIN}+ очков`;
+      go.title = enough ? '' : `Для открытия нужно ${openMin()}+ очков`;
       go.onclick = submitStaging;
       const cancel = document.createElement('button');
       cancel.textContent = 'Вернуть в руку';
@@ -424,7 +425,7 @@ export function createTable({ emit, toast, openModal, levels }) {
       if (!opened) {
         const hint = document.createElement('span');
         hint.className = 'muted small';
-        hint.textContent = `открытие: ${total}/${OPEN_MIN}`;
+        hint.textContent = `открытие: ${total}/${openMin()}`;
         actions.appendChild(hint);
       }
       box.appendChild(actions);
@@ -452,7 +453,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     $('btnUndo').classList.toggle('hidden', !(myTurn() && st().canUndo));
     $('btnDiscard').disabled = !(canPlay && sel.length === 1);
     $('myInfo').innerHTML = `${playerHtml(me().name, ui.room.flair?.[me().id], 's')}<b class="seat-score">${me().total}</b>
-      <span class="tag${me().opened ? ' on' : ''}">${me().opened ? 'открыт' : `не открыт · нужно ${OPEN_MIN}`}</span>`;
+      <span class="tag${me().opened ? ' on' : ''}">${me().opened ? 'открыт' : `не открыт · нужно ${openMin()}`}</span>`;
   }
 
   function renderStatus() {
@@ -463,7 +464,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     if (g.finished) text = 'Партия окончена';
     else if (s.roundOver) text = 'Раунд окончен';
     else if (myTurn()) text = s.phase === 'draw'
-      ? (me().opened ? 'Ваш ход: возьмите карту из колоды или из моста' : 'Ваш ход: возьмите карту из колоды')
+      ? (s.canBridge ? 'Ваш ход: возьмите карту из колоды или из моста' : 'Ваш ход: возьмите карту из колоды')
       : s.bridgeAgain ? 'Выкладывайте, можно добрать из моста; сбросьте одну карту' : 'Выкладывайте комбинации и сбросьте одну карту в мост';
     else text = `Ходит ${g.players[s.turn].name}`;
     el.textContent = text;
@@ -507,7 +508,10 @@ export function createTable({ emit, toast, openModal, levels }) {
 
     $('gameTitle').textContent = ui.room.name;
     $('btnLeaveGame').classList.toggle('hidden', !ui.g.finished);
-    $('roundInfo').textContent = `Раунд ${ui.g.round} · сдаёт ${ui.g.players[ui.g.dealer].name}`;
+    $('roundInfo').textContent = `Раунд ${ui.g.round} · до ${ui.g.target || 1000} · сдаёт ${ui.g.players[ui.g.dealer].name}`;
+    const m = st().mod;
+    $('chaosBanner').classList.toggle('hidden', !m);
+    if (m) $('chaosBanner').innerHTML = `<b>Хаос: ${esc(m.name)}</b> — ${esc(m.desc)}`;
     renderSeats();
     renderCenter();
     if (ui.seat >= 0) fillMelds($('myMelds'), ui.seat);
@@ -530,7 +534,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     for (const m of best.melds) ui.staging.push({ ids: m.cards.map(c => c.id), variant: 0 });
     ui.selected.clear();
     render();
-    if (!me().opened && best.value < OPEN_MIN) toast(`На открытие пока не хватает: ${best.value} из ${OPEN_MIN}`);
+    if (!me().opened && best.value < openMin()) toast(`На открытие пока не хватает: ${best.value} из ${openMin()}`);
   };
   $('btnDiscard').onclick = () => ui.selected.size === 1 && discard([...ui.selected][0]);
   const undo = async () => {

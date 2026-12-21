@@ -408,6 +408,7 @@ function renderLobby() {
     el.innerHTML = `<div class="info"><b></b><div class="players"></div></div><span class="tag ${r.status}">${status}</span><span class="muted small">${r.players.length}/${r.maxPlayers}</span>`;
     el.querySelector('b').textContent = r.name;
     el.querySelector('.players').textContent = r.players.join(', ');
+    if (r.target === 500 || r.chaos) el.querySelector('.info b').insertAdjacentHTML('afterend', `${r.target === 500 ? ' <span class="tag on">до 500</span>' : ''}${r.chaos ? ' <span class="tag chaos">хаос</span>' : ''}`);
     const b = document.createElement('button');
     b.textContent = 'Сесть';
     b.disabled = r.status === 'playing' || r.players.length >= r.maxPlayers;
@@ -470,7 +471,7 @@ $('btnQuick').onclick = async () => {
 $('createForm').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
-  const r = await emit('createRoom', { name: f.name.value, maxPlayers: Number(f.maxPlayers.value) });
+  const r = await emit('createRoom', { name: f.name.value, maxPlayers: Number(f.maxPlayers.value), target: Number(f.target.value), chaos: f.chaos.checked });
   if (!r.ok) toast(r.error);
 };
 /** Фото → квадрат 192×192 по центру, WebP (или JPEG, если браузер не умеет WebP), не больше 60 КБ. */

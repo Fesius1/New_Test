@@ -154,6 +154,10 @@ export const ACHIEVEMENTS = [
   A('mirror', 'Зеркало', 'После раунда сравняться по очкам с соперником, когда у обоих 500+', 'rare', 'Числа'),
   A('double_1000', 'Тысяча на двоих', 'Закончить партию ровно с 1000 очков вместе с соперником', 'legendary', 'Числа', { back: true }),
 
+  // --- Режимы стола ---
+  A('chaos_win', 'Хаос укрощён', 'Выиграть партию в режиме «Хаос»', 'rare', 'Победы'),
+  A('fast_win', 'Короткая дистанция', 'Выиграть быструю партию до 500', 'common', 'Победы'),
+
   // --- Календарь и рекорды дня ---
   A('login_7', 'Неделя подряд', 'Забирать награду дня 7 дней подряд', 'rare', 'Календарь', { back: true }),
   A('login_30', 'Месяц за столом', 'Забирать награду дня 30 дней подряд', 'epic', 'Календарь', { back: true }),
@@ -416,6 +420,8 @@ export function processEvents(game, events, userIdOf) {
       }
 
       case 'gameEnd': {
+        // Достижения, завязанные на 1000 очков, считаются только в обычной партии (не в быстрой до 500).
+        const full = (game.target || 1000) === 1000;
         const { day, hour } = moscow();
         const n = game.players.length;
         const totals = game.players.map(p => p.total);
@@ -445,21 +451,25 @@ export function processEvents(game, events, userIdOf) {
           when(seat, hour < 5, 'night_owl');
           when(seat, game.round >= 20 && !p.out, 'marathon');
           when(seat, !p.out && !t.negRound, 'no_minus');
-          when(seat, p.total === 1000, 'exact_1000');
-          when(seat, p.total >= 1300, 'overshoot');
-          when(seat, t.firstReach === 0, 'silent_thousand');
+          when(seat, full && p.total === 1000, 'exact_1000');
+          when(seat, full && p.total >= 1300, 'overshoot');
+          when(seat, full && t.firstReach === 0, 'silent_thousand');
           when(seat, game.round >= 30 && !p.out, 'ultramarathon');
+          if (won) {
+            when(seat, game.chaos, 'chaos_win');
+            when(seat, (game.target || 1000) === 500, 'fast_win');
+          }
           when(seat, !p.out && p.total < 0, 'negative_game');
           when(seat, n >= 4 && game.track.every((x, i) => game.players[i].out || x.roundWins >= 3), 'everyone_closed');
-          when(seat, p.total >= 1500, 'win_1500');
-          when(seat, p.total === 1005, 'win_1005');
-          when(seat, p.total === 1000 && game.players.some((o, i) => i !== seat && o.total === 1000), 'double_1000');
+          when(seat, full && p.total >= 1500, 'win_1500');
+          when(seat, full && p.total === 1005, 'win_1005');
+          when(seat, full && p.total === 1000 && game.players.some((o, i) => i !== seat && o.total === 1000), 'double_1000');
           if (won) {
-            when(seat, game.round <= 6, 'blitz');
+            when(seat, full && game.round <= 6, 'blitz');
             when(seat, n >= 6, 'big_table');
             when(seat, others.filter(o => o.bot).length >= 3, 'bot_tamer');
             when(seat, sorted.length > 1 && p.total - sorted[1] <= 25, 'photo_finish');
-            when(seat, others.every(o => o.total < 500), 'rout');
+            when(seat, full && others.every(o => o.total < 500), 'rout');
             when(seat, p.minTotal <= -100, 'phoenix');
             when(seat, t.maxBehind >= 300, 'comeback');
             when(seat, t.roundWins === game.round, 'absolute_champion');
@@ -475,11 +485,11 @@ export function processEvents(game, events, userIdOf) {
             when(seat, n >= 3 && game.round > 1 && game.players.every((o, i) => i === seat || o.out || prev[seat] < prev[i]), 'dark_horse');
             when(seat, ev.winners.length > 1, 'shared_win');
             when(seat, t.maxBehind >= 500, 'comeback_500');
-            when(seat, game.round <= 4, 'blitz_4');
+            when(seat, full && game.round <= 4, 'blitz_4');
           } else {
             when(seat, !p.out && t.roundWins === 0 && game.round > 0, 'unlucky_hero');
-            when(seat, p.total >= 975, 'so_close');
-            when(seat, p.total === 995, 'lose_995');
+            when(seat, full && p.total >= 975, 'so_close');
+            when(seat, full && p.total === 995, 'lose_995');
           }
           if (!won) addStat(seat, { win_streak: 0 });
           cumulative(seat);

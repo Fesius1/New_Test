@@ -7,7 +7,7 @@
 //                   видит верхнюю карту колоды и руки соперников (об этом честно сказано в интерфейсе).
 import fs from 'node:fs';
 import * as E from '../engine.js';
-import { OPEN_MIN, planExtension, canSwapJoker, handPenalty, rankValue } from '../../shared/rules.js';
+import { planExtension, canSwapJoker, handPenalty, rankValue } from '../../shared/rules.js';
 import { bestMelds, potential, visibleCounts, fitsTable } from '../../shared/analysis.js';
 
 export const BOT_LEVELS = [
@@ -76,7 +76,7 @@ function exactRisk(game, seat) {
   game.players.forEach((p, i) => {
     if (i === seat || p.out) return;
     const b = bestMelds(st.hands[i], { nodeLimit: 800 });
-    const opened = st.opened[i] || b.value >= OPEN_MIN;
+    const opened = st.opened[i] || b.value >= E.openMin(game);
     const dead = b.rest.filter(c => !(st.opened[i] && fitsTable(c, st.melds))).length;
     best = Math.min(best, opened ? dead : dead + 3);
   });
@@ -216,7 +216,7 @@ function simpleStep(game, seat, level, rnd, deckRnd) {
   const hand = st.hands[seat];
 
   if (st.phase === 'draw') {
-    if (level >= 3 && st.opened[seat]) {
+    if (level >= 3 && E.canBridge(game, seat) && st.bridge.length) {
       const deep = deepBridge(st, hand);
       if (deep >= 0) return E.takeBridge(game, p.id, deep);
       const top = st.bridge[st.bridge.length - 1];
@@ -233,7 +233,7 @@ function simpleStep(game, seat, level, rnd, deckRnd) {
   const best = bestMelds(hand, { maxJokers });
   const melds = keepOneCard(best.melds, hand.length);
   const total = melds.reduce((a, m) => a + m.value, 0);
-  if (melds.length && (st.opened[seat] || total >= OPEN_MIN)) E.meld(game, p.id, toGroups(melds));
+  if (melds.length && (st.opened[seat] || total >= E.openMin(game))) E.meld(game, p.id, toGroups(melds));
 
   if (st.opened[seat]) {
     if (level >= 2) {
@@ -330,7 +330,7 @@ function smartStep(game, seat, level, rnd, deckRnd) {
   };
 
   if (st.phase === 'draw') {
-    if (ctx.opened && st.bridge.length) {
+    if (E.canBridge(game, seat) && st.bridge.length) {
       const base = evaluate(hand, ctx);
       const baseMelds = bestMelds(hand, { nodeLimit: 1500 }).value;
       let bestIdx = -1;
@@ -362,7 +362,7 @@ function smartStep(game, seat, level, rnd, deckRnd) {
   const total = melds.reduce((a, m) => a + m.value, 0);
   const leftAfter = hand.length - melds.reduce((a, m) => a + m.cards.length, 0);
   const canClose = leftAfter === 1;
-  if (melds.length && (ctx.opened || total >= OPEN_MIN)) {
+  if (melds.length && (ctx.opened || total >= E.openMin(game))) {
     // Гроссмейстер может придержать открытие, если до кантраме рукой подать и соперники далеко.
     const hold = !ctx.opened && !canClose && w.holdKantrame > 0 && leftAfter <= 1 + Math.round(w.holdKantrame) && ctx.risk < 0.4;
     if (!hold) E.meld(game, p.id, toGroups(melds));

@@ -74,6 +74,7 @@ export function createRooms(io) {
   const lobby = () => [...rooms.values()].filter(r => !r.paused).map(r => ({
     id: r.id, name: r.name, maxPlayers: r.maxPlayers,
     players: r.members.map(m => m.name),
+    target: r.target || 1000, chaos: !!r.chaos,
     status: r.game ? (r.game.finished ? 'finished' : 'playing') : 'waiting',
   }));
 
@@ -81,7 +82,7 @@ export function createRooms(io) {
     const me = memberId(uidNum);
     const seat = room.game ? room.game.players.findIndex(p => p.id === me) : -1;
     return {
-      id: room.id, name: room.name, maxPlayers: room.maxPlayers,
+      id: room.id, name: room.name, maxPlayers: room.maxPlayers, target: room.target || 1000, chaos: !!room.chaos,
       hostId: room.hostId, manager: managerId(room) === me, me,
       members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, online: isOnline(m) })),
       chat: room.chat.slice(-60),
@@ -221,13 +222,14 @@ export function createRooms(io) {
 
   // ---------- действия игроков ----------
   const actions = {
-    createRoom(user, { name, maxPlayers } = {}) {
+    createRoom(user, { name, maxPlayers, target, chaos } = {}) {
       if (roomOfUser(user.id)) fail('Вы уже за столом');
       const room = {
         id: uid(), name: cleanText(name, 24) || `Стол ${user.login}`,
         hostId: memberId(user.id), maxPlayers: Math.min(8, Math.max(2, Number(maxPlayers) || 4)),
         members: [{ id: memberId(user.id), name: user.login, bot: false }],
         game: null, chat: [], created: Date.now(), recorded: false,
+        target: E.TARGETS.includes(Number(target)) ? Number(target) : 1000, chaos: !!chaos,
       };
       rooms.set(room.id, room);
       active.set(user.id, room.id);
@@ -282,7 +284,7 @@ export function createRooms(io) {
       const room = managed(user);
       if (room.game && !room.game.finished) fail('Игра уже идёт');
       if (room.members.length < 2) fail('Нужно минимум 2 игрока');
-      room.game = E.newGame(room.members);
+      room.game = E.newGame(room.members, { target: room.target || 1000, chaos: !!room.chaos });
       room.game.startedAt = Date.now();
       room.recorded = false;
       E.startRound(room.game);

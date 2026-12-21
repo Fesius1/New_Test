@@ -29,8 +29,25 @@ export function shuffle(arr, rnd = Math.random) {
 
 // ---------------- Партия ----------------
 
-/** players: [{ id, name, bot? }] */
-export function newGame(players, { rnd = Math.random } = {}) {
+// ---------- Режимы стола ----------
+/** «Хаос»: в начале каждого раунда выпадает модификатор, он действует весь раунд. */
+export const CHAOS = [
+  { id: 'double', name: 'Двойные очки', desc: 'все очки этого раунда удваиваются' },
+  { id: 'nobridge', name: 'Мост закрыт', desc: 'из моста брать нельзя, только из колоды' },
+  { id: 'freebridge', name: 'Открытый мост', desc: 'из моста можно брать и до открытия' },
+  { id: 'open50', name: 'Высокий порог', desc: 'открытие — от 50 очков' },
+  { id: 'heavyjoker', name: 'Тяжёлые джокеры', desc: 'джокер на руке в конце раунда — минус 60' },
+  { id: 'bonus100', name: 'Щедрое закрытие', desc: 'за закрытие раунда +100 вместо +30' },
+  { id: 'nominus', name: 'Без минусов', desc: 'карты на руке в конце раунда не вычитаются' },
+];
+export const TARGETS = [1000, 500];
+const mod = game => game.state?.mod || null;
+export const openMin = game => (mod(game) === 'open50' ? 50 : OPEN_MIN);
+export const canBridge = (game, seat) => mod(game) !== 'nobridge' && (game.state.opened[seat] || mod(game) === 'freebridge');
+export const targetOf = game => game.target || TARGET;
+
+/** players: [{ id, name, bot? }]; target — до скольких очков (1000 или 500); chaos — режим «Хаос». */
+export function newGame(players, { rnd = Math.random, target = TARGET, chaos = false } = {}) {
   if (players.length < 2 || players.length > 8) fail('Нужно от 2 до 8 игроков');
   return {
     players: players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, level: p.bot ? (p.level || 3) : null, out: false, total: 0, minTotal: 0 })),
@@ -40,6 +57,8 @@ export function newGame(players, { rnd = Math.random } = {}) {
     state: null,
     finished: false,
     winners: null,
+    target: TARGETS.includes(target) ? target : TARGET,
+    chaos: !!chaos,
     events: [],
     // Статистика партии для достижений.
     track: players.map(() => gameTrack()),
@@ -102,6 +121,13 @@ export function startRound(game, rnd = Math.random) {
     jokerHeld: game.players.map(() => ({})), // id джокера → номер хода, с которого он на руках
     fromBridge: game.players.map(() => []),  // открытая информация: что каждый забирал из моста
   };
+  if (game.chaos) {
+    // Модификатор раунда; подряд один и тот же не выпадает.
+    const pool = CHAOS.filter(m => m.id !== game.lastMod);
+    const m = pool[Math.floor(rnd() * pool.length)];
+    game.state.mod = game.lastMod = m.id;
+    log(game, `Хаос: «${m.name}» — ${m.desc}.`);
+  }
   for (const i of active(game)) {
     for (const c of hands[i]) if (c.joker) game.state.jokerHeld[i][c.id] = 0;
     jokerCount(game, i);
@@ -190,6 +216,8 @@ function withUndo(game, fn) {
 export function migrate(game) {
   if (!game) return game;
   game.events ??= [];
+  game.target ??= TARGET;
+  game.chaos ??= false;
   const st = game.state;
   if (st) {
     st.undo ??= [];
@@ -270,7 +298,8 @@ export function takeBridge(game, playerId, index) {
   // Добор: из моста можно брать несколько раз за ход, если в этот ход карты уже брались из моста (не из колоды).
   const again = st && st.phase === 'play' && st.turnInfo.drew === 'bridge';
   const seat = turnOf(game, playerId, again ? 'play' : 'draw');
-  if (!st.opened[seat]) fail(`Брать из моста можно после открытия (${OPEN_MIN}+ очков на столе)`);
+  if (mod(game) === 'nobridge') fail('Хаос: в этом раунде мост закрыт');
+  if (!canBridge(game, seat)) fail(`Брать из моста можно после открытия (${openMin(game)}+ очков на столе)`);
   if (!Number.isInteger(index) || index < 0 || index >= st.bridge.length) fail('Нет такой карты в мосте');
   return withUndo(game, () => doTakeBridge(game, seat, index));
 }
@@ -318,7 +347,7 @@ function doMeld(game, playerId, groups) {
   });
   const total = results.reduce((a, r) => a + r.value, 0);
   const opening = !st.opened[seat];
-  if (opening && total < OPEN_MIN) fail(`Для открытия нужно не меньше ${OPEN_MIN} очков (сейчас ${total})`);
+  if (opening && total < openMin(game)) fail(`Для открытия нужно не меньше ${openMin(game)} очков (сейчас ${total})`);
 
   for (const r of results) {
     const cards = r.slots.map(s => s.card);
@@ -471,15 +500,17 @@ function endRound(game, winner) {
       const own = m.slots.filter(s => s.by === seat);
       if (own.length) table += own.reduce((a, s) => a + rankValue(s.as, m.type === 'set' && m.slots[0].as === 1), 0);
     }
-    let hand = st.hands[seat].reduce((a, c) => a + handPenalty(c), 0);
+    let hand = st.hands[seat].reduce((a, c) => a + (c.joker && st.mod === 'heavyjoker' ? 60 : handPenalty(c)), 0);
     if (firstRound && table === 0) hand = 0; // в первом раунде без выкладок минуса нет
+    if (st.mod === 'nominus') hand = 0;
     let score = table - hand;
     let bonus = 0;
     if (seat === winner) {
-      bonus = WIN_BONUS;
+      bonus = st.mod === 'bonus100' ? 100 : WIN_BONUS;
       score += bonus;
       if (kantrame) score *= KANTRAME_MULT;
     }
+    if (st.mod === 'double') score *= 2;
     return { seat, table, hand, bonus, score };
   });
   const before = game.players.map(p => p.total);
@@ -496,7 +527,7 @@ function endRound(game, winner) {
     else t.streak = 0;
     if (scores[i].score < 0) t.negRound = true;
     t.maxBehind = Math.max(t.maxBehind, leader - p.total);
-    if (t.firstReach == null && p.total >= TARGET) t.firstReach = t.roundWins;
+    if (t.firstReach == null && p.total >= targetOf(game)) t.firstReach = t.roundWins;
     // Для редких достижений.
     t.posStreak = scores[i].score > 0 ? t.posStreak + 1 : 0;
     t.maxPosStreak = Math.max(t.maxPosStreak, t.posStreak);
@@ -526,7 +557,7 @@ function endRound(game, winner) {
     handSizes: st.hands.map(h => h.length),
     opened: [...st.opened],
   });
-  if (game.players.some(p => p.total >= TARGET)) finishGame(game);
+  if (game.players.some(p => p.total >= targetOf(game))) finishGame(game);
   return st.roundResult;
 }
 
@@ -552,6 +583,8 @@ export function view(game, seat) {
   return {
     round: game.round,
     dealer: game.dealer,
+    target: targetOf(game),
+    chaos: game.chaos,
     finished: game.finished,
     winners: game.winners,
     rounds: game.rounds,
@@ -569,6 +602,9 @@ export function view(game, seat) {
       turn: st.turn,
       phase: st.phase,
       canUndo: st.undo.length > 0,
+      openMin: openMin(game),
+      mod: st.mod ? CHAOS.find(m => m.id === st.mod) : null,
+      canBridge: st.turn >= 0 && !st.roundOver ? canBridge(game, st.turn) : false,
       bridgeAgain: st.phase === 'play' && st.turnInfo.drew === 'bridge',
       log: st.log.slice(-40),
       roundOver: st.roundOver,

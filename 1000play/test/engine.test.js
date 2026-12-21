@@ -206,9 +206,9 @@ test('достижения: реестр и прогон партии ботов
   process.env.DATA_DIR = (await import('node:fs')).mkdtempSync(path.join(os.tmpdir(), '1000play-test-'));
   const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
   const { users, unlocks, stats } = await import('../server/db.js');
-  assert.equal(ACHIEVEMENTS.length, 162);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 162);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 162);
+  assert.equal(ACHIEVEMENTS.length, 164);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 164);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 164);
   const u = users.create('Тестер', 'x');
   const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }]);
   while (!g.finished) {
@@ -564,4 +564,32 @@ test('рекорды дня: только люди, держится макси�
   assert.ok(unlocks.list(b.id).some(x => x.item === 'ach:day_record'));
   assert.equal(records('2027-02-02').today.find(x => x.kind === 'bridge').value, null);
   assert.equal(records('2027-02-02').yesterday.find(x => x.kind === 'bridge').value, 9);
+});
+
+test('режимы стола: партия до 500 заканчивается на 500, «Хаос» даёт модификатор каждому раунду и боты играют со всеми', () => {
+  const g = E.newGame([{ id: 'a', name: 'A', bot: true, level: 4 }, { id: 'b', name: 'B', bot: true, level: 3 }], { target: 500, chaos: true });
+  const mods = new Set();
+  let steps = 0;
+  while (!g.finished && steps++ < 300000) {
+    if (!g.state || g.state.roundOver) { E.startRound(g); mods.add(g.state.mod); }
+    else botStep(g, g.state.turn);
+  }
+  assert.ok(g.finished, 'партия до 500 закончилась');
+  assert.ok(g.players.some(p => p.total >= 500) && g.players.every(p => p.total < 1000 + 600));
+  assert.ok(mods.size >= 2 && [...mods].every(m => E.CHAOS.some(c => c.id === m)));
+  // Мост закрыт — взять нельзя; высокий порог — открытие от 50.
+  const h = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { chaos: true });
+  E.startRound(h);
+  h.state.mod = 'nobridge'; h.state.opened[h.state.turn] = true; h.state.phase = 'draw';
+  assert.throws(() => E.takeBridge(h, h.players[h.state.turn].id, 0), /мост закрыт/);
+  h.state.mod = 'open50';
+  assert.equal(E.openMin(h), 50);
+  // Каждый модификатор: боты доигрывают раунд.
+  for (const m of E.CHAOS) {
+    const k = E.newGame([{ id: 'a', name: 'A', bot: true, level: 5 }, { id: 'b', name: 'B', bot: true, level: 2 }], { chaos: true });
+    E.startRound(k); k.state.mod = m.id;
+    let n = 0;
+    while (!k.state.roundOver && n++ < 30000) botStep(k, k.state.turn);
+    assert.ok(k.state.roundOver, `раунд с «${m.name}» закончился`);
+  }
 });

@@ -457,3 +457,8 @@ input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px 
 .rec b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
 .rec .who { margin-left: .4rem; color: #f0d68a; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .week li.today { animation: none; } }
+
+/* Хаос: модификатор раунда */
+.chaos-banner { position: relative; z-index: 3; padding: .4rem .9rem; font-size: .9rem; text-align: center; background: rgba(166, 107, 232, .2); border-bottom: 1px solid rgba(166, 107, 232, .5); }
+.chaos-banner b { color: #d9c2ff; }
+.tag.chaos { background: rgba(166, 107, 232, .3); color: #e6d6ff; }

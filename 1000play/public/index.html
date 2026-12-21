@@ -87,6 +87,10 @@
             <option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option>
           </select>
         </label>
+        <label class="row">Партия до
+          <select name="target"><option value="1000" selected>1000 очков</option><option value="500">500 — быстрая</option></select>
+        </label>
+        <label class="row small" title="Каждый раунд — случайное правило: двойные очки, закрытый мост, тяжёлые джокеры…"><input type="checkbox" name="chaos"> Хаос: в каждом раунде своё особое правило</label>
         <button class="primary">Создать стол</button>
       </form>
       <div class="quick">
@@ -132,6 +136,7 @@
     <button class="ghost icon-btn" data-open="settings" title="Оформление: колода, рубашка, стол"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="11" height="15" rx="2"/><path d="M15 6l4 1.2-3.4 13.3-7-1.8"/></svg><span>Оформление</span></button>
     <button class="ghost icon-btn" id="btnSound" title="Звук"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
   </header>
+  <div id="chaosBanner" class="chaos-banner hidden" role="status"></div>
   <div id="spot" class="spot" aria-hidden="true"></div>
   <main id="arena" class="arena">
     <div id="seatsTop" class="seats seats-top"></div>
