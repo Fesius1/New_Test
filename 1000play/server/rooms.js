@@ -91,7 +91,8 @@ export function createRooms(io) {
     const seat = room.game ? room.game.players.findIndex(p => p.id === me) : -1;
     return {
       id: room.id, name: room.name, maxPlayers: room.maxPlayers, target: room.target || 1000, chaos: !!room.chaos,
-      hostId: room.hostId, manager: managerId(room) === me, me,
+      hostId: room.hostId, manager: managerId(room) === me, me, style: room.style || null,
+      hostName: room.members.find(m => m.id === room.hostId)?.name || null,
       members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, online: isOnline(m) })),
       chat: room.chat.slice(-60),
       game: room.game ? E.view(room.game, seat) : null,
@@ -375,6 +376,9 @@ export function createRooms(io) {
   }
   const gameOf = room => room.game || fail('Игра не начата');
 
+  /** Оформление стола хозяина: гости видят его колоду, рубашку и сукно, пока не включат своё. */
+  const styleOf = userId => { const s = usersDb.settings(usersDb.byId(userId) || {}); return { deck: s.deck, back: s.back, table: s.table }; };
+
   // ---------- действия игроков ----------
   const actions = {
     createRoom(user, { name, maxPlayers, target, chaos } = {}) {
@@ -384,7 +388,7 @@ export function createRooms(io) {
         hostId: memberId(user.id), maxPlayers: Math.min(8, Math.max(2, Number(maxPlayers) || 4)),
         members: [{ id: memberId(user.id), name: user.login, bot: false }],
         game: null, chat: [], created: Date.now(), recorded: false,
-        target: E.TARGETS.includes(Number(target)) ? Number(target) : 1000, chaos: !!chaos,
+        target: E.TARGETS.includes(Number(target)) ? Number(target) : 1000, chaos: !!chaos, style: styleOf(user.id),
       };
       rooms.set(room.id, room);
       active.set(user.id, room.id);
@@ -453,7 +457,7 @@ export function createRooms(io) {
         id: uid(), name: m.name, hostId: memberId(user.id), maxPlayers: 2,
         members: [{ id: memberId(user.id), name: user.login, bot: false }],
         game: null, chat: [], created: Date.now(), recorded: false, target: 500, chaos: false,
-        mode: { kind: 'cup', cupId: m.cupId, round: m.round, index: m.index },
+        mode: { kind: 'cup', cupId: m.cupId, round: m.round, index: m.index }, style: styleOf(user.id),
       };
       rooms.set(room.id, room);
       active.set(user.id, room.id);

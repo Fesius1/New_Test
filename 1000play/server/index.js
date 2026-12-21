@@ -192,7 +192,8 @@ app.post('/api/settings', api(async req => {
   const user = needUser(req);
   const p = profile(user);
   const s = { ...p.settings };
-  const { deck, back, table, sound, showcase, subtitle, soundPack, effect, wreath } = req.body || {};
+  const { deck, back, table, sound, showcase, subtitle, soundPack, effect, wreath, ownStyle } = req.body || {};
+  if (ownStyle !== undefined) s.ownStyle = !!ownStyle;
   if (deck !== undefined) {
     if (!DECKS.includes(deck)) throw new auth.AuthError('Нет такой колоды');
     s.deck = deck;

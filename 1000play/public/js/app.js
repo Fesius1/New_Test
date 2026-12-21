@@ -174,10 +174,14 @@ function showUnlock(item, anchor) {
 const levelName = level => app.profile?.botLevels?.find(l => l.level === level)?.name || '';
 
 async function saveSettings(patch) {
+  // За чужим столом выбор своей колоды, рубашки или сукна означает «хочу своё оформление».
+  const guest = app.room?.style && app.room.hostId !== app.room.me;
+  if (guest && ['deck', 'back', 'table'].some(k => k in patch) && !app.profile.settings.ownStyle) patch = { ...patch, ownStyle: true };
   const r = await api('/api/settings', patch);
   if (!r.ok) return toast(r.error);
   app.profile.settings = r.settings;
-  applySettings(r.settings);
+  app.styleKey = null;
+  if (app.room) applyRoomStyle(app.room); else applySettings(r.settings);
   setSound(r.settings.sound);
   setSoundPack(r.settings.soundPack);
   setEffect(r.settings.effect);
@@ -476,6 +480,8 @@ const modals = {
     const sample = [{ id: 'a', suit: 'S', rank: 1 }, { id: 'b', suit: 'H', rank: 13 }, { id: 'c', suit: 'D', rank: 12 }, { id: 'd', suit: 'C', rank: 11 }, { id: 'e', joker: true, color: 'red' }];
     openModal(`<h2>Оформление</h2>
       <div id="unlockHint" class="unlock-hint hidden" role="status"></div>
+      ${app.room?.style && app.room.hostId !== app.room.me ? `<label class="row own-style"><input type="checkbox" id="ownStyle" ${p.settings.ownStyle ? 'checked' : ''}>
+        За чужим столом — моё оформление <span class="small muted">(иначе — как у хозяина стола, ${esc(app.room.hostName || '')})</span></label>` : ''}
       <h3>Колода</h3><div id="deckList" class="stack"></div>
       <h3 style="margin-top:1rem">Стол</h3><div id="tableList" class="gallery tables"></div>
       <h3 style="margin-top:1rem">Рубашка</h3><div id="backList" class="gallery"></div>
@@ -529,6 +535,7 @@ const modals = {
       backList.appendChild(item);
     }
     $('soundToggle').onchange = e => saveSettings({ sound: e.target.checked });
+    if ($('ownStyle')) $('ownStyle').onchange = async e => { await saveSettings({ ownStyle: e.target.checked }); applyRoomStyle(app.room); if (app.room?.game) table.update(app.room); };
     $('soundPack').onchange = e => saveSettings({ soundPack: e.target.value }).then(() => play('win'));
     $('soundTry').onclick = () => play('win');
     const fx = $('fxList');
@@ -1063,11 +1070,23 @@ function showReaction(m) {
   setTimeout(() => el.remove(), 2600);
 }
 
+/** За чужим столом — оформление хозяина (колода, рубашка, сукно), если игрок не выбрал «всегда своё». */
+function applyRoomStyle(room, joined = false) {
+  const mine = app.profile?.settings || {};
+  const guest = !!(room?.style && room.hostId !== room.me);
+  const useHost = guest && !mine.ownStyle;
+  const want = useHost ? { ...mine, ...Object.fromEntries(Object.entries(room.style).filter(([, v]) => v)) } : mine;
+  const key = JSON.stringify([want.deck, want.back, want.table]);
+  if (key !== app.styleKey) { app.styleKey = key; applySettings(want); }
+  if (joined && useHost) toast(`Стол оформлен как у ${room.hostName || 'хозяина'}. Своё оформление — в «Оформлении».`);
+}
+
 function onRoom(room, reason) {
   const wasIn = !!app.room;
   app.room = room;
   if (room) stopWatching(true);
   if (!room) {
+    applyRoomStyle(null);
     $('chat').classList.add('hidden');
     closeModal();
     if (wasIn) toast(LEFT_MESSAGES[reason] || 'Вы больше не за столом');
@@ -1078,6 +1097,7 @@ function onRoom(room, reason) {
     return;
   }
   if (!wasIn) app.chatSeen = room.chat.length;
+  applyRoomStyle(room, !wasIn);
   renderChat(room);
   if (room.game && room.game.you != null) {
     $('btnPause').classList.toggle('hidden', !room.manager || room.game.finished);
