@@ -121,6 +121,15 @@ export function startRound(game, rnd = Math.random) {
     jokerHeld: game.players.map(() => ({})), // id джокера → номер хода, с которого он на руках
     fromBridge: game.players.map(() => []),  // открытая информация: что каждый забирал из моста
   };
+  // Золотые карты: две случайные карты колоды (после сдачи — на старте на руки не попадают).
+  // Пока золотая лежит верхней, рубашка колоды золотая; кто возьмёт её из колоды — получит в альбом.
+  {
+    const pool = [...game.state.deck];
+    const gold = [];
+    for (let k = 0; k < 2 && pool.length; k++) gold.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0].id);
+    game.state.gold = gold;
+    game.state.goldTaken = [];
+  }
   if (game.chaos) {
     // Модификатор раунда; подряд один и тот же не выпадает.
     const pool = CHAOS.filter(m => m.id !== game.lastMod);
@@ -224,6 +233,8 @@ export function migrate(game) {
     st.turnInfo = { ...freshTurn(), ...st.turnInfo };
     st.fromBridge ??= game.players.map(() => []);
     st.reshuffles ??= 0;
+    st.gold ??= [];
+    st.goldTaken ??= [];
     st.track = game.players.map((_, i) => ({ ...roundTrack(), ...st.track?.[i] }));
   }
   game.track = game.players.map((_, i) => ({ ...gameTrack(), ...game.track?.[i] }));
@@ -286,6 +297,12 @@ export function drawDeck(game, playerId, rnd = Math.random) {
   st.hands[seat].push(card);
   st.phase = 'play';
   st.turnInfo.drew = 'deck';
+  if (st.gold?.includes(card.id)) {
+    st.gold = st.gold.filter(id => id !== card.id);
+    st.goldTaken.push(card.id);
+    log(game, `${name(game, seat)} берёт золотую карту!`);
+    emit(game, { type: 'goldDraw', seat, card });
+  }
   st.track[seat].deckDraws++;
   st.undo = []; // взятие из колоды не отменяется
   log(game, `${name(game, seat)} берёт из колоды.`);
@@ -603,6 +620,8 @@ export function view(game, seat) {
       phase: st.phase,
       canUndo: st.undo.length > 0,
       openMin: openMin(game),
+      deckTopGold: !!st.deck.length && (st.gold || []).includes(st.deck[st.deck.length - 1].id),
+      goldTaken: st.goldTaken || [],
       mod: st.mod ? CHAOS.find(m => m.id === st.mod) : null,
       canBridge: st.turn >= 0 && !st.roundOver ? canBridge(game, st.turn) : false,
       bridgeAgain: st.phase === 'play' && st.turnInfo.drew === 'bridge',

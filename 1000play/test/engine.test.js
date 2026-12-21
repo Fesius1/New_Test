@@ -713,9 +713,12 @@ test('коллекции: золотые карты падают, маршрут
   const K = await import('../server/collect.js');
   const { users, stats, unlocks } = await import('../server/db.js');
   const u = users.create('Коллекционер', 'x');
-  const d1 = K.albumDrop(u.id, true, () => 0.1);
-  assert.equal(d1.got.length, 2);
-  assert.ok(Object.keys(K.albumOf(u.id)).length >= 1);
+  const g1 = K.albumTake(u.id, { suit: 'H', rank: 13 });
+  assert.ok(g1.isNew && g1.key === 'H13');
+  const g2 = K.albumTake(u.id, { suit: 'H', rank: 13 });
+  assert.ok(!g2.isNew, 'повтор не добавляется');
+  assert.deepEqual(K.albumOf(u.id), { H13: 1 });
+  assert.ok(K.albumTake(u.id, { joker: true, color: 'red' }).isNew);
   stats.add(u.id, { games: 9 });
   const tr = K.travelCheck(u.id);
   assert.ok(tr.notes.length === 3 && unlocks.list(u.id).some(x => x.item === 'region:GE'), 'Москва, Минск, Тбилиси');
@@ -738,4 +741,25 @@ test('коллекции: золотые карты падают, маршрут
   assert.equal(K.eventToday(new Date('2027-01-03T12:00:00Z')).id, 'newyear');
   assert.equal(K.eventToday(new Date('2027-03-08T12:00:00Z')).id, 'march8');
   assert.equal(K.eventToday(new Date('2027-06-15T12:00:00Z')), null);
+});
+
+test('золотые карты: две в колоде, не на руках и не на мосту; сверху — золотая рубашка; взятие из колоды', () => {
+  const g = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { rnd: Math.random });
+  E.startRound(g);
+  const st = g.state;
+  assert.equal(st.gold.length, 2);
+  const deckIds = new Set(st.deck.map(c => c.id));
+  assert.ok(st.gold.every(id => deckIds.has(id)), 'только в колоде');
+  assert.ok(!st.hands.flat().some(c => st.gold.includes(c.id)) && !st.bridge.some(c => st.gold.includes(c.id)));
+  // Кладём золотую наверх колоды и даём следующему игроку её взять.
+  const gi = st.deck.findIndex(c => c.id === st.gold[0]);
+  st.deck.push(st.deck.splice(gi, 1)[0]);
+  const v = E.view(g, 0);
+  assert.equal(v.state.deckTopGold, true);
+  st.turn = 1 - st.turn; st.phase = 'draw'; st.turnInfo = { ...st.turnInfo, drew: null };
+  const id = g.players[st.turn].id;
+  E.drawDeck(g, id);
+  assert.equal(st.gold.length, 1);
+  assert.equal(st.goldTaken.length, 1);
+  assert.ok(g.events.some(e => e.type === 'goldDraw'));
 });

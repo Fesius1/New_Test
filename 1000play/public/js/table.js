@@ -280,6 +280,8 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     const deck = $('deck');
     deck.style.backgroundImage = backEl().style.backgroundImage;
     deck.classList.toggle('can', myTurn() && s.phase === 'draw');
+    deck.classList.toggle('gold-back', !!s.deckTopGold);
+    deck.title = s.deckTopGold ? 'Сверху золотая карта — возьмите её из колоды!' : 'Колода';
     deck.disabled = !(myTurn() && s.phase === 'draw');
     $('deckCount').textContent = `${s.deck}`;
     $('deckCount').title = 'Карт в колоде';
@@ -456,7 +458,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     for (const c of cards) {
       const el = cardEl(c);
       if (ui.selected.has(c.id)) el.classList.add('sel');
-      if (album()[albumKey(c)]) el.classList.add('gold');
+      if ((st().goldTaken || []).includes(c.id)) { el.classList.add('gold'); el.title = 'Золотая карта'; }
       if (ui.newIds.has(c.id)) { el.classList.add('new'); el.title = 'Только что взята'; }
       el.addEventListener('pointerdown', e => startPress(e, dragIds(c.id), 'hand'));
       box.appendChild(el);

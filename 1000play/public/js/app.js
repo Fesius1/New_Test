@@ -609,7 +609,7 @@ async function renderCollect() {
     <div id="postcard" class="postcard hidden"></div>
     <p class="small muted">${t.next ? `Следующая остановка — ${esc(t.next.city)}: ещё ${t.next.left} ${plural(t.next.left, 'партия', 'партии', 'партий')}. На каждой остановке открывается рубашка этой страны.` : 'Маршрут пройден — вы объехали весь свет!'}</p>
     <h3>Альбом золотых карт · ${owned} из ${c.albumCards.length}</h3>
-    <p class="small muted">За партию — золотая карта, за победу — две. Ваши золотые карты сверкают у вас в руке.</p>
+    <p class="small muted">В каждой раздаче две золотые карты спрятаны в колоде. Когда золотая лежит сверху, рубашка колоды золотеет — возьмите её из колоды, и карта попадёт в альбом. Повтор не добавляется.</p>
     <div id="albumGrid" class="album"></div>`;
   const grid = $('albumGrid');
   const SUIT = { S: 'S', H: 'H', D: 'D', C: 'C' };
@@ -617,7 +617,6 @@ async function renderCollect() {
     const card = key[0] === 'J' ? { id: 'a' + key, joker: true, color: key === 'JR' ? 'red' : 'black' } : { id: 'a' + key, suit: SUIT[key[0]], rank: Number(key.slice(1)) };
     const el = cardEl(card);
     el.classList.add(c.album[key] ? 'gold' : 'missing');
-    if (c.album[key] > 1) el.dataset.count = '×' + c.album[key];
     grid.appendChild(el);
   }
   if (m) $('petLevels').onclick = () => modals.petLevels(m);

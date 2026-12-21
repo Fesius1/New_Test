@@ -35,22 +35,22 @@ const qa = {
 };
 export const albumOf = userId => Object.fromEntries(qa.mine.all(userId).map(r => [r.card, r.count]));
 
-/** После партии: 1 золотая карта (за победу — 2). Новые карты выпадают чаще, чем повторы. */
-export function albumDrop(userId, won, rnd = Math.random) {
-  const have = albumOf(userId);
-  const got = [], unlocked = [];
-  for (let k = 0; k < (won ? 2 : 1); k++) {
-    const fresh = ALBUM.filter(c => !have[c]);
-    const pool = fresh.length && rnd() < 0.7 ? fresh : ALBUM;
-    const card = pool[Math.floor(rnd() * pool.length)];
-    qa.add.run(userId, card, Date.now());
-    have[card] = (have[card] || 0) + 1;
-    got.push(card);
+/** Ключ карты в альбоме. */
+export const albumKey = c => (c.joker ? (c.color === 'red' ? 'JR' : 'JB') : c.suit + c.rank);
+
+/** Игрок взял золотую карту из колоды: в альбом, если такой ещё нет (повтор ничего не добавляет). */
+export function albumTake(userId, card) {
+  const key = albumKey(card);
+  const isNew = q2.add.run(userId, key, Date.now()).changes > 0;
+  const unlocked = [];
+  if (isNew) {
+    const have = albumOf(userId);
+    for (const s of ['S', 'H', 'D', 'C']) if (Array.from({ length: 13 }, (_, i) => s + (i + 1)).every(c => have[c])) give(userId, 'album_suit', unlocked);
+    if (ALBUM.every(c => have[c])) give(userId, 'album_full', unlocked);
   }
-  for (const s of ['S', 'H', 'D', 'C']) if (Array.from({ length: 13 }, (_, i) => s + (i + 1)).every(c => have[c])) give(userId, 'album_suit', unlocked);
-  if (ALBUM.every(c => have[c])) give(userId, 'album_full', unlocked);
-  return { got, unlocked };
+  return { key, isNew, unlocked };
 }
+const q2 = { add: db.prepare('INSERT OR IGNORE INTO album (user_id, card, count, first) VALUES (?, ?, 1, ?)') };
 
 // ---------- карта путешествий: остановки = страны региональных рубашек ----------
 export const ROUTE = [

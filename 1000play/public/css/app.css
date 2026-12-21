@@ -172,6 +172,8 @@ button.danger { color: var(--danger); }
 #deckCount { grid-column: 1; grid-row: 2; }
 .closed-pile { grid-column: 2; grid-row: 1 / 3; }
 #deck { --cw: calc(var(--bw) * 1.1); }
+#deck.gold-back { filter: sepia(1) saturate(2.6) hue-rotate(-12deg) brightness(1.12) contrast(1.05); box-shadow: 0 0 0 2px #e3b341, 0 0 18px rgba(227, 179, 65, .7), 0 6px 16px rgba(0, 0, 0, .5); }
+#deck.gold-back.can { box-shadow: 0 0 0 3px #f2cc5a, 0 0 24px rgba(242, 204, 90, .85), 0 6px 16px rgba(0, 0, 0, .5); }
 #deck.can { box-shadow: 0 0 0 3px var(--brass), 0 6px 16px rgba(0, 0, 0, .5); animation: breathe 2.4s var(--ease) infinite; }
 @keyframes breathe { 50% { transform: translateY(-3px); } }
 .pile-count { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }

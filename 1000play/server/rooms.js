@@ -200,6 +200,18 @@ export function createRooms(io) {
       for (const n of updateMedals()) { forgetFlair(n.userId); io.to('user:' + n.userId).emit('notice', n); }
     }
     chatter(room, events);
+    // Золотая карта взята из колоды — в альбом человеку (повтор ничего не добавляет).
+    for (const ev of events) {
+      if (ev.type !== 'goldDraw') continue;
+      const u = userIdOf(g, ev.seat);
+      if (!u) continue;
+      const r = K.albumTake(u, ev.card);
+      const NM = { 1: 'туз', 11: 'валет', 12: 'дама', 13: 'король' };
+      const nm = ev.card.joker ? `${ev.card.color === 'red' ? 'красный' : 'чёрный'} джокер` : `${NM[ev.card.rank] || ev.card.rank} ${{ S: '♠', H: '♥', D: '♦', C: '♣' }[ev.card.suit]}`;
+      io.to('user:' + u).emit('notice', { text: r.isNew ? `Золотая карта! В альбом: ${nm}.` : `Золотая карта: ${nm} — такая в альбоме уже есть.` });
+      for (const a of r.unlocked) io.to('user:' + u).emit('unlocked', a);
+      forgetFlair(u);
+    }
     // Реплей: кадр в начале каждого хода и в конце раунда.
     if (g.state) {
       const key = `${g.round}:${g.state.turn}:${g.state.roundOver}`;
@@ -235,15 +247,12 @@ export function createRooms(io) {
         const userRow = u && usersDb.byId(u);
         if (!userRow) return;
         const won = g.winners.includes(i);
-        const album = K.albumDrop(u, won);
-        const names = album.got.map(c => (c === 'JB' ? 'чёрный джокер' : c === 'JR' ? 'красный джокер' : `${{ 1: 'туз', 11: 'валет', 12: 'дама', 13: 'король' }[c.slice(1)] || c.slice(1)} ${{ S: '♠', H: '♥', D: '♦', C: '♣' }[c[0]]}`));
-        tell(u, `В альбом: золот${album.got.length > 1 ? 'ые карты' : 'ая карта'} — ${names.join(', ')}.`);
         const travel = K.travelCheck(u);
         const sNow = statsOf(u) || {};
         const before = mascotPoints(sNow) - 10 - (won ? 10 : 0) - 2 * (g.track?.[i]?.roundWins || 0);
         const mascot = K.mascotCheck(userRow, Math.max(0, before));
         for (const t of [...travel.notes, ...mascot.notes]) tell(u, t);
-        for (const a of [...album.unlocked, ...travel.unlocked, ...mascot.unlocked, ...K.eventCheck(u)]) io.to('user:' + u).emit('unlocked', a);
+        for (const a of [...travel.unlocked, ...mascot.unlocked, ...K.eventCheck(u)]) io.to('user:' + u).emit('unlocked', a);
         forgetFlair(u);
       });
       if (room.mode?.kind === 'cup') {
