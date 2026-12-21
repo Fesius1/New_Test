@@ -203,7 +203,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     const offline = !p.bot && offlineIds.has(p.id);
     const level = p.bot ? levels().find(l => l.level === p.level)?.name || 'бот' : '';
     el.innerHTML = `<header class="seat-head">
-        ${playerHtml(p.name, p.bot ? null : ui.room.flair?.[p.id], 's')}
+        ${playerHtml(p.name, p.bot ? null : ui.room.flair?.[p.id], 'm')}
         <span class="seat-score" title="Очки в партии">${p.total}</span>
       </header>
       <div class="seat-meta">
@@ -474,7 +474,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     $('sortToggle').textContent = ui.sort === 'suit' ? 'По масти' : 'По достоинству';
     $('btnUndo').classList.toggle('hidden', !(myTurn() && st().canUndo));
     $('btnDiscard').disabled = !(canPlay && sel.length === 1);
-    $('myInfo').innerHTML = `${playerHtml(me().name, ui.room.flair?.[me().id], 's')}<b class="seat-score">${me().total}</b>
+    $('myInfo').innerHTML = `${playerHtml(me().name, ui.room.flair?.[me().id], 'm')}<b class="seat-score">${me().total}</b>
       <span class="tag${me().opened ? ' on' : ''}">${me().opened ? 'открыт' : `не открыт · нужно ${openMin()}`}</span>`;
   }
 

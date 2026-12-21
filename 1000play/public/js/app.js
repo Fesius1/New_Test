@@ -5,7 +5,7 @@ import { EFFECTS, setEffect, celebrate } from './effects.js';
 import { createTable, esc, albumKey } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
-import { playerHtml, avatarHtml, showcaseHtml, setArt, petHtml, rankSrc } from './flair.js';
+import { playerHtml, playerCardHtml, setArt, petHtml, rankSrc } from './flair.js';
 import { TITLES, REFS, xpFor, MAX_LEVEL } from '/shared/levels.js';
 import * as MS from '/shared/mascot.js';
 import { mountReplay } from './replay.js';
@@ -204,7 +204,7 @@ const modals = {
     const banner = pickBanner(s);
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
     const medals = (p.medals || []).map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${medalIcon(m.id, m.place)} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('');
-    openModal(`<h2 class="player">${avatarHtml(p.user.login, p.flair, 'l')}<span class="pname">${esc(p.user.login)}<small class="subtitle">${esc(p.flair?.subtitle || '')}</small></span>${showcaseHtml(p.flair)}</h2>
+    openModal(`${playerCardHtml(p.user.login, p.flair)}
       ${p.flair?.level ? `<div class="level level-open" role="button" data-rank="${p.flair.level}" data-xp="${p.flair.xp}" data-games="${p.flair.games ?? ''}" title="Путь званий">
         ${rankSrc(p.flair.level) ? `<img class="level-img" src="${rankSrc(p.flair.level)}" alt="">` : ''}<div class="grow"><b>Уровень ${p.flair.level}</b> · ${esc(p.flair.title)} <span class="open-path">Путь званий ›</span>
         <div class="xpbar"><span style="width:${p.flair.next ? Math.min(100, Math.round(100 * (p.flair.xp - p.flair.cur) / (p.flair.next - p.flair.cur))) : 100}%"></span></div>
@@ -213,6 +213,10 @@ const modals = {
         <select id="subtitleSel"><option value="rank">Звание: ${esc(p.flair?.title || '')}</option>
         ${p.user.creator ? `<option value="creator" ${p.settings.subtitle === 'creator' ? 'selected' : ''}>Создатель Тысячи</option>` : ''}
         ${p.achievements.filter(a => a.unlocked).map(a => `<option value="${a.id}" ${p.settings.subtitle === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+      <label class="row small" style="gap:.5rem;margin:-.4rem 0 1rem">Венок над карточкой
+        <select id="wreathSel"><option value="none">Без венка</option>
+        ${(p.flair?.wreaths || []).map(w => `<option value="${w}" ${p.flair.wreath === w ? 'selected' : ''}>${esc(p.wreathNames?.[w] || w)}</option>`).join('')}</select>
+        <span class="small muted">${(p.flair?.wreaths || []).length ? '' : 'Венки открываются за живые медали, лигу и 10-й уровень'}</span></label>
       ${p.user.creator ? creatorBadge() : ''}
       <details class="ava-pick"><summary>Аватарка</summary>
         <div id="unlockHint" class="unlock-hint hidden" role="status"></div>
@@ -254,6 +258,7 @@ const modals = {
       $('historyList').querySelectorAll('[data-replay]').forEach(b => { b.onclick = () => modals.replay(Number(b.dataset.replay)); });
     });
     $('subtitleSel').onchange = async e => { await saveSettings({ subtitle: e.target.value }); modals.profile(); };
+    $('wreathSel').onchange = async e => { await saveSettings({ wreath: e.target.value }); modals.profile(); };
     $('modalBody').querySelectorAll('[data-ava]').forEach(b => {
       const av = (p.avatars || []).find(a => a.id === b.dataset.ava);
       if (av && !av.unlocked) { b.onclick = e => showUnlock({ ...av, name: av.name || 'Аватарка' }, e.currentTarget); return; }
@@ -630,7 +635,15 @@ async function renderCollect() {
   const owned = Object.keys(c.album).length;
   const t = c.travel;
   box.innerHTML = `<h3>Талисман</h3>
-    <div class="mascots">${c.mascots.map(id => `<button class="ghost${m?.id === id ? ' on' : ''}" data-mascot="${id}" title="${AN[id]}"><img src="/avatars/${id}.webp" alt="${AN[id]}"></button>`).join('')}</div>
+    <p class="small muted">${c.pets.list.some(x => x.owned)
+      ? `Растёт только тот, кто сейчас с вами за столом. ${c.pets.free > 0 ? `<b>Можно взять нового зверя: ${c.pets.free}.</b>` : `Новый зверь откроется, когда открытый дорастёт до ${c.pets.unlockLevel}-го уровня.`}`
+      : 'Выберите первого зверя: он будет стоять рядом с вами и расти с каждой партией. Остальные откроются потом, по одному.'}</p>
+    <div class="mascots">${c.pets.list.map(x => {
+      const canNew = !x.owned && c.pets.free > 0;
+      return `<button class="ghost pet-pick${m?.id === x.id ? ' on' : ''}${x.owned || canNew ? '' : ' locked'}" data-mascot="${x.id}"
+        title="${AN[x.id]}${x.owned ? ` · уровень ${x.level}` : canNew ? ' — взять с собой' : ' — пока закрыт'}">
+        ${x.owned ? petHtml(x, 'm') : `<img src="/avatars/${x.id}.webp" alt="">`}<span>${AN[x.id]}${x.owned ? ` · ${x.level}` : canNew ? ' · новый' : ' 🔒'}</span></button>`;
+    }).join('')}</div>
     ${m ? `<div class="mascot-now">${petHtml(m, 'l')}<div class="grow"><b>${AN[m.id]} · уровень ${m.level} из ${MS.MAX_LEVEL}</b>
         <div class="small muted">${esc(m.stageName)} · оправа: ${esc(m.tierName)}</div>
         <div class="xpbar"><span style="width:${m.next ? Math.round((100 * (m.points - m.cur)) / (m.next - m.cur)) : 100}%"></span></div>
@@ -657,7 +670,11 @@ async function renderCollect() {
     li.onclick = () => { const pc = $('postcard'); pc.innerHTML = `<img src="/postcards/${li.dataset.postcard}.webp" alt="Открытка">`; pc.classList.remove('hidden'); };
   });
   box.querySelectorAll('[data-mascot]').forEach(b => {
-    b.onclick = async () => { const r = await api('/api/mascot', { id: b.dataset.mascot }); if (!r.ok) return toast(r.error); renderCollect(); };
+    b.onclick = async () => {
+      if (b.classList.contains('locked')) return toast(`Этот зверь откроется, когда ваш талисман дорастёт до ${c.pets.unlockLevel}-го уровня`);
+      const r = await api('/api/mascot', { id: b.dataset.mascot }); if (!r.ok) return toast(r.error);
+      renderCollect();
+    };
   });
 }
 

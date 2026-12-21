@@ -11,7 +11,7 @@ import { initGeo, countryOf, regionUnlock } from './geo.js';
 import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
 import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
-import { flairOf, cleanShowcase, cleanSubtitle, forgetFlair } from './flair.js';
+import { flairOf, cleanShowcase, cleanSubtitle, cleanWreath, forgetFlair, WREATHS } from './flair.js';
 import { calendar, claim, records } from './daily.js';
 import * as C from './compete.js';
 import { chipsOf, reactionsOf } from './watch.js';
@@ -115,7 +115,7 @@ function profile(user) {
     art: ART,
     avatars: gallery(user.id),
     avatar: avatarOf(user),
-    flair: flairOf(user.id),
+    flair: flairOf(user.id), wreathNames: WREATHS,
     notices: notices.unseen(user.id),
     settings: { ...DEFAULT_SETTINGS, ...users.settings(user) },
     stats: stats.get(user.id),
@@ -192,7 +192,7 @@ app.post('/api/settings', api(async req => {
   const user = needUser(req);
   const p = profile(user);
   const s = { ...p.settings };
-  const { deck, back, table, sound, showcase, subtitle, soundPack, effect } = req.body || {};
+  const { deck, back, table, sound, showcase, subtitle, soundPack, effect, wreath } = req.body || {};
   if (deck !== undefined) {
     if (!DECKS.includes(deck)) throw new auth.AuthError('Нет такой колоды');
     s.deck = deck;
@@ -223,6 +223,10 @@ app.post('/api/settings', api(async req => {
   }
   if (subtitle !== undefined) {
     s.subtitle = cleanSubtitle(user, String(subtitle)) ?? (() => { throw new auth.AuthError('Этот титул ещё не получен'); })();
+    forgetFlair(user.id);
+  }
+  if (wreath !== undefined) {
+    s.wreath = cleanWreath(user.id, String(wreath)) ?? (() => { throw new auth.AuthError('Этот венок ещё не открыт'); })();
     forgetFlair(user.id);
   }
   users.saveSettings(user.id, s);
@@ -260,12 +264,12 @@ app.post('/api/club/join', competeCall((user, b) => ({ club: C.joinClub(user.id,
 app.post('/api/club/leave', competeCall(user => { C.leaveClub(user.id); return { club: null }; }));
 app.get('/api/collect', api(async req => {
   const user = needUser(req);
-  return { album: K.albumOf(user.id), albumCards: K.ALBUM, travel: K.travelOf(user.id), mascot: K.mascotOf(users.byId(user.id)), mascots: K.MASCOTS };
+  return { album: K.albumOf(user.id), albumCards: K.ALBUM, travel: K.travelOf(user.id), mascot: K.mascotOf(users.byId(user.id)), mascots: K.MASCOTS, pets: K.mascotsOf(users.byId(user.id)) };
 }));
 app.post('/api/mascot', api(async req => {
   const user = needUser(req);
   const id = String(req.body?.id ?? '');
-  if (!K.MASCOTS.includes(id)) throw new auth.AuthError('Нет такого талисмана');
+  try { K.chooseMascot(users.byId(user.id), id); } catch (e) { throw new auth.AuthError(e.message); }
   users.saveSettings(user.id, { ...users.settings(user), mascot: id });
   forgetFlair(user.id);
   return { mascot: K.mascotOf(users.byId(user.id)) };

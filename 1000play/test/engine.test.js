@@ -711,6 +711,7 @@ test('зрители: шансы в сумме 100 %, ставку игрок н
 
 test('коллекции: золотые карты падают, маршрут открывает региональные рубашки, талисман растёт, задача дня отвечается один раз, праздники по датам', async () => {
   const K = await import('../server/collect.js');
+  const M0 = await import('../shared/mascot.js');
   const { users, stats, unlocks } = await import('../server/db.js');
   const u = users.create('Коллекционер', 'x');
   const g1 = K.albumTake(u.id, { suit: 'H', rank: 13 });
@@ -723,11 +724,21 @@ test('коллекции: золотые карты падают, маршрут
   const tr = K.travelCheck(u.id);
   assert.ok(tr.notes.length === 3 && unlocks.list(u.id).some(x => x.item === 'region:GE'), 'Москва, Минск, Тбилиси');
   users.saveSettings(u.id, { mascot: 'fox' });
-  stats.add(u.id, { games: 1 });
-  const m = K.mascotCheck(users.byId(u.id), 0);
+  const fresh = users.byId(u.id);
+  assert.equal(K.mascotOf(fresh).points, 90, 'прежний прогресс (9 партий) переносится первому талисману');
+  const m = K.mascotGain(users.byId(u.id), 30);
   const mo = K.mascotOf(users.byId(u.id));
-  assert.equal(mo.level, 4, '100 очков талисмана — 4-й уровень');
+  assert.equal(mo.level, 5, '120 очков талисмана — 5-й уровень');
   assert.equal(m.notes.length, 1, 'подрос');
+  assert.throws(() => K.chooseMascot(users.byId(u.id), 'bear'), /10-го уровня/, 'второй закрыт, пока первый не дорос');
+  const g10 = K.mascotGain(users.byId(u.id), M0.pointsFor(K.UNLOCK_LEVEL));
+  assert.ok(g10.notes.some(t => /место для нового/.test(t)), 'открылось место');
+  K.chooseMascot(users.byId(u.id), 'bear');
+  users.saveSettings(u.id, { mascot: 'bear' });
+  K.mascotGain(users.byId(u.id), 30);
+  const all = K.mascotsOf(users.byId(u.id));
+  assert.equal(all.list.find(x => x.id === 'bear').points, 30, 'очки только тому, кто за столом');
+  assert.ok(all.list.find(x => x.id === 'fox').level >= 10 && all.list.filter(x => x.owned).length === 2);
   const M = await import('../shared/mascot.js');
   for (let L = 2; L <= M.MAX_LEVEL; L++) assert.ok(M.pointsFor(L) - M.pointsFor(L - 1) >= M.pointsFor(L - 1) - M.pointsFor(Math.max(1, L - 2)), 'шаг не убывает');
   assert.equal(M.tierOf(30).id, 'diamond');

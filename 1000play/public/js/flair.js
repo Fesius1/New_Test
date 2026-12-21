@@ -45,14 +45,61 @@ const rankData = f => `role="button" data-rank="${f.level}" data-xp="${f.xp ?? '
 /** Нашивка звания уровня L (или null, если ещё не нарисована). */
 export const rankSrc = L => (ranks.has(`rank-${String(L).padStart(2, '0')}`) ? `/ranks/rank-${String(L).padStart(2, '0')}.webp` : null);
 
-/** Имя с аватаркой и витриной одной строкой. */
+/** Венок: две лавровые ветви дугой над карточкой. Цвет — по виду венка. */
+const WREATH_COLORS = {
+  creator: ['#e3b341', '#3a5fc8'], gold: ['#f0c75a', '#b8892a'], silver: ['#e4e9f0', '#98a3b3'], bronze: ['#d99a62', '#8f5a2c'],
+  diamond: ['#b8f1ff', '#58b9d6'], platinum: ['#eef3f7', '#a9b8c4'], laurel: ['#7fcf83', '#3f8f4a'],
+};
+const LEAVES = (() => {
+  // Левая ветвь: от низа левого края вверх к макушке; правая — зеркало. Листья крупные, попарно по обе стороны стебля.
+  const out = [];
+  const P = t => { const a = Math.PI * (1 - t / 2); return [50 + 44 * Math.cos(a), 62 - 56 * Math.sin(a)]; }; // дуга полуэллипса
+  for (let i = 0; i < 8; i++) {
+    const t = 0.08 + i * 0.12;
+    const [x, y] = P(t), [x2, y2] = P(t + 0.01);
+    const ang = (Math.atan2(y2 - y, x2 - x) * 180) / Math.PI;
+    out.push([x, y, ang - 38, 0], [x, y, ang + 38, 1]);
+  }
+  return out;
+})();
+export function wreathSvg(kind) {
+  const c = WREATH_COLORS[kind];
+  if (!c) return '';
+  const leaf = ([x, y, a, alt], m) => {
+    const cx = m ? 100 - x : x, ang = m ? 180 - a : a;
+    return `<ellipse cx="${(cx + 5 * Math.cos((ang * Math.PI) / 180)).toFixed(1)}" cy="${(y + 5 * Math.sin((ang * Math.PI) / 180)).toFixed(1)}" rx="6.5" ry="2.6" transform="rotate(${ang.toFixed(0)} ${(cx + 5 * Math.cos((ang * Math.PI) / 180)).toFixed(1)} ${(y + 5 * Math.sin((ang * Math.PI) / 180)).toFixed(1)})" fill="${alt ? c[1] : c[0]}" stroke="rgba(0,0,0,.25)" stroke-width=".4"/>`;
+  };
+  return `<svg class="wreath w-${kind}" viewBox="0 0 100 64" aria-hidden="true">
+    <path d="M6 62 A 44 56 0 0 1 47 6 M94 62 A 44 56 0 0 0 53 6" fill="none" stroke="${c[1]}" stroke-width="1.6"/>
+    ${LEAVES.map(l => leaf(l, false) + leaf(l, true)).join('')}<circle cx="50" cy="6" r="3" fill="${c[0]}" stroke="${c[1]}" stroke-width=".8"/></svg>`;
+}
+
+/** Аватарка в форме карты: верхняя половина и её зеркальная копия внизу, как у фигур.
+ *  Создатель — исключение: его картинка уже карта, она показывается целиком. В углу — нашивка звания. */
+export function avaCardHtml(name, f, size = 's') {
+  const a = f?.avatar;
+  const face = a?.url ? `<img src="${esc(a.url)}" alt="">` : a?.emoji ? `<span class="emo">${esc(a.emoji)}</span>` : `<span class="ltr">${esc((String(name).trim()[0] || '?').toUpperCase())}</span>`;
+  const body = f?.creator && a?.url ? `<span class="ac-whole">${face}</span>` : `<span class="ac-half">${face}</span><span class="ac-half ac-flip">${face}</span>`;
+  const src = f?.level ? rankSrc(f.level) : null;
+  const lvl = !f?.level ? '' : src
+    ? `<img class="ac-rank" src="${src}" alt="Уровень ${f.level}" title="Уровень ${f.level} · ${esc(f.title)} — нажмите, чтобы увидеть путь" ${rankData(f)}>`
+    : `<span class="ac-rank lvl" title="${esc(f.title)}" ${rankData(f)}>${f.level}</span>`;
+  return `<span class="acard acard-${size}">${f?.wreath ? wreathSvg(f.wreath) : ''}<span class="ac-face">${body}</span>${lvl}</span>`;
+}
+const petBtn = m => petHtml(m).replace('<span class="pet ', `<span data-pet="${esc(m.id)}" data-pet-level="${m.level}" role="button" class="pet `);
+
+/** Большая карточка игрока (профиль): венок, карта-аватарка с уровнем в углу и талисман того же размера рядом, ниже имя, титул и три значка. */
+export function playerCardHtml(name, f) {
+  const m = f?.mascot;
+  return `<div class="pcard">
+    <div class="pc-row">${avaCardHtml(name, f, 'l')}${m ? `<span class="pc-pet">${petBtn(m).replace('pet-s', 'pet-xl')}</span>` : ''}</div>
+    <b class="pc-name">${esc(name)}</b>${f?.subtitle ? `<small class="pc-title">${esc(f.subtitle)}</small>` : ''}
+    ${f?.show?.length ? `<span class="pc-medals">${showcaseHtml(f)}</span>` : ''}</div>`;
+}
+
+/** Имя с карточкой-аватаркой, талисманом и витриной одной строкой (списки, места за столом). */
 export function playerHtml(name, f, size = 'm') {
-  const rk = f?.level ? `rank-${String(f.level).padStart(2, '0')}` : '';
-  const lvl = !f?.level ? '' : ranks.has(rk)
-    ? `<img class="lvl-img" src="/ranks/${rk}.webp" alt="Уровень ${f.level}" title="Уровень ${f.level} · ${esc(f.title)} — нажмите, чтобы увидеть путь" ${rankData(f)}>`
-    : `<span class="lvl" title="${esc(f.title)} — нажмите, чтобы увидеть путь" ${rankData(f)}>${f.level}</span>`;
   const sub = f?.subtitle && size !== 's' ? `<small class="subtitle">${esc(f.subtitle)}</small>` : '';
   const m = f?.mascot;
-  const pet = m ? petHtml(m).replace('<span class="pet ', `<span data-pet="${esc(m.id)}" data-pet-level="${m.level}" role="button" class="pet `) : '';
-  return `<span class="player">${avatarHtml(name, f, size)}<span class="pname">${esc(name)}${sub}</span>${lvl}${pet}${showcaseHtml(f)}</span>`;
+  return `<span class="player player-${size}">${avaCardHtml(name, f, size)}${m ? petBtn(m) : ''}<span class="pname">${esc(name)}${sub}${showcaseHtml(f)}</span></span>`;
 }

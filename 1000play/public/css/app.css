@@ -598,9 +598,14 @@ input[type="checkbox"] { flex: none !important; }
 @media (max-width: 760px) { .album { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
 /* Талисман и путешествие */
 .mascots { display: flex; gap: .4rem; flex-wrap: wrap; }
-.mascots button { width: 48px; height: 48px; padding: 2px; border-radius: 50%; }
-.mascots button.on { outline: 2px solid var(--brass); }
-.mascots img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.mascots { gap: .6rem; margin: .4rem 0 .8rem; }
+.mascots .pet-pick { display: flex; flex-direction: column; align-items: center; gap: .35rem; width: 92px; padding: .5rem .2rem; border-radius: 12px; font-size: .75rem; }
+.mascots .pet-pick.on { outline: 2px solid var(--brass); background: rgba(227, 179, 65, .1); }
+.mascots .pet-pick > img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+.mascots .pet-pick.locked > img { filter: grayscale(1) brightness(.5); }
+.mascots .pet-pick.locked { opacity: .7; }
+.pet-m { width: 64px; height: 64px; }
+.pet-m .pet-lvl { position: absolute; right: -4px; bottom: -3px; font-size: .7rem; padding: 1px 4px; border-radius: 6px; background: #111; color: #f0d68a; font-style: normal; }
 .route { list-style: none; display: flex; padding: 0; margin: .4rem 0; overflow-x: auto; }
 .route li { flex: 1 0 4.6rem; display: flex; flex-direction: column; align-items: center; gap: .25rem; position: relative; font-size: .72rem; color: var(--muted); text-align: center; }
 .route li::before { content: ''; position: absolute; top: 6px; left: -50%; width: 100%; height: 2px; background: var(--brass-line); z-index: 0; }
@@ -686,7 +691,48 @@ body.snow::after { content: ''; position: fixed; inset: 0; pointer-events: none;
 .rp .xpbar { margin: .3rem 0 .15rem; max-width: 260px; }
 .rp-l { display: inline-block; min-width: 1.6em; color: #e8c766; }
 .rp-here { font-style: normal; font-size: .7rem; padding: 1px 6px; border-radius: 99px; background: #e3b341; color: #1a1a1a; vertical-align: 2px; }
-/* За столом место тесное: значки чуть меньше, но всё ещё крупные. */
-.seat .lvl-img, #myInfo .lvl-img { width: 30px; height: 30px; }
-.seat .pet-s, #myInfo .pet-s { width: 30px; height: 30px; }
+/* За столом место тесное: значки витрины чуть меньше. */
 .seat .showcase img, #myInfo .showcase img { width: 24px; height: 24px; }
+
+/* ---------- Карточка игрока: аватарка-карта, зеркальная как фигура; уровень в углу; венок сверху ---------- */
+.acard { --w: 32px; position: relative; display: inline-block; flex: none; width: var(--w); height: calc(var(--w) * 1.452); }
+.acard-m { --w: 46px; }
+.acard-l { --w: 128px; }
+.acard:has(.wreath) { margin-top: calc(var(--w) * .36); margin-inline: calc(var(--w) * .1); }
+.ac-face { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; overflow: hidden; border-radius: calc(var(--w) * .09);
+  background: linear-gradient(#fbf7ee, #efe5cc); box-shadow: 0 0 0 calc(var(--w) * .035 + .5px) var(--brass, #c9a13b), 0 2px 8px rgba(0, 0, 0, .5); }
+.ac-half { position: relative; flex: 1; overflow: hidden; display: grid; place-items: center; }
+.ac-half img { position: absolute; left: 0; top: 0; width: 100%; height: 165%; object-fit: cover; object-position: center top; }
+.ac-flip { transform: rotate(180deg); }
+.ac-half + .ac-half::after { content: ''; position: absolute; left: 6%; right: 6%; bottom: 0; height: 1px; background: rgba(201, 161, 59, .9); }
+.ac-whole { position: relative; flex: 1; }
+.ac-whole img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.acard .emo { font-size: calc(var(--w) * .42); line-height: 1; }
+.acard .ltr { font-size: calc(var(--w) * .42); font-weight: 800; color: #7a1f1f; line-height: 1; }
+.ac-rank { position: absolute; z-index: 3; left: calc(var(--w) * -.24); top: calc(var(--w) * -.2); width: calc(var(--w) * .6); height: calc(var(--w) * .6);
+  cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); transition: transform .15s; }
+.acard-s .ac-rank { width: 20px; height: 20px; left: -7px; top: -6px; }
+.ac-rank.lvl { display: grid; place-items: center; width: auto; height: auto; padding: 1px 4px; }
+.ac-rank:hover { transform: scale(1.15); }
+.wreath { position: absolute; z-index: 0; left: 50%; top: calc(var(--w) * -.4); width: calc(var(--w) * 1.62); transform: translateX(-50%); pointer-events: none;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .6)); }
+.player { gap: .5rem; }
+.player .pname { display: flex; flex-direction: column; gap: 2px; }
+.player .pname .showcase { margin-top: 1px; }
+.player-m .pet-s { width: 58px; height: 58px; }
+.player-s .pet-s { width: 36px; height: 36px; }
+
+/* Большая карточка в профиле */
+.pcard { display: flex; flex-direction: column; align-items: center; gap: .35rem; margin: .4rem auto 1rem; text-align: center; }
+.pc-row { display: flex; align-items: flex-end; gap: 1.2rem; }
+.pet-xl { width: 140px; height: 140px; }
+.pet-xl img { box-shadow: 0 0 0 5px var(--ring), var(--glow); }
+.pet-xl .pet-lvl { position: absolute; right: 2px; bottom: 2px; font-size: .9rem; padding: 2px 6px; border-radius: 8px; background: #111; color: #f0d68a; font-style: normal; border: 1px solid var(--ring); }
+.pc-name { margin-top: .4rem; font-size: 1.35rem; }
+.pc-title { color: #e8c766; font-size: .9rem; margin-top: -.2rem; }
+.pc-medals .showcase img { width: 46px; height: 46px; }
+.pc-medals .showcase { gap: .5rem; }
+
+/* За столом: соперники — средняя карточка, на телефоне чуть меньше */
+@media (max-width: 600px) { .seat .acard-m { --w: 36px; } .seat .player-m .pet-s { width: 40px; height: 40px; } }
+@media (max-width: 600px) { #myInfo .acard-m { --w: 34px; } #myInfo .player-m .pet-s { width: 38px; height: 38px; } }

@@ -15,6 +15,13 @@ CREATE TABLE IF NOT EXISTS album (
   first   INTEGER NOT NULL,
   PRIMARY KEY (user_id, card)
 );
+CREATE TABLE IF NOT EXISTS mascots (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  animal  TEXT NOT NULL,
+  points  INTEGER NOT NULL DEFAULT 0,
+  since   INTEGER NOT NULL,
+  PRIMARY KEY (user_id, animal)
+);
 CREATE TABLE IF NOT EXISTS puzzle_answers (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   day     TEXT NOT NULL,
@@ -76,28 +83,78 @@ export function travelCheck(userId) {
   return { notes, unlocked };
 }
 
-// ---------- талисман: 30 уровней (shared/mascot.js) ----------
+// ---------- талисманы: 30 уровней (shared/mascot.js), открываются по одному ----------
+// У каждого зверя свои очки. Растёт только тот, кто сейчас «с вами за столом» (выбран в профиле).
+// Первый — на выбор; следующий открывается, когда открытый дорастает до UNLOCK_LEVEL.
 export const MASCOTS = ['fox', 'bear', 'cat', 'owl', 'panda', 'hedgehog'];
-export function mascotOf(user) {
-  let s = {};
-  try { s = JSON.parse(user.settings || '{}'); } catch { /* пусто */ }
-  if (!MASCOTS.includes(s.mascot)) return null;
-  const lv = M.mascotLevel(M.mascotPoints(stats.get(user.id)));
+export const UNLOCK_LEVEL = 10;
+const qm = {
+  mine: db.prepare('SELECT animal, points, since FROM mascots WHERE user_id = ? ORDER BY since'),
+  add: db.prepare('INSERT OR IGNORE INTO mascots (user_id, animal, points, since) VALUES (?, ?, ?, ?)'),
+  gain: db.prepare('UPDATE mascots SET points = points + ? WHERE user_id = ? AND animal = ?'),
+};
+const settingsOf = user => { try { return JSON.parse(user.settings || '{}'); } catch { return {}; } };
+const describe = (id, points) => {
+  const lv = M.mascotLevel(points);
   const st = M.stageOf(lv.level), tier = M.tierOf(lv.level);
-  return { id: s.mascot, ...lv, stage: st.id, stageName: st.name, tier: tier.id, tierName: tier.name, stars: M.starsOf(lv.level) };
+  return { id, ...lv, stage: st.id, stageName: st.name, tier: tier.id, tierName: tier.name, stars: M.starsOf(lv.level) };
+};
+/** Открытые талисманы игрока. Раньше талисман был один и рос от общей статистики — его прогресс переносится. */
+function ownedRows(user) {
+  let rows = qm.mine.all(user.id);
+  const active = settingsOf(user).mascot;
+  if (!rows.length && MASCOTS.includes(active)) {
+    qm.add.run(user.id, active, M.mascotPoints(stats.get(user.id)), Date.now());
+    rows = qm.mine.all(user.id);
+  }
+  return rows;
 }
-/** После партии: талисман вырос? pointsBefore — очки до этой партии. */
-export function mascotCheck(user, pointsBefore) {
-  const m = mascotOf(user);
-  if (!m) return { notes: [], unlocked: [] };
-  const was = M.mascotLevel(pointsBefore).level;
-  const unlocked = [];
+/** Сколько зверей можно держать: один + по одному за каждого, кто дорос до UNLOCK_LEVEL. */
+const slotsFor = rows => Math.min(MASCOTS.length, 1 + rows.filter(r => M.mascotLevel(r.points).level >= UNLOCK_LEVEL).length);
+
+/** Активный талисман (тот, что рядом с игроком), или null. */
+export function mascotOf(user) {
+  const active = settingsOf(user).mascot;
+  const row = ownedRows(user).find(r => r.animal === active);
+  return row ? describe(row.animal, row.points) : null;
+}
+/** Все звери для экрана коллекции: открытые с уровнями, остальные закрыты; сколько ещё можно открыть. */
+export function mascotsOf(user) {
+  const rows = ownedRows(user);
+  const own = new Map(rows.map(r => [r.animal, r]));
+  const slots = slotsFor(rows);
+  return {
+    active: settingsOf(user).mascot || null,
+    slots, free: slots - rows.length, unlockLevel: UNLOCK_LEVEL,
+    list: MASCOTS.map(id => (own.has(id) ? { owned: true, ...describe(id, own.get(id).points) } : { id, owned: false })),
+  };
+}
+/** Взять зверя с собой: уже открытого — всегда, нового — если есть свободное место. */
+export function chooseMascot(user, id) {
+  if (!MASCOTS.includes(id)) throw new Error('Нет такого талисмана');
+  const rows = ownedRows(user);
+  if (!rows.some(r => r.animal === id)) {
+    if (rows.length >= slotsFor(rows)) throw new Error(`Новый талисман откроется, когда ваш дорастёт до ${UNLOCK_LEVEL}-го уровня`);
+    qm.add.run(user.id, id, 0, Date.now());
+  }
+}
+/** После партии: очки только активному талисману. Сообщает о росте и об открытии нового места. */
+export function mascotGain(user, pts) {
+  const active = settingsOf(user).mascot;
+  const rows = ownedRows(user);
+  const row = rows.find(r => r.animal === active);
+  if (!row || pts <= 0) return { notes: [], unlocked: [] };
+  const slotsBefore = slotsFor(rows);
+  qm.gain.run(pts, user.id, active);
+  const was = M.mascotLevel(row.points).level;
+  const m = describe(active, row.points + pts);
+  const unlocked = [], notes = [];
   if (m.level >= M.MAX_LEVEL) give(user.id, 'mascot_legend', unlocked);
-  const notes = [];
   if (m.level > was) {
     const changed = M.stageOf(was).id !== m.stage ? ` Новый облик: «${m.stageName}»!` : M.tierOf(was).id !== m.tier ? ` Новая оправа: ${m.tierName}!` : '';
     notes.push(`Талисман вырос до ${m.level}-го уровня.${changed}`);
   }
+  if (slotsFor(qm.mine.all(user.id)) > slotsBefore) notes.push('Открылось место для нового талисмана — выберите его в профиле, в разделе «Коллекции».');
   return { notes, unlocked };
 }
 

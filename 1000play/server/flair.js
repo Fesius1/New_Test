@@ -34,6 +34,10 @@ export function flairOf(userId) {
   }
   const lv = levelOf(xpOf(stats.get(userId), own.map(o => BY_ID.get(o.id).rarity)));
   const chosen = users.settings(user).subtitle;
+  const medals = myMedals(userId);
+  const league = user.elo_games > 0 ? leagueOf(user.elo).id : null;
+  const wreaths = wreathsFor({ creator: isAdmin(user), medals, league, level: lv.level });
+  const pick = users.settings(user).wreath;
   const value = {
     creator: isAdmin(user),
     avatar: avatarOf(user),
@@ -44,12 +48,28 @@ export function flairOf(userId) {
     games: Number(stats.get(userId)?.games) || 0, // для оценки «сколько партий до звания» по личному темпу
     // Титул под ником: выбранное достижение или звание по уровню.
     subtitle: chosen === 'creator' && isAdmin(user) ? 'Создатель Тысячи' : has.has(chosen) ? BY_ID.get(chosen).name : lv.title,
-    medals: myMedals(userId).map(m => ({ place: m.place, name: m.name })),
+    medals: medals.map(m => ({ place: m.place, name: m.name })),
+    // Венок над карточкой: выбранный из открытых, по умолчанию самый почётный; 'none' — без венка.
+    wreath: pick === 'none' ? null : wreaths.includes(pick) ? pick : wreaths[0] || null,
+    wreaths,
     show: show.map(id => { const a = BY_ID.get(id); return { id, name: a.name, rarity: a.rarity, badge: BADGES.has(id) }; }),
   };
   cache.set(userId, { at: Date.now(), value });
   return value;
 }
+
+/** Венки над карточкой игрока и за что они открываются (порядок — от самого почётного). */
+export const WREATHS = {
+  creator: 'Венок создателя', gold: 'Золотой — держать золотую живую медаль', diamond: 'Алмазный — алмазная лига',
+  silver: 'Серебряный — серебряная живая медаль', platinum: 'Платиновый — платиновая лига',
+  bronze: 'Бронзовый — бронзовая живая медаль', laurel: 'Лавровый — 10-й уровень',
+};
+export function wreathsFor({ creator, medals = [], league, level }) {
+  const places = new Set(medals.map(m => m.place));
+  const ok = { creator, gold: places.has(0), diamond: league === 'diamond', silver: places.has(1), platinum: league === 'platinum', bronze: places.has(2), laurel: level >= 10 };
+  return Object.keys(WREATHS).filter(k => ok[k]);
+}
+export const cleanWreath = (userId, id) => (id === 'none' ? 'none' : (flairOf(userId)?.wreaths || []).includes(id) ? id : null);
 
 /** Титул под ником: 'rank' (звание), 'creator' (только автору) или id полученного достижения. */
 export function cleanSubtitle(user, id) {

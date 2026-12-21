@@ -11,7 +11,6 @@ import { frame, saveGame } from './history.js';
 import * as C from './compete.js';
 import * as W from './watch.js';
 import * as K from './collect.js';
-import { mascotPoints } from '../shared/mascot.js';
 import { unlocks } from './db.js';
 import { flairOf, forgetFlair } from './flair.js';
 import * as F from './friends.js';
@@ -248,9 +247,7 @@ export function createRooms(io) {
         if (!userRow) return;
         const won = g.winners.includes(i);
         const travel = K.travelCheck(u);
-        const sNow = statsOf(u) || {};
-        const before = mascotPoints(sNow) - 10 - (won ? 10 : 0) - 2 * (g.track?.[i]?.roundWins || 0);
-        const mascot = K.mascotCheck(userRow, Math.max(0, before));
+        const mascot = K.mascotGain(userRow, 10 + (won ? 10 : 0) + 2 * (g.track?.[i]?.roundWins || 0));
         for (const t of [...travel.notes, ...mascot.notes]) tell(u, t);
         for (const a of [...travel.unlocked, ...mascot.unlocked, ...K.eventCheck(u)]) io.to('user:' + u).emit('unlocked', a);
         forgetFlair(u);
