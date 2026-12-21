@@ -721,9 +721,14 @@ test('коллекции: золотые карты падают, маршрут
   assert.ok(tr.notes.length === 3 && unlocks.list(u.id).some(x => x.item === 'region:GE'), 'Москва, Минск, Тбилиси');
   users.saveSettings(u.id, { mascot: 'fox' });
   stats.add(u.id, { games: 1 });
-  const m = K.mascotCheck(users.byId(u.id), 9);
-  assert.equal(K.mascotOf(users.byId(u.id)).stage, 'teen');
-  assert.equal(m.notes.length, 1, 'подрос с 9 до 10 партий');
+  const m = K.mascotCheck(users.byId(u.id), 0);
+  const mo = K.mascotOf(users.byId(u.id));
+  assert.equal(mo.level, 4, '100 очков талисмана — 4-й уровень');
+  assert.equal(m.notes.length, 1, 'подрос');
+  const M = await import('../shared/mascot.js');
+  for (let L = 2; L <= M.MAX_LEVEL; L++) assert.ok(M.pointsFor(L) - M.pointsFor(L - 1) >= M.pointsFor(L - 1) - M.pointsFor(Math.max(1, L - 2)), 'шаг не убывает');
+  assert.equal(M.tierOf(30).id, 'diamond');
+  assert.ok(new Set(Array.from({ length: 30 }, (_, i) => `${M.stageOf(i + 1).id}:${M.tierOf(i + 1).id}:${M.starsOf(i + 1)}`)).size === 30, 'все 30 уровней выглядят по-разному');
   const p = K.puzzleView(u.id, '2026-12-21');
   assert.ok(p.hand.length >= 5 && !p.answered && !('best' in p), 'ответ скрыт до решения');
   const wrong = p.hand.map(c => c.id).find(id => !K.puzzleFor('2026-12-21').best.includes(id));

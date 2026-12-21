@@ -597,9 +597,6 @@ input[type="checkbox"] { flex: none !important; }
 .mascots button { width: 48px; height: 48px; padding: 2px; border-radius: 50%; }
 .mascots button.on { outline: 2px solid var(--brass); }
 .mascots img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.pet { flex: none; border-radius: 50%; object-fit: cover; }
-.pet-baby { width: 14px; height: 14px; } .pet-teen { width: 17px; height: 17px; } .pet-adult { width: 20px; height: 20px; }
-.pet-legend { width: 22px; height: 22px; box-shadow: 0 0 0 1.5px #e3b341; }
 .route { list-style: none; display: flex; padding: 0; margin: .4rem 0; overflow-x: auto; }
 .route li { flex: 1 0 4.6rem; display: flex; flex-direction: column; align-items: center; gap: .25rem; position: relative; font-size: .72rem; color: var(--muted); text-align: center; }
 .route li::before { content: ''; position: absolute; top: 6px; left: -50%; width: 100%; height: 2px; background: var(--brass-line); z-index: 0; }
@@ -633,3 +630,29 @@ body.snow::after { content: ''; position: fixed; inset: 0; pointer-events: none;
 @media (min-width: 761px) { .event-banner { padding-right: 45%; } }
 @media (max-width: 760px) { .event-banner { margin: .5rem .5rem 0; min-height: 8.5rem; background-position: 70% center; } }
 @media (min-width: 761px) { .event-banner { background-position: right center; } }
+
+/* Талисман: картинка ступени, оправа уровня (каждые 5), звёзды (1–5), сияние с 21-го */
+.pet { position: relative; flex: none; display: inline-grid; place-items: center; border-radius: 50%; --ring: transparent; --glow: none; }
+.pet img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--ring), var(--glow); }
+.pet-s { width: 22px; height: 22px; }
+.pet-l { width: 72px; height: 72px; }
+.pet-s .pet-lvl { position: absolute; right: -5px; bottom: -4px; font-size: .55rem; line-height: 1; padding: 1px 2px; border-radius: 4px; background: #111; color: #f0d68a; font-style: normal; }
+.pet-l .pet-lvl { position: absolute; left: -4px; top: -4px; min-width: 1.4rem; font-size: .75rem; padding: 2px 4px; border-radius: 8px; background: #111; color: #f0d68a; border: 1px solid var(--ring); text-align: center; }
+.pet-l img { box-shadow: 0 0 0 4px var(--ring), var(--glow); }
+.pet-stars { position: absolute; bottom: -1.1rem; left: 50%; transform: translateX(-50%); font-style: normal; font-size: .72rem; letter-spacing: 1px; color: var(--ring); white-space: nowrap; text-shadow: 0 1px 2px #000; }
+.tier-plain { --ring: rgba(255, 255, 255, .35); }
+.tier-bronze { --ring: #c07a43; }
+.tier-silver { --ring: #c9d1dc; }
+.tier-gold { --ring: #e3b341; }
+.tier-emerald { --ring: #3ccf8e; --glow: 0 0 10px rgba(60, 207, 142, .6); }
+.tier-ruby { --ring: #e2465c; --glow: 0 0 12px rgba(226, 70, 92, .7); }
+.tier-diamond { --ring: #bfe8ff; --glow: 0 0 16px rgba(191, 232, 255, .9); }
+.tier-diamond img { animation: diamond 3s linear infinite; }
+@keyframes diamond { 0% { box-shadow: 0 0 0 4px #bfe8ff, 0 0 16px #bfe8ff; } 33% { box-shadow: 0 0 0 4px #ffd1f0, 0 0 18px #ffd1f0; } 66% { box-shadow: 0 0 0 4px #fff3b0, 0 0 18px #fff3b0; } 100% { box-shadow: 0 0 0 4px #bfe8ff, 0 0 16px #bfe8ff; } }
+@media (prefers-reduced-motion: reduce) { .tier-diamond img { animation: none; } }
+.pet.locked { filter: grayscale(1) brightness(.55); }
+.pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 1.4rem .6rem; margin-top: .6rem; }
+.pet-cell { display: flex; flex-direction: column; align-items: center; gap: 1.2rem; text-align: center; font-size: .72rem; color: var(--muted); }
+.pet-cell.cur { color: var(--ink); }
+.pet-cell.cur .pet-l { outline: 2px dashed var(--brass); outline-offset: 6px; border-radius: 50%; }
+.mascot-now { display: flex; align-items: center; gap: 1.2rem; margin: .4rem 0 1.6rem; }

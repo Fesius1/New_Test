@@ -5,7 +5,8 @@ import { EFFECTS, setEffect, celebrate } from './effects.js';
 import { createTable, esc, albumKey } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
-import { playerHtml, avatarHtml, showcaseHtml, setArt } from './flair.js';
+import { playerHtml, avatarHtml, showcaseHtml, setArt, petHtml } from './flair.js';
+import * as MS from '/shared/mascot.js';
 import { mountReplay } from './replay.js';
 
 const $ = id => document.getElementById(id);
@@ -278,6 +279,23 @@ const modals = {
         modals.profile();
       };
     });
+  },
+
+  petLevels(m) {
+    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж' };
+    const cells = Array.from({ length: MS.MAX_LEVEL }, (_, i) => {
+      const L = i + 1;
+      const st = MS.stageOf(L), tier = MS.tierOf(L);
+      const pet = { id: m.id, level: L, stage: st.id, stageName: st.name, tier: tier.id, tierName: tier.name, stars: MS.starsOf(L) };
+      const pts = MS.pointsFor(L);
+      return `<div class="pet-cell${L === m.level ? ' cur' : ''}">${petHtml(pet, 'l', L > m.level)}
+        <span><b>${L}</b> · ${esc(st.name)}<br>${L === 1 ? 'с начала' : `${pts} оч. ≈ ${Math.max(1, Math.round(pts / 23))} п.`}</span></div>`;
+    }).join('');
+    openModal(`<h2>${AN[m.id]}: все уровни</h2>
+      <p class="small muted">Очки талисмана: партия +10, победа +10, закрытый раунд +2. Каждый следующий уровень требует в 1,2 раза больше, чем предыдущий.
+      Облик меняется каждые 3 уровня, оправа — каждые 5 (бронза, серебро, золото, изумруд, рубин, на 30-м бриллиант), звёзды — на каждом уровне.</p>
+      <div class="pet-grid">${cells}</div>
+      <div class="row" style="margin-top:1.4rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'pets');
   },
 
   async puzzle() {
@@ -580,7 +598,12 @@ async function renderCollect() {
   const t = c.travel;
   box.innerHTML = `<h3>Талисман</h3>
     <div class="mascots">${c.mascots.map(id => `<button class="ghost${m?.id === id ? ' on' : ''}" data-mascot="${id}" title="${AN[id]}"><img src="/avatars/${id}.webp" alt="${AN[id]}"></button>`).join('')}</div>
-    <p class="small muted">${m ? `${AN[m.id]} · <b>${esc(m.stageName)}</b>${m.next ? ` — до «${esc(m.next.name)}» ещё ${m.next.left} ${plural(m.next.left, 'партия', 'партии', 'партий')}` : ' — высшая ступень'}` : 'Выберите талисмана: он стоит рядом с вашим именем и растёт от сыгранных партий.'}</p>
+    ${m ? `<div class="mascot-now">${petHtml(m, 'l')}<div class="grow"><b>${AN[m.id]} · уровень ${m.level} из ${MS.MAX_LEVEL}</b>
+        <div class="small muted">${esc(m.stageName)} · оправа: ${esc(m.tierName)}</div>
+        <div class="xpbar"><span style="width:${m.next ? Math.round((100 * (m.points - m.cur)) / (m.next - m.cur)) : 100}%"></span></div>
+        <span class="small muted">${m.next ? `${m.points} из ${m.next} очков до ${m.level + 1}-го уровня (≈ ${Math.max(1, Math.ceil((m.next - m.points) / 23))} ${plural(Math.max(1, Math.ceil((m.next - m.points) / 23)), 'партия', 'партии', 'партий')})` : 'Высший уровень!'}</span></div>
+        <button id="petLevels" class="ghost">Все уровни</button></div>`
+      : '<p class="small muted">Выберите талисмана: он стоит рядом с вашим именем и растёт вместе с вами — 30 уровней.</p>'}
     <h3>Путешествие</h3>
     <ol class="route">${t.stops.map(s => `<li class="${s.done ? 'done' : ''}" ${s.done && (app.art?.postcards || []).includes(s.region === '*' ? 'world' : s.region) ? `data-postcard="${s.region === '*' ? 'world' : s.region}" title="Открытка: нажмите"` : ''}><i></i><span>${esc(s.city)}</span></li>`).join('')}</ol>
     <div id="postcard" class="postcard hidden"></div>
@@ -597,6 +620,7 @@ async function renderCollect() {
     if (c.album[key] > 1) el.dataset.count = '×' + c.album[key];
     grid.appendChild(el);
   }
+  if (m) $('petLevels').onclick = () => modals.petLevels(m);
   box.querySelectorAll('[data-postcard]').forEach(li => {
     li.onclick = () => { const pc = $('postcard'); pc.innerHTML = `<img src="/postcards/${li.dataset.postcard}.webp" alt="Открытка">`; pc.classList.remove('hidden'); };
   });

@@ -11,6 +11,7 @@ import { frame, saveGame } from './history.js';
 import * as C from './compete.js';
 import * as W from './watch.js';
 import * as K from './collect.js';
+import { mascotPoints } from '../shared/mascot.js';
 import { unlocks } from './db.js';
 import { flairOf, forgetFlair } from './flair.js';
 import * as F from './friends.js';
@@ -238,7 +239,9 @@ export function createRooms(io) {
         const names = album.got.map(c => (c === 'JB' ? 'чёрный джокер' : c === 'JR' ? 'красный джокер' : `${{ 1: 'туз', 11: 'валет', 12: 'дама', 13: 'король' }[c.slice(1)] || c.slice(1)} ${{ S: '♠', H: '♥', D: '♦', C: '♣' }[c[0]]}`));
         tell(u, `В альбом: золот${album.got.length > 1 ? 'ые карты' : 'ая карта'} — ${names.join(', ')}.`);
         const travel = K.travelCheck(u);
-        const mascot = K.mascotCheck(userRow, Math.max(0, (statsOf(u)?.games || 1) - 1));
+        const sNow = statsOf(u) || {};
+        const before = mascotPoints(sNow) - 10 - (won ? 10 : 0) - 2 * (g.track?.[i]?.roundWins || 0);
+        const mascot = K.mascotCheck(userRow, Math.max(0, before));
         for (const t of [...travel.notes, ...mascot.notes]) tell(u, t);
         for (const a of [...album.unlocked, ...travel.unlocked, ...mascot.unlocked, ...K.eventCheck(u)]) io.to('user:' + u).emit('unlocked', a);
         forgetFlair(u);

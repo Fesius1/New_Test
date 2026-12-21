@@ -260,7 +260,7 @@ app.post('/api/club/join', competeCall((user, b) => ({ club: C.joinClub(user.id,
 app.post('/api/club/leave', competeCall(user => { C.leaveClub(user.id); return { club: null }; }));
 app.get('/api/collect', api(async req => {
   const user = needUser(req);
-  return { album: K.albumOf(user.id), albumCards: K.ALBUM, travel: K.travelOf(user.id), mascot: K.mascotOf(users.byId(user.id)), mascots: K.MASCOTS, stages: K.MASCOT_STAGES };
+  return { album: K.albumOf(user.id), albumCards: K.ALBUM, travel: K.travelOf(user.id), mascot: K.mascotOf(users.byId(user.id)), mascots: K.MASCOTS };
 }));
 app.post('/api/mascot', api(async req => {
   const user = needUser(req);

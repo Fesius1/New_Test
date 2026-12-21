@@ -1,4 +1,5 @@
 // Аватарка с венком живых медалей и витрина из трёх достижений.
+import { artFor } from '/shared/mascot.js';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const COLORS = ['#e3b341', '#c4ccd8', '#c07a43'];
 const PLACE = ['золото', 'серебро', 'бронза'];
@@ -31,6 +32,14 @@ export function showcaseHtml(f) {
     : `<span class="sdot r-${a.rarity}" title="${esc(a.name)} (${RAR[a.rarity]})"></span>`)).join('')}</span>`;
 }
 
+/** Талисман: картинка ступени в оправе уровня со звёздами. size: 's' (у имени) или 'l' (профиль, галерея уровней). */
+export function petHtml(m, size = 's', locked = false) {
+  const src = artFor(m.id, m.level, mascots);
+  const stars = '★'.repeat(m.stars);
+  return `<span class="pet pet-${size} tier-${m.tier}${locked ? ' locked' : ''}" title="Талисман · уровень ${m.level} · ${esc(m.stageName)} · ${esc(m.tierName)}">
+    <img src="${esc(src)}" alt=""><b class="pet-lvl">${m.level}</b>${size === 'l' ? `<i class="pet-stars">${stars}</i>` : ''}</span>`;
+}
+
 /** Имя с аватаркой и витриной одной строкой. */
 export function playerHtml(name, f, size = 'm') {
   const rk = f?.level ? `rank-${String(f.level).padStart(2, '0')}` : '';
@@ -39,7 +48,6 @@ export function playerHtml(name, f, size = 'm') {
     : `<span class="lvl" title="${esc(f.title)}">${f.level}</span>`;
   const sub = f?.subtitle && size !== 's' ? `<small class="subtitle">${esc(f.subtitle)}</small>` : '';
   const m = f?.mascot;
-  const petSrc = m && (mascots.has(`${m.id}-${m.stage}`) ? `/mascots/${m.id}-${m.stage}.webp` : `/avatars/${m.id}.webp`);
-  const pet = m ? `<img class="pet pet-${m.stage}" src="${esc(petSrc)}" alt="" title="Талисман · ${esc(m.stageName)}">` : '';
+  const pet = m ? petHtml(m) : '';
   return `<span class="player">${avatarHtml(name, f, size)}<span class="pname">${esc(name)}${sub}</span>${lvl}${pet}${showcaseHtml(f)}</span>`;
 }

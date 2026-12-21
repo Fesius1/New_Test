@@ -5,6 +5,7 @@ import { ACHIEVEMENTS, moscow } from './achievements.js';
 import * as E from './engine.js';
 import { botStep, discardScores } from './bot/index.js';
 import { bestMelds } from '../shared/analysis.js';
+import * as M from '../shared/mascot.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS album (
@@ -75,29 +76,29 @@ export function travelCheck(userId) {
   return { notes, unlocked };
 }
 
-// ---------- талисман ----------
-export const MASCOT_STAGES = [
-  { id: 'baby', name: 'Малыш', games: 0 }, { id: 'teen', name: 'Подросток', games: 10 },
-  { id: 'adult', name: 'Взрослый', games: 50 }, { id: 'legend', name: 'Легенда', games: 200 },
-];
+// ---------- талисман: 30 уровней (shared/mascot.js) ----------
 export const MASCOTS = ['fox', 'bear', 'cat', 'owl', 'panda', 'hedgehog'];
 export function mascotOf(user) {
   let s = {};
   try { s = JSON.parse(user.settings || '{}'); } catch { /* пусто */ }
   if (!MASCOTS.includes(s.mascot)) return null;
-  const games = stats.get(user.id)?.games || 0;
-  const stage = [...MASCOT_STAGES].reverse().find(x => games >= x.games);
-  const next = MASCOT_STAGES[MASCOT_STAGES.indexOf(stage) + 1] || null;
-  return { id: s.mascot, stage: stage.id, stageName: stage.name, games, next: next && { name: next.name, left: next.games - games } };
+  const lv = M.mascotLevel(M.mascotPoints(stats.get(user.id)));
+  const st = M.stageOf(lv.level), tier = M.tierOf(lv.level);
+  return { id: s.mascot, ...lv, stage: st.id, stageName: st.name, tier: tier.id, tierName: tier.name, stars: M.starsOf(lv.level) };
 }
-/** После партии: талисман подрос? */
-export function mascotCheck(user, gamesBefore) {
+/** После партии: талисман вырос? pointsBefore — очки до этой партии. */
+export function mascotCheck(user, pointsBefore) {
   const m = mascotOf(user);
   if (!m) return { notes: [], unlocked: [] };
-  const was = [...MASCOT_STAGES].reverse().find(x => gamesBefore >= x.games);
+  const was = M.mascotLevel(pointsBefore).level;
   const unlocked = [];
-  if (m.stage === 'legend') give(user.id, 'mascot_legend', unlocked);
-  return { notes: was.id !== m.stage ? [`Ваш талисман подрос: теперь он «${m.stageName}»!`] : [], unlocked };
+  if (m.level >= M.MAX_LEVEL) give(user.id, 'mascot_legend', unlocked);
+  const notes = [];
+  if (m.level > was) {
+    const changed = M.stageOf(was).id !== m.stage ? ` Новый облик: «${m.stageName}»!` : M.tierOf(was).id !== m.tier ? ` Новая оправа: ${m.tierName}!` : '';
+    notes.push(`Талисман вырос до ${m.level}-го уровня.${changed}`);
+  }
+  return { notes, unlocked };
 }
 
 // ---------- задача дня: «что сбросить?» ----------
