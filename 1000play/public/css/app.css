@@ -736,3 +736,7 @@ body.snow::after { content: ''; position: fixed; inset: 0; pointer-events: none;
 /* За столом: соперники — средняя карточка, на телефоне чуть меньше */
 @media (max-width: 600px) { .seat .acard-m { --w: 36px; } .seat .player-m .pet-s { width: 40px; height: 40px; } }
 @media (max-width: 600px) { #myInfo .acard-m { --w: 34px; } #myInfo .player-m .pet-s { width: 38px; height: 38px; } }
+.player[data-player] { cursor: pointer; }
+.player[data-player]:hover .pname { text-decoration: underline; text-decoration-color: var(--brass); }
+.vs-line { margin: .2rem 0 .8rem; padding: .5rem .8rem; border-radius: 10px; background: rgba(227, 179, 65, .08); }
+.mascots span.pet-pick { display: flex; flex-direction: column; align-items: center; gap: .35rem; width: 92px; font-size: .75rem; cursor: pointer; }

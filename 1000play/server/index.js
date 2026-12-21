@@ -281,6 +281,23 @@ app.post('/api/puzzle', api(async req => {
 }));
 app.get('/api/history', api(async req => ({ games: gameHistory(needUser(req).id, 30) })));
 app.get('/api/h2h', api(async req => ({ opponents: headToHead(needUser(req).id) })));
+// Профиль другого игрока: карточка, статистика, медали, талисманы и личный счёт против вас.
+app.get('/api/player/:login', api(async req => {
+  const me = needUser(req);
+  const u = users.byLogin(String(req.params.login || ''));
+  if (!u) throw new auth.AuthError('Такого игрока нет');
+  const st = stats.get(u.id) || {};
+  const pick = ['games', 'wins', 'round_wins', 'kantrame', 'points', 'best_round', 'best_streak', 'bridge_takes', 'swaps', 'play_seconds'];
+  const ach = unlocks.list(u.id).filter(x => x.item.startsWith('ach:')).length;
+  const vs = u.id === me.id ? null : headToHead(me.id).find(h => h.id === u.id) || { games: 0, wins: 0, losses: 0 };
+  return {
+    player: {
+      login: u.login, since: u.created_at, flair: flairOf(u.id),
+      stats: Object.fromEntries(pick.map(k => [k, Number(st[k]) || 0])), achievements: ach,
+      medals: myMedals(u.id), pets: K.mascotsOf(u).list.filter(x => x.owned), elo: C.eloOf(u.id), vs,
+    },
+  };
+}));
 app.get('/api/year/:year', api(async req => yearSummary(needUser(req).id, Number(req.params.year) || new Date().getFullYear())));
 app.get('/api/replay/:id', api(async req => {
   const user = needUser(req);

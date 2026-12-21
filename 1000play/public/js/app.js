@@ -52,6 +52,8 @@ function openModal(html, handlers = {}, name = '') {
   app.modal = name;
   $('modalBody').innerHTML = html;
   $('modal').classList.remove('hidden');
+  $('modalBody').scrollTop = 0; $('modal').scrollTop = 0;
+  $('modalBody').closest('.modal-box, .modal-card, [class*="modal"]')?.scrollTo?.(0, 0);
   $('modalBody').querySelectorAll('[data-act]').forEach(b => {
     b.onclick = async () => {
       const fn = handlers[b.dataset.act];
@@ -286,6 +288,32 @@ const modals = {
         modals.profile();
       };
     });
+  },
+
+  /** Профиль другого игрока: карточка, звание, статистика, живые медали, талисманы, счёт против вас. */
+  async player(login) {
+    const r = await api('/api/player/' + encodeURIComponent(login));
+    if (!r.ok) return toast(r.error || 'Профиль не открылся');
+    const p = r.player, s = p.stats, f = p.flair;
+    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж' };
+    const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
+    const hours = Math.round(s.play_seconds / 3600);
+    openModal(`${playerCardHtml(p.login, f)}
+      ${f?.level ? `<div class="level level-open" role="button" data-rank="${f.level}" data-xp="${f.xp}" data-games="${f.games ?? ''}" title="Путь званий">
+        ${rankSrc(f.level) ? `<img class="level-img" src="${rankSrc(f.level)}" alt="">` : ''}<div class="grow"><b>Уровень ${f.level}</b> · ${esc(f.title)} <span class="open-path">Путь званий ›</span>
+        <div class="small muted">${p.elo ? `Эло ${p.elo.elo} · лига «${esc(p.elo.league.name)}» · ` : ''}достижений: ${p.achievements}</div></div></div>` : ''}
+      ${p.vs && p.vs.games ? `<div class="vs-line">Ваш счёт против ${esc(p.login)}: <b>${p.vs.wins} : ${p.vs.losses}</b> <span class="small muted">за ${p.vs.games} ${plural(p.vs.games, 'партию', 'партии', 'партий')}</span></div>` : ''}
+      <div class="stats">
+        <div><b>${s.games}</b>партий</div><div><b>${s.wins}</b>побед (${rate} %)</div>
+        <div><b>${s.round_wins}</b>раундов закрыто</div><div><b>${s.kantrame}</b>кантраме</div>
+        <div><b>${s.points.toLocaleString('ru')}</b>очков всего</div><div><b>${s.best_round || '—'}</b>лучший раунд</div>
+        <div><b>${s.best_streak || 0}</b>побед подряд</div><div><b>${s.bridge_takes}</b>взято с моста</div>
+        <div><b>${s.swaps}</b>джокеров отобрано</div><div><b>${hours}</b>${plural(hours, 'час', 'часа', 'часов')} за столом</div>
+      </div>
+      ${p.medals.length ? `<h3>Живые медали</h3><div class="medals">${p.medals.map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${medalIcon(m.id, m.place)} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('')}</div>` : ''}
+      ${p.pets.length ? `<h3>Талисманы</h3><div class="mascots">${p.pets.map(x => `<span class="pet-pick${f?.mascot?.id === x.id ? ' on' : ''}" data-pet="${x.id}" data-pet-level="${x.level}" role="button">${petHtml(x, 'm')}<span>${AN[x.id]} · ${x.level}</span></span>`).join('')}</div>` : ''}
+      <p class="small muted">Играет с ${new Date(p.since).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
+      <div class="row" style="justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'player');
   },
 
   /** Путь званий: все 30 уровней с нашивками, отсылками и опытом; текущий подсвечен. */
@@ -1131,6 +1159,8 @@ function connect() {
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-rank]');
   if (r) { e.stopPropagation(); return modals.rankPath(Number(r.dataset.rank), r.dataset.xp === '' ? null : Number(r.dataset.xp), Number(r.dataset.games) || 0); }
+  const pl = e.target.closest('[data-player]');
+  if (pl && !e.target.closest('[data-pet]')) { e.stopPropagation(); return modals.player(pl.dataset.player); }
   const p = e.target.closest('[data-pet]');
   if (p) { e.stopPropagation(); modals.petLevels({ id: p.dataset.pet, level: Number(p.dataset.petLevel) }); }
 }, true);

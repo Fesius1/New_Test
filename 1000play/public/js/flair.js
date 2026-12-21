@@ -101,5 +101,6 @@ export function playerCardHtml(name, f) {
 export function playerHtml(name, f, size = 'm') {
   const sub = f?.subtitle && size !== 's' ? `<small class="subtitle">${esc(f.subtitle)}</small>` : '';
   const m = f?.mascot;
-  return `<span class="player player-${size}">${avaCardHtml(name, f, size)}${m ? petBtn(m) : ''}<span class="pname">${esc(name)}${sub}${showcaseHtml(f)}</span></span>`;
+  const open = f ? ` data-player="${esc(name)}" role="button" title="Профиль игрока"` : '';
+  return `<span class="player player-${size}"${open}>${avaCardHtml(name, f, size)}${m ? petBtn(m) : ''}<span class="pname">${esc(name)}${sub}${showcaseHtml(f)}</span></span>`;
 }
