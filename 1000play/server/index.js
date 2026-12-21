@@ -36,8 +36,13 @@ app.use((req, res, next) => {
 });
 
 // Общий модуль правил отдаётся браузеру как есть.
-app.use('/shared', express.static(path.join(config.root, 'shared')));
-app.use(express.static(PUBLIC, { extensions: ['html'], maxAge: '1h' }));
+// Кеширование: код и страницы браузер перепроверяет при каждом заходе (если не менялись — быстрый ответ 304),
+// поэтому обновления видны сразу; тяжёлые картинки кешируются на сутки.
+const cacheHeaders = (res, file) => {
+  res.setHeader('Cache-Control', /\.(webp|png|jpg|svg)$/.test(file) ? 'public, max-age=86400' : 'no-cache');
+};
+app.use('/shared', express.static(path.join(config.root, 'shared'), { setHeaders: cacheHeaders }));
+app.use(express.static(PUBLIC, { extensions: ['html'], setHeaders: cacheHeaders }));
 app.get('/godeye', (req, res) => res.sendFile(path.join(PUBLIC, 'godeye.html')));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 

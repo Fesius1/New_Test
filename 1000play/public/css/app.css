@@ -128,7 +128,7 @@ button.danger { color: var(--danger); }
 .bridge.can .card:hover { transform: translateY(-4px); }
 
 .melds { display: flex; flex-direction: column; gap: .5rem; }
-.meld-row { display: flex; gap: 1.1rem .9rem; align-items: flex-start; flex-wrap: wrap; }
+.meld-row { display: flex; gap: 1.2rem 1.6rem; align-items: flex-start; flex-wrap: wrap; margin-bottom: .4rem; }
 .meld-owner { font-size: .8rem; color: var(--muted); width: 100%; }
 .meld { display: flex; padding: .35rem .5rem .35rem .4rem; border-radius: var(--r); background: rgba(0, 0, 0, .28); border: 1px solid var(--line); position: relative; }
 .meld .card { --cw: calc(var(--base-cw, 78px) * .72); margin-right: calc(var(--cw) * -.55); }
