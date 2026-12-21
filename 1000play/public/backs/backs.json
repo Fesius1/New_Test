@@ -537,5 +537,19 @@
   "file": "wire_to_wire.webp",
   "group": "achievement",
   "achievement": "wire_to_wire"
+ },
+ {
+  "id": "login_30",
+  "name": "Месяц за столом",
+  "file": "login_30.webp",
+  "group": "achievement",
+  "achievement": "login_30"
+ },
+ {
+  "id": "login_7",
+  "name": "Неделя подряд",
+  "file": "login_7.webp",
+  "group": "achievement",
+  "achievement": "login_7"
  }
 ]
