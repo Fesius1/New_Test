@@ -19,6 +19,7 @@ export const config = {
   trustProxy: process.env.TRUST_PROXY || 'loopback',
   // Telegram Mini App: токен бота и публичный адрес игры (https://play1000.ru).
   telegramToken: process.env.TELEGRAM_BOT_TOKEN || '',
+  telegramBotName: process.env.TELEGRAM_BOT_NAME || 'play_1000_fesius_bot',
   publicUrl: process.env.PUBLIC_URL || '',
 };
 

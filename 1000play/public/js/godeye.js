@@ -91,9 +91,18 @@ function renderRooms() {
 function renderUsers() {
   const rows = state.users.map(u => `<tr><td>${esc(u.login)}</td><td>${u.country || ''}</td><td>${u.games ?? 0}</td><td>${u.wins ?? 0}</td><td>${u.points ?? 0}</td>
     <td>${new Date(u.created_at).toLocaleDateString('ru-RU')}</td>
-    <td><button data-ban="${u.id}" data-v="${u.banned ? 0 : 1}" class="${u.banned ? '' : 'danger'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button></td></tr>`).join('');
+    <td><button data-pass="${u.id}" class="ghost" title="Выдать временный пароль">Новый пароль</button>
+      <button data-ban="${u.id}" data-v="${u.banned ? 0 : 1}" class="${u.banned ? '' : 'danger'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button></td></tr>`).join('');
   $('tabUsers').innerHTML = `<div class="panel"><h2>Игроки (${state.users.length})</h2><table class="grid">
     <tr><th>Логин</th><th>Страна</th><th>Партии</th><th>Победы</th><th>Очки</th><th>С нами с</th><th></th></tr>${rows}</table></div>`;
+  $('tabUsers').querySelectorAll('[data-pass]').forEach(b => {
+    b.onclick = async () => {
+      const login = b.closest('tr')?.querySelector('td')?.textContent?.trim() || '';
+      if (!confirm(`Выдать игроку ${login} временный пароль? Старый перестанет работать.`)) return;
+      const r = await act('god:password', { userId: Number(b.dataset.pass) });
+      if (r.ok) prompt(`Временный пароль для ${login} — передайте игроку (потом он сменит его через «Забыли пароль?» или войдёт с ним):`, r.password);
+    };
+  });
   $('tabUsers').querySelectorAll('[data-ban]').forEach(b => {
     b.onclick = async () => {
       const r = await act('god:ban', { userId: Number(b.dataset.ban), banned: b.dataset.v === '1' });

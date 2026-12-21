@@ -756,3 +756,13 @@ body.snow::after { content: ''; position: fixed; inset: 0; pointer-events: none;
 .player[data-player]:hover .pname { text-decoration: underline; text-decoration-color: var(--brass); }
 .vs-line { margin: .2rem 0 .8rem; padding: .5rem .8rem; border-radius: 10px; background: rgba(227, 179, 65, .08); }
 .mascots span.pet-pick { display: flex; flex-direction: column; align-items: center; gap: .35rem; width: 92px; font-size: .75rem; cursor: pointer; }
+
+/* Вход: Telegram */
+.tg-promo { display: flex; flex-direction: column; align-items: center; gap: .35rem; margin: 1rem 0 .4rem; padding-top: .9rem; border-top: 1px solid var(--brass-line, rgba(201, 161, 59, .3)); text-align: center; }
+.tg-btn { display: inline-flex; align-items: center; gap: .55rem; padding: .65rem 1.2rem; border-radius: 12px; background: #2aabee; color: #fff; font-weight: 700; text-decoration: none; }
+.tg-btn:hover { background: #229ed9; }
+.tg-btn svg { width: 20px; height: 20px; fill: #fff; }
+.tg-create { margin: .4rem 0 1rem; padding: .8rem; border-radius: 12px; background: rgba(42, 171, 238, .12); border: 1px solid rgba(42, 171, 238, .45); }
+.tg-create .row { gap: .5rem; }
+.tg-create input { flex: 1; min-width: 0; }
+#forgotRow { margin-top: .2rem; }

@@ -152,12 +152,14 @@ export const users = {
   },
   unlinkTelegram: userId => stmt('DELETE FROM telegram_links WHERE user_id = ?').run(userId),
   hasTelegram: userId => !!stmt('SELECT 1 FROM telegram_links WHERE user_id = ?').get(userId),
+  telegramOf: userId => stmt('SELECT tg_id FROM telegram_links WHERE user_id = ?').get(userId)?.tg_id ?? null,
 };
 
 export const sessions = {
   create: (token, userId) => q.insertSession.run(token, userId, Date.now()),
   user: token => (token ? q.sessionUser.get(token) : undefined),
   delete: token => q.deleteSession.run(token),
+  dropUser: userId => stmt('DELETE FROM sessions WHERE user_id = ?').run(userId),
 };
 
 export const stats = {

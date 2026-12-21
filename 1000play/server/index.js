@@ -20,7 +20,7 @@ import * as K from './collect.js';
 import { myGames as gameHistory, replayFor, headToHead, yearSummary } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
 import { BOT_LEVELS } from './bot/index.js';
-import { verifyInitData, startBot } from './telegram.js';
+import { verifyInitData, startBot, sendTelegram } from './telegram.js';
 
 await initGeo();
 
@@ -176,6 +176,52 @@ app.post('/api/telegram', api(async (req, res) => {
   return { ...profile(users.byId(user.id)), token };
 }));
 
+// Регистрация прямо из Telegram Mini App: логин на выбор, без пароля; аккаунт сразу привязан.
+app.post('/api/telegram/register', api(async (req, res) => {
+  auth.rateLimit(req.ip);
+  const tg = verifyInitData(req.body?.initData, config.telegramToken);
+  if (!tg) throw new auth.AuthError('Не удалось проверить вход через Telegram');
+  if (users.byTelegram(tg.id)) throw new auth.AuthError('Этот Telegram уже привязан к аккаунту');
+  const { user, token } = await auth.registerTelegram(req.body?.login);
+  users.linkTelegram(tg.id, user.id);
+  setSession(res, token);
+  touchRegion(user, req.ip);
+  return { ...profile(users.byId(user.id)), token };
+}));
+
+// «Забыл пароль»: одноразовый код приходит от бота в Telegram, привязанный к аккаунту.
+const resetCodes = new Map(); // userId → { code, until, tries }
+app.post('/api/reset/request', api(async req => {
+  auth.rateLimit(req.ip);
+  const user = users.byLogin(String(req.body?.login || '').trim());
+  if (!user) { auth.noteFailure(req.ip); throw new auth.AuthError('Такого логина нет'); }
+  const tgId = users.telegramOf(user.id);
+  if (!tgId) throw new auth.AuthError('К этому аккаунту не привязан Telegram. Напишите создателю игры — он сбросит пароль.');
+  const prev = resetCodes.get(user.id);
+  if (prev && prev.sent > Date.now() - 60_000) throw new auth.AuthError('Код уже отправлен — подождите минуту');
+  const code = String(crypto.randomInt(100000, 1000000));
+  try {
+    await sendTelegram(config.telegramToken, tgId, `Тысяча Благого: код для нового пароля — ${code}\nДействует 10 минут. Если это были не вы, просто ничего не делайте.`);
+  } catch {
+    throw new auth.AuthError(`Не получилось написать вам в Telegram. Откройте бота @${config.telegramBotName}, нажмите «Старт» и попробуйте снова.`);
+  }
+  resetCodes.set(user.id, { code, until: Date.now() + 10 * 60_000, tries: 0, sent: Date.now() });
+  return { sent: true };
+}));
+app.post('/api/reset/confirm', api(async (req, res) => {
+  auth.rateLimit(req.ip);
+  const user = users.byLogin(String(req.body?.login || '').trim());
+  const r = user && resetCodes.get(user.id);
+  if (!r || r.until < Date.now()) throw new auth.AuthError('Код устарел — запросите новый');
+  if (++r.tries > 5) { resetCodes.delete(user.id); throw new auth.AuthError('Слишком много попыток — запросите новый код'); }
+  if (String(req.body?.code || '').trim() !== r.code) { auth.noteFailure(req.ip); throw new auth.AuthError('Неверный код'); }
+  if (user.banned) throw new auth.AuthError('Аккаунт заблокирован');
+  const token = await auth.resetPassword(user, req.body?.password);
+  resetCodes.delete(user.id);
+  setSession(res, token);
+  return { ...profile(users.byId(user.id)) };
+}));
+
 app.post('/api/telegram/unlink', api(async req => {
   users.unlinkTelegram(needUser(req).id);
 }));
@@ -187,7 +233,7 @@ app.post('/api/logout', api(async (req, res) => {
 
 app.get('/api/me', api(async req => {
   const user = currentUser(req);
-  if (!user) return { user: null };
+  if (!user) return { user: null, bot: config.telegramBotName };
   touchRegion(user, req.ip);
   return profile(users.byId(user.id));
 }));

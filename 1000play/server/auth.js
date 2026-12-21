@@ -45,6 +45,19 @@ export async function register(login, password) {
   return { user, token: newSession(user) };
 }
 
+/** Регистрация через Telegram: без пароля (ставится случайный; свой можно задать через «Забыл пароль»). */
+export async function registerTelegram(login) {
+  return register(login, crypto.randomBytes(24).toString('base64url'));
+}
+
+/** Новый пароль после проверки кода из Telegram; прежние сессии закрываются. */
+export async function resetPassword(user, password) {
+  checkPassword(password);
+  users.setPassword(user.id, await hashPassword(password));
+  sessions.dropUser?.(user.id);
+  return newSession(user);
+}
+
 /** Сессия без пароля — после проверенного входа через Telegram. */
 export function sessionFor(user) {
   if (user.banned) fail('Аккаунт заблокирован');

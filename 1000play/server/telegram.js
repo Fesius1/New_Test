@@ -38,6 +38,16 @@ export function signInitData(fields, botToken) {
   return params.toString();
 }
 
+/** Личное сообщение от бота. Работает, если человек хоть раз открывал бота (нажимал «Старт» или «Играть»). */
+export async function sendTelegram(token, chatId, text) {
+  if (!token) throw new Error('Бот не настроен');
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!data.ok) throw new Error(data.description || 'Telegram не ответил');
+}
+
 /**
  * Бот: при старте ставит кнопку меню «Играть» (открывает игру на весь экран)
  * и отвечает на /start кнопкой запуска. Работает длинным опросом, без вебхуков.

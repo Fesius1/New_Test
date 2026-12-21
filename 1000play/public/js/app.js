@@ -581,6 +581,46 @@ $('authForm').onsubmit = async e => {
   setProfile(r);
   connect();
 };
+// «Забыли пароль?» — код приходит от бота в Telegram, привязанный к аккаунту.
+const showReset = on => {
+  $('resetForm').classList.toggle('hidden', !on);
+  $('authForm').classList.toggle('hidden', on);
+  $('forgotRow').classList.toggle('hidden', on);
+  document.querySelector('.tabs').classList.toggle('hidden', on);
+  if (on) { $('resetForm').login.value = $('authForm').login.value; $('resetStep2').classList.add('hidden'); }
+};
+$('forgotLink').onclick = e => { e.preventDefault(); showReset(true); };
+$('resetBack').onclick = e => { e.preventDefault(); showReset(false); };
+$('resetSend').onclick = async () => {
+  const f = $('resetForm');
+  if (!f.login.value.trim()) return toast('Введите логин');
+  $('resetSend').disabled = true;
+  const r = await api('/api/reset/request', { login: f.login.value });
+  $('resetSend').disabled = false;
+  if (!r.ok) return toast(r.error);
+  $('resetStep2').classList.remove('hidden');
+  $('resetSend').textContent = 'Прислать код ещё раз';
+  toast('Код отправлен в Telegram');
+  f.code.focus();
+};
+$('resetForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  const r = await api('/api/reset/confirm', { login: f.login.value, code: f.code.value, password: f.password.value });
+  if (!r.ok) return toast(r.error);
+  toast('Пароль изменён');
+  setProfile(r);
+  connect();
+};
+// Регистрация в один тап внутри Telegram.
+$('tgCreateBtn').onclick = async () => {
+  const r = await api('/api/telegram/register', { initData: tg?.initData, login: $('tgLogin').value });
+  if (!r.ok) return toast(r.error);
+  app.token = r.token;
+  setProfile(r);
+  connect();
+};
+
 $('btnLogout').onclick = async () => {
   if (tg && app.profile?.user.telegram && !(await ask('Выйти и отвязать Telegram от аккаунта? Автовход перестанет работать.', { ok: 'Выйти' }))) return;
   if (tg) await api('/api/telegram/unlink', {});
@@ -1170,13 +1210,16 @@ function connect() {
     const t = await api('/api/telegram', { initData: tg.initData });
     if (t.ok && t.user) { app.token = t.token; setProfile(t); connect(); return; }
     $('tgHint').classList.remove('hidden');
-    if (t.suggestedLogin) $('authForm').login.value = t.suggestedLogin.slice(0, 20);
+    $('tgCreate').classList.remove('hidden');
+    $('tgPromo').classList.add('hidden');
+    if (t.suggestedLogin) { $('authForm').login.value = t.suggestedLogin.slice(0, 20); $('tgLogin').value = t.suggestedLogin.slice(0, 20); }
     if (!t.ok) toast(t.error);
     $('loading').classList.add('hidden');
     show('scrAuth');
     return;
   }
   const r = await api('/api/me');
+  if (r.bot) $('tgJoin').href = `https://t.me/${r.bot}`;
   if (r.ok && r.user) { setProfile(r); connect(); }
   else { $('loading').classList.add('hidden'); show('scrAuth'); }
 })();

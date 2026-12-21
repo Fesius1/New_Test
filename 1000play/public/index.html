@@ -29,12 +29,35 @@
       <button class="tab active" data-tab="login" role="tab">Вход</button>
       <button class="tab" data-tab="register" role="tab">Регистрация</button>
     </div>
+    <div id="tgCreate" class="tg-create hidden">
+      <p><b>Первый раз в игре?</b> Создайте аккаунт в один тап — без пароля, вход будет автоматическим.</p>
+      <div class="row"><input id="tgLogin" maxlength="20" placeholder="Ваше имя в игре" autocomplete="nickname"><button class="primary" id="tgCreateBtn">Создать</button></div>
+      <p class="small muted">Уже играли с компьютера? Войдите ниже логином и паролем — аккаунт привяжется к Telegram.</p>
+    </div>
     <p id="tgHint" class="hidden small">Вы открыли игру из Telegram. Войдите или зарегистрируйтесь <b>один раз</b> — аккаунт привяжется к Telegram, и дальше вход будет автоматическим.</p>
     <form id="authForm" class="stack" autocomplete="on">
       <input name="login" maxlength="20" placeholder="Логин" autocomplete="username" required>
       <input name="password" type="password" maxlength="200" placeholder="Пароль" autocomplete="current-password" required>
       <button class="primary" id="authSubmit">Войти</button>
     </form>
+    <p class="small" id="forgotRow"><a href="#" id="forgotLink">Забыли пароль?</a> Пришлём код в Telegram.</p>
+    <form id="resetForm" class="stack hidden" autocomplete="off">
+      <p class="small">Код для нового пароля придёт от бота в Telegram, привязанный к аккаунту.</p>
+      <input name="login" maxlength="20" placeholder="Логин" autocomplete="username" required>
+      <button class="ghost" id="resetSend" type="button">Прислать код в Telegram</button>
+      <div id="resetStep2" class="stack hidden">
+        <input name="code" inputmode="numeric" maxlength="6" placeholder="Код из Telegram (6 цифр)" autocomplete="one-time-code">
+        <input name="password" type="password" maxlength="200" placeholder="Новый пароль" autocomplete="new-password">
+        <button class="primary" id="resetSave">Сменить пароль и войти</button>
+      </div>
+      <a href="#" id="resetBack" class="small">← Назад ко входу</a>
+    </form>
+    <div id="tgPromo" class="tg-promo">
+      <a id="tgJoin" class="tg-btn" href="https://t.me/play_1000_fesius_bot" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-1 .4-1 1.8.1 2.1l4.6 1.4 1.8 5.6c.3.9 1.4 1.1 2 .4l2.6-2.6 4.8 3.5c.8.6 1.9.1 2.1-.9L23 4.9c.2-1-.7-1.8-1.5-1.4zM9.6 14.3l8.6-7.8-6.9 9.1-.3 3.1z"/></svg>
+        Играть через Telegram</a>
+      <span class="small muted">Регистрация в один тап, без пароля. Вход потом сам.</span>
+    </div>
     <p class="small"><a href="/rules" target="_blank">Правила игры</a></p>
   </div>
 </section>

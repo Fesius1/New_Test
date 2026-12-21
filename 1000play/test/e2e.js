@@ -471,6 +471,10 @@ await check('God Eye: установка пароля по ссылке, все 
   assert.ok((await admin.emit('god:ban', { userId: cUser.id, banned: true })).ok);
   assert.equal((await new Client().api('/api/login', { login: C.login, password: 'secret3' })).ok, false, 'заблокированный не входит');
   await admin.emit('god:ban', { userId: cUser.id, banned: false });
+  const np = await admin.emit('god:password', { userId: cUser.id });
+  assert.ok(np.ok && /^\d{8}$/.test(np.password), 'временный пароль выдан');
+  assert.equal((await new Client().api('/api/login', { login: C.login, password: np.password })).ok, true, 'вход с временным паролем');
+  assert.equal((await new Client().api('/api/login', { login: C.login, password: 'secret3' })).ok, false, 'старый пароль больше не работает');
 });
 
 await check('Telegram: первый вход просит привязку, после входа — автовход, подделка отклоняется', async () => {
@@ -485,6 +489,19 @@ await check('Telegram: первый вход просит привязку, по
   assert.equal((await new Client().api('/api/telegram', { initData: init.replace('tg_tester', 'hacker') })).ok, false);
   const viaToken = await fetch(BASE + '/api/me', { headers: { authorization: `Bearer ${again.token}` } }).then(r => r.json());
   assert.equal(viaToken.user.login, B.login, 'вход по заголовку Authorization');
+});
+
+await check('Telegram: регистрация в один тап и «забыл пароль»', async () => {
+  const init = signInitData({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id: 888, first_name: 'Новичок' }) }, TG_TOKEN);
+  const t = new Client();
+  const r = await t.api('/api/telegram/register', { initData: init, login: 'ТгНовичок' });
+  assert.ok(r.ok && r.token && r.user.telegram, 'аккаунт создан и привязан');
+  assert.equal((await new Client().api('/api/telegram/register', { initData: init, login: 'Второй' })).ok, false, 'второй раз нельзя');
+  assert.equal((await new Client().api('/api/telegram', { initData: init })).user.login, 'ТгНовичок', 'дальше — автовход');
+  const noTg = await new Client().api('/api/reset/request', { login: A.login });
+  assert.ok(!noTg.ok && /не привязан Telegram/.test(noTg.error), 'без Telegram — понятный отказ: ' + noTg.error);
+  const bad = await new Client().api('/api/reset/confirm', { login: 'ТгНовичок', code: '000000', password: 'новый123' });
+  assert.ok(!bad.ok && /устарел/.test(bad.error), 'без запроса кода сменить пароль нельзя');
 });
 
 await check('страницы и статика отдаются', async () => {

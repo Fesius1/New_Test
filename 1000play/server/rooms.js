@@ -18,7 +18,7 @@ import * as F from './friends.js';
 import { resetAvatar } from './avatars.js';
 import { roomStore, history, users as usersDb, stats as statsDb } from './db.js';
 const statsOf = id => statsDb.get(id);
-import { isAdmin } from './auth.js';
+import { isAdmin, resetPassword } from './auth.js';
 import { config } from './config.js';
 
 const BOT_NAMES = ['Анна', 'Борис', 'Вера', 'Глеб', 'Дарья', 'Егор', 'Жанна', 'Захар', 'Ирина', 'Кирилл', 'Лена', 'Марк'];
@@ -681,6 +681,15 @@ export function createRooms(io) {
       usersDb.setBanned(userId, !!banned);
       if (banned) io.to('user:' + userId).disconnectSockets(true);
     },
+    /** Временный пароль для игрока, который забыл свой и не привязал Telegram. Старые сессии закрываются. */
+    'god:password': async ({ userId }) => {
+      const u = usersDb.byId(userId) || fail('Нет пользователя');
+      if (isAdmin(u)) fail('Пароль администратора так не меняется');
+      const temp = String(crypto.randomInt(10000000, 100000000));
+      await resetPassword(u, temp);
+      io.to('user:' + userId).disconnectSockets(true);
+      return { password: temp };
+    },
   };
 
   // ---------- подключение ----------
@@ -693,12 +702,16 @@ export function createRooms(io) {
     const wrap = fn => (payloadArg, cb) => {
       if (typeof payloadArg === 'function') { cb = payloadArg; payloadArg = {}; }
       if (--bucket < 0) return reply(cb, { ok: false, error: 'Слишком часто, подождите секунду' });
-      try { reply(cb, { ok: true, ...(fn(payloadArg || {}) || {}) }); }
-      catch (e) {
+      const failed = e => {
         const expected = e instanceof RoomError || e instanceof E.GameError;
         if (!expected) console.error(e);
         reply(cb, { ok: false, error: expected ? e.message : 'Ошибка сервера' });
-      }
+      };
+      try {
+        const out = fn(payloadArg || {});
+        if (out && typeof out.then === 'function') out.then(v => reply(cb, { ok: true, ...(v || {}) }), failed);
+        else reply(cb, { ok: true, ...(out || {}) });
+      } catch (e) { failed(e); }
     };
 
     socket.join('user:' + user.id);
