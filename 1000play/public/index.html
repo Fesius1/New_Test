@@ -11,6 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Тысяча">
+<link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/css/app.css">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="/socket.io/socket.io.js"></script>
@@ -107,34 +108,35 @@
     <b id="gameTitle"></b>
     <span id="roundInfo" class="muted small"></span>
     <span class="grow"></span>
-    <button class="ghost hidden" id="btnPause" title="Отложить партию и продолжить позже">Отложить</button>
-    <button class="ghost" data-open="scores">Очки</button>
-    <button class="ghost" id="btnChat">Чат<span id="chatBadge" class="badge hidden"></span></button>
-    <button class="ghost" data-open="settings">Оформление</button>
-    <button class="ghost" id="btnSound" title="Звук">🔊</button>
+    <button class="ghost hidden icon-btn" id="btnPause" title="Отложить партию и продолжить позже"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>Отложить</span></button>
+    <button class="ghost icon-btn" data-open="scores" title="Очки и журнал"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Очки</span></button>
+    <button class="ghost icon-btn" id="btnChat" title="Чат"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Чат</span><span id="chatBadge" class="badge hidden"></span></button>
+    <button class="ghost icon-btn" data-open="settings" title="Оформление: колода, рубашка, стол"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="11" height="15" rx="2"/><path d="M15 6l4 1.2-3.4 13.3-7-1.8"/></svg><span>Оформление</span></button>
+    <button class="ghost icon-btn" id="btnSound" title="Звук"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
   </header>
-  <div id="opponents" class="opponents"></div>
-  <main class="table">
+  <div id="spot" class="spot" aria-hidden="true"></div>
+  <main id="arena" class="arena">
+    <div id="seatsTop" class="seats seats-top"></div>
+    <div id="seatsLeft" class="seats seats-left"></div>
     <div class="center">
-      <div class="pile">
-        <button id="deck" class="card back" aria-label="Взять из колоды"></button>
-        <span id="deckCount" class="muted small"></span>
-      </div>
-      <div class="bridge-wrap" data-drop="bridge">
-        <div class="zone-label">Мост</div>
+      <div class="bridge-wrap" data-drop="bridge" aria-label="Мост: сюда сбрасывают карту">
         <div id="bridge" class="bridge"></div>
       </div>
+      <div class="pile">
+        <button id="deck" class="card back" aria-label="Взять из колоды"></button>
+        <span id="deckCount" class="pile-count"></span>
+        <div id="closedPile" class="closed-pile hidden"></div>
+      </div>
     </div>
-    <div id="melds" class="melds"></div>
+    <div id="seatsRight" class="seats seats-right"></div>
   </main>
-  <div class="me">
-    <div id="status" class="status"></div>
+  <div class="me" id="mySeat">
+    <div class="me-head"><span id="myInfo" class="me-info"></span><div id="status" class="status"></div></div>
+    <div id="myMelds" class="seat-melds my-melds"></div>
     <div id="staging" class="staging"></div>
     <div class="hand-tools">
-      <span id="myInfo" class="muted small"></span>
       <span class="grow"></span>
-      <button class="ghost" id="sortSuit">По масти</button>
-      <button class="ghost" id="sortRank">По достоинству</button>
+      <button class="ghost" id="sortToggle" title="Порядок карт в руке"></button>
       <button class="ghost" id="btnHint" title="Разложить лучшие комбинации из руки">Подсказка</button>
       <button class="ghost hidden" id="btnUndo" title="Отменить последнее действие (Ctrl+Z). Взятие из колоды не отменяется">↶ Отменить</button>
       <button id="btnNewGroup">В комбинацию</button>

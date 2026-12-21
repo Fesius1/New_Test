@@ -44,7 +44,7 @@ app.use((req, res, next) => {
 // Кеширование: код и страницы браузер перепроверяет при каждом заходе (если не менялись — быстрый ответ 304),
 // поэтому обновления видны сразу; тяжёлые картинки кешируются на сутки.
 const cacheHeaders = (res, file) => {
-  res.setHeader('Cache-Control', /\.(webp|png|jpg|svg)$/.test(file) ? 'public, max-age=86400' : 'no-cache');
+  res.setHeader('Cache-Control', /\.(webp|png|jpg|svg|woff2)$/.test(file) ? 'public, max-age=86400' : 'no-cache');
 };
 app.use('/shared', express.static(path.join(config.root, 'shared'), { setHeaders: cacheHeaders }));
 app.use(express.static(PUBLIC, { extensions: ['html'], setHeaders: cacheHeaders }));

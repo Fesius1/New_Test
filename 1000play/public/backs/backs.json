@@ -390,5 +390,152 @@
   "file": "wins_50.webp",
   "group": "achievement",
   "achievement": "wins_50"
+ },
+ {
+  "id": "ace_to_ace",
+  "name": "От туза до туза",
+  "file": "ace_to_ace.webp",
+  "group": "achievement",
+  "achievement": "ace_to_ace"
+ },
+ {
+  "id": "all_jokers_out",
+  "name": "Все шуты мои",
+  "file": "all_jokers_out.webp",
+  "group": "achievement",
+  "achievement": "all_jokers_out"
+ },
+ {
+  "id": "blitz_4",
+  "name": "Молния",
+  "file": "blitz_4.webp",
+  "group": "achievement",
+  "achievement": "blitz_4"
+ },
+ {
+  "id": "bridge_magnate",
+  "name": "Мостовой магнат",
+  "file": "bridge_magnate.webp",
+  "group": "achievement",
+  "achievement": "bridge_magnate"
+ },
+ {
+  "id": "comeback_500",
+  "name": "Чудо",
+  "file": "comeback_500.webp",
+  "group": "achievement",
+  "achievement": "comeback_500"
+ },
+ {
+  "id": "dark_horse",
+  "name": "Тёмная лошадка",
+  "file": "dark_horse.webp",
+  "group": "achievement",
+  "achievement": "dark_horse"
+ },
+ {
+  "id": "double_1000",
+  "name": "Тысяча на двоих",
+  "file": "double_1000.webp",
+  "group": "achievement",
+  "achievement": "double_1000"
+ },
+ {
+  "id": "eight_aces",
+  "name": "Восемь тузов",
+  "file": "eight_aces.webp",
+  "group": "achievement",
+  "achievement": "eight_aces"
+ },
+ {
+  "id": "joker_ball",
+  "name": "Джокерный бал",
+  "file": "joker_ball.webp",
+  "group": "achievement",
+  "achievement": "joker_ball"
+ },
+ {
+  "id": "kantrame_300",
+  "name": "Кантраме на триста",
+  "file": "kantrame_300.webp",
+  "group": "achievement",
+  "achievement": "kantrame_300"
+ },
+ {
+  "id": "kantrame_row",
+  "name": "Кантраме дуплетом",
+  "file": "kantrame_row.webp",
+  "group": "achievement",
+  "achievement": "kantrame_row"
+ },
+ {
+  "id": "lose_995",
+  "name": "Пять очков до счастья",
+  "file": "lose_995.webp",
+  "group": "achievement",
+  "achievement": "lose_995"
+ },
+ {
+  "id": "open_200",
+  "name": "Громкое открытие",
+  "file": "open_200.webp",
+  "group": "achievement",
+  "achievement": "open_200"
+ },
+ {
+  "id": "seq_20",
+  "name": "Змей Горыныч",
+  "file": "seq_20.webp",
+  "group": "achievement",
+  "achievement": "seq_20"
+ },
+ {
+  "id": "shared_win",
+  "name": "Одна вершина на двоих",
+  "file": "shared_win.webp",
+  "group": "achievement",
+  "achievement": "shared_win"
+ },
+ {
+  "id": "total_555",
+  "name": "Три пятёрки",
+  "file": "total_555.webp",
+  "group": "achievement",
+  "achievement": "total_555"
+ },
+ {
+  "id": "total_995",
+  "name": "Без пяти тысяча",
+  "file": "total_995.webp",
+  "group": "achievement",
+  "achievement": "total_995"
+ },
+ {
+  "id": "turnaround",
+  "name": "Разворот",
+  "file": "turnaround.webp",
+  "group": "achievement",
+  "achievement": "turnaround"
+ },
+ {
+  "id": "whole_bridge",
+  "name": "Весь мост",
+  "file": "whole_bridge.webp",
+  "group": "achievement",
+  "achievement": "whole_bridge"
+ },
+ {
+  "id": "win_1500",
+  "name": "Полторы тысячи",
+  "file": "win_1500.webp",
+  "group": "achievement",
+  "achievement": "win_1500"
+ },
+ {
+  "id": "wire_to_wire",
+  "name": "От звонка до звонка",
+  "file": "wire_to_wire.webp",
+  "group": "achievement",
+  "achievement": "wire_to_wire"
  }
 ]

@@ -52,14 +52,15 @@ export function startBot({ token, url, log = console }) {
     if (!data.ok) throw new Error(`${method}: ${data.description}`);
     return data.result;
   };
-  const webApp = { text: '🃏 Играть', web_app: { url } };
+  const webApp = { text: 'Играть', web_app: { url } };
   let offset = 0;
   let stopped = false;
 
   async function setup() {
     await api('setChatMenuButton', { menu_button: { type: 'web_app', ...webApp } });
     await api('setMyCommands', { commands: [{ command: 'start', description: 'Открыть игру' }] });
-    await api('setMyDescription', { description: 'Тысяча Благого — карточная игра для своих. Нажмите «Играть».' });
+    await api('setMyDescription', { description: 'Тысяча Благого — семейная карточная игра: выкладки, мост, джокеры, кантраме. Нажмите «Играть» — игра откроется на весь экран, вход запомнится.' });
+    await api('setMyShortDescription', { short_description: 'Карточная игра «Тысяча Благого» для своих. play1000.ru' });
   }
 
   async function poll() {
@@ -72,7 +73,7 @@ export function startBot({ token, url, log = console }) {
           if (msg?.text?.startsWith('/start')) {
             await api('sendMessage', {
               chat_id: msg.chat.id,
-              text: 'Тысяча Благого 🃏\nНажмите кнопку — игра откроется на весь экран. Войдите один раз, дальше вход будет автоматическим.',
+              text: 'Тысяча Благого\nНажмите «Играть» — игра откроется на весь экран. Войдите один раз, дальше вход будет автоматическим.',
               reply_markup: { inline_keyboard: [[webApp]] },
             });
           }

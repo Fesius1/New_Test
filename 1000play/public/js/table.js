@@ -20,6 +20,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     lastRound: null,
     lastResultShown: null,
     lastHandIds: null,
+    lastClosed: null,
     newIds: new Set(),     // только что взятые карты — подсвечиваются
   };
 
@@ -172,37 +173,91 @@ export function createTable({ emit, toast, openModal, levels }) {
   const dragIds = id => (ui.selected.has(id) ? [...ui.selected] : [id]);
 
   // ---------- отрисовка ----------
-  function renderOpponents() {
-    const box = $('opponents');
-    box.replaceChildren();
-    const g = ui.g;
+  const phone = () => window.matchMedia('(max-width: 760px)').matches;
+
+  /**
+   * Места соперников вокруг стола по часовой стрелке от меня: сначала слева (снизу вверх), потом сверху
+   * (слева направо), потом справа (сверху вниз). 1 соперник — сверху, 2 — слева и справа, 3 — слева, сверху, справа…
+   */
+  function seatPlan(k) {
+    const side = k >= 6 ? 2 : k >= 2 ? 1 : 0;
+    return { left: side, top: k - 2 * side, right: side };
+  }
+
+  function seatEl(i) {
+    const g = ui.g, p = g.players[i], s = st();
+    const el = document.createElement('section');
+    const turn = !s.roundOver && s.turn === i;
+    el.className = 'seat' + (turn ? ' lit' : '') + (p.out ? ' out' : '');
+    el.dataset.seat = i;
     const offlineIds = new Set(ui.room.members.filter(m => !m.online).map(m => m.id));
-    g.players.forEach((p, i) => {
-      const el = document.createElement('div');
-      el.className = 'opp' + (st() && !st().roundOver && st().turn === i ? ' turn' : '') + (p.out ? ' out' : '');
-      const offline = !p.bot && offlineIds.has(p.id);
-      el.innerHTML = `<div class="name"></div>
-        <div class="meta"><span>🂠 ${p.cards}</span><b>${p.total}</b>
-        ${p.opened ? '<span class="tag">открыт</span>' : ''}${p.bot ? `<span class="tag bot" title="Бот">${esc(levels().find(l => l.level === p.level)?.name || 'бот')}</span>` : ''}
+    const offline = !p.bot && offlineIds.has(p.id);
+    const level = p.bot ? levels().find(l => l.level === p.level)?.name || 'бот' : '';
+    el.innerHTML = `<header class="seat-head">
+        ${playerHtml(p.name, p.bot ? null : ui.room.flair?.[p.id], 's')}
+        <span class="seat-score" title="Очки в партии">${p.total}</span>
+      </header>
+      <div class="seat-meta">
+        <span class="hand-count" title="Карт на руках"><i class="mini-back"></i>${p.cards}</span>
+        ${p.opened ? '<span class="tag on">открыт</span>' : ''}
+        ${p.bot ? `<span class="tag bot">${esc(level)}</span>` : ''}
         ${offline ? '<span class="tag off">не в сети</span>' : ''}${p.out ? '<span class="tag">выбыл</span>' : ''}
-        ${i === g.dealer ? '<span class="tag" title="Сдающий">сдаёт</span>' : ''}</div>`;
-      el.querySelector('.name').innerHTML = playerHtml((i === ui.seat ? 'Вы · ' : '') + p.name, p.bot ? null : ui.room.flair?.[p.id], 's');
-      if (offline && !p.out && ui.room.manager && !g.finished) {
-        const a = document.createElement('div');
-        a.className = 'actions';
-        const lvl = document.createElement('select');
-        lvl.innerHTML = levels().map(l => `<option value="${l.level}" ${l.level === 3 ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
-        lvl.title = 'Уровень бота';
-        const b1 = document.createElement('button'); b1.textContent = 'Заменить ботом';
-        b1.onclick = () => act('replaceWithBot', { seat: i, level: Number(lvl.value) });
-        a.appendChild(lvl);
-        const b2 = document.createElement('button'); b2.textContent = 'Без него';
-        b2.onclick = async () => (await ask(`Продолжить без игрока ${p.name}? Его карты уйдут под колоду.`, { ok: 'Продолжить без него' })) && act('continueWithout', { seat: i });
-        a.append(b1, b2);
-        el.appendChild(a);
-      }
-      box.appendChild(el);
-    });
+        ${i === g.dealer ? '<span class="tag">сдаёт</span>' : ''}
+      </div>
+      <div class="seat-melds"></div>`;
+    fillMelds(el.querySelector('.seat-melds'), i);
+    if (offline && !p.out && ui.room.manager && !g.finished) {
+      const a = document.createElement('div');
+      a.className = 'seat-actions';
+      const lvl = document.createElement('select');
+      lvl.innerHTML = levels().map(l => `<option value="${l.level}" ${l.level === 3 ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
+      lvl.title = 'Уровень бота';
+      const b1 = document.createElement('button'); b1.textContent = 'Заменить ботом';
+      b1.onclick = () => act('replaceWithBot', { seat: i, level: Number(lvl.value) });
+      const b2 = document.createElement('button'); b2.textContent = 'Без него';
+      b2.onclick = async () => (await ask(`Продолжить без игрока ${p.name}? Его карты уйдут под колоду.`, { ok: 'Продолжить без него' })) && act('continueWithout', { seat: i });
+      a.append(lvl, b1, b2);
+      el.appendChild(a);
+    }
+    return el;
+  }
+
+  function renderSeats() {
+    const g = ui.g, n = g.players.length;
+    const base = ui.seat >= 0 ? ui.seat : 0;
+    const opps = [];
+    for (let k = 1; k < n; k++) opps.push((base + k) % n);
+    if (ui.seat < 0) opps.unshift(base);
+    const plan = seatPlan(opps.length);
+    const left = opps.slice(0, plan.left).reverse();
+    const top = opps.slice(plan.left, plan.left + plan.top);
+    const right = opps.slice(plan.left + plan.top);
+    const boxes = { seatsLeft: left, seatsTop: top, seatsRight: right };
+    if (phone()) { boxes.seatsTop = [...opps]; boxes.seatsLeft = []; boxes.seatsRight = []; }
+    for (const [id, list] of Object.entries(boxes)) {
+      const box = $(id);
+      box.replaceChildren(...list.map(seatEl));
+      box.dataset.count = list.length;
+    }
+    const arena = $('arena');
+    arena.classList.toggle('sides', !phone() && plan.left > 0);
+    arena.dataset.top = boxes.seatsTop.length;
+    $('mySeat').classList.toggle('lit', myTurn());
+  }
+
+  /** Луч: мягкое пятно света переезжает к месту того, чей ход. */
+  function moveSpot() {
+    const spot = $('spot');
+    const s = st();
+    const target = !s || s.roundOver ? null : s.turn === ui.seat ? $('mySeat') : document.querySelector(`.seat[data-seat="${s.turn}"]`);
+    if (!target) { spot.classList.remove('on'); return; }
+    const host = $('scrGame').getBoundingClientRect();
+    const r = target.getBoundingClientRect();
+    spot.style.setProperty('--x', `${r.left - host.left + r.width / 2}px`);
+    spot.style.setProperty('--y', `${r.top - host.top + Math.min(r.height / 2, 140)}px`);
+    spot.style.setProperty('--w', `${Math.max(r.width * 1.3, 360)}px`);
+    spot.style.setProperty('--h', `${Math.max(r.height * 1.2, 260)}px`);
+    spot.classList.add('on');
   }
 
   function renderCenter() {
@@ -211,23 +266,30 @@ export function createTable({ emit, toast, openModal, levels }) {
     deck.style.backgroundImage = backEl().style.backgroundImage;
     deck.classList.toggle('can', myTurn() && s.phase === 'draw');
     deck.disabled = !(myTurn() && s.phase === 'draw');
-    $('deckCount').textContent = `колода: ${s.deck}`;
+    $('deckCount').textContent = `${s.deck}`;
+    $('deckCount').title = 'Карт в колоде';
 
+    // Мост: начинается у колоды и идёт влево; не помещается — переходит на следующий ряд змейкой.
     const box = $('bridge');
     box.replaceChildren();
-    const cols = Math.max(4, Math.floor(box.parentElement.clientWidth / (parseFloat(getComputedStyle(box).getPropertyValue('--cw')) * 0.55 || 40)) - 1);
+    const cw = parseFloat(getComputedStyle(box).getPropertyValue('--bw')) || 60;
+    const step = cw * 0.62;
+    const width = box.parentElement.clientWidth - 8;
+    const cols = Math.max(3, Math.floor((width - cw) / step) + 1);
     box.style.setProperty('--cols', cols);
-    // Из моста можно брать и повторно в тот же ход, если до этого карты брались из моста.
     const canTake = myTurn() && me().opened && (s.phase === 'draw' || s.bridgeAgain);
     box.classList.toggle('can', canTake);
     s.bridge.forEach((c, i) => {
       const el = cardEl(c);
       const row = Math.floor(i / cols);
-      const col = i % cols;
+      const k = i % cols;
+      const leftward = row % 2 === 0;
       el.style.gridRow = row + 1;
-      el.style.gridColumn = (row % 2 ? cols - col : col + 1); // змейка
-      el.style.zIndex = i;
+      el.style.gridColumn = leftward ? cols - k : k + 1;
+      // Индекс карты в левом верхнем углу должен оставаться виден: в рядах «влево» сверху лежит более ранняя карта.
+      el.style.zIndex = row * 100 + (leftward ? 99 - k : k);
       el.title = label(c);
+      if (i === s.bridge.length - 1) el.classList.add('last');
       if (canTake) el.onclick = async () => {
         const n = s.bridge.length - i;
         const text = n === 1 ? `Забрать ${label(c)} из моста?` : `Забрать ${label(c)} и все карты после неё (${n} шт.)?`;
@@ -235,6 +297,24 @@ export function createTable({ emit, toast, openModal, levels }) {
       };
       box.appendChild(el);
     });
+
+    // Закрытые сеты: общая стопка рубашкой вверх рядом с колодой. Новый закрытый сет «штампуется» сверху.
+    const closed = s.melds.filter(m => m.closed);
+    const pile = $('closedPile');
+    pile.classList.toggle('hidden', !closed.length);
+    pile.replaceChildren();
+    if (closed.length) {
+      const stack = document.createElement('div');
+      stack.className = 'stack';
+      for (let i = 0; i < Math.min(closed.length, 5); i++) stack.appendChild(backEl());
+      if (ui.lastClosed != null && closed.length > ui.lastClosed) stack.lastChild.classList.add('stamp');
+      const cap = document.createElement('span');
+      cap.className = 'pile-count';
+      cap.textContent = `закрыто: ${closed.length}`;
+      pile.title = closed.map(m => `${m.slots.map(x => label(x.card)).join(' ')} — ${m.value} очк.`).join('\n');
+      pile.append(stack, cap);
+    }
+    ui.lastClosed = closed.length;
   }
 
   /** Подсказка для джокера в выкладке: какую карту положить, чтобы его забрать. */
@@ -257,55 +337,33 @@ export function createTable({ emit, toast, openModal, levels }) {
       (mine ? ' — такая карта у вас есть: перетащите её на джокера.' : '.');
   }
 
-  function renderMelds() {
-    const box = $('melds');
+  /** Выкладки одного игрока — в его секторе (мои — над рукой). */
+  function fillMelds(box, owner) {
     box.replaceChildren();
-    // Закрытые сеты (4 настоящие карты) лежат рубашкой вверх в общей стопке.
-    const closed = st().melds.filter(m => m.closed);
-    if (closed.length) {
-      const pile = document.createElement('div');
-      pile.className = 'closed-pile';
-      const stack = document.createElement('div');
-      stack.className = 'stack';
-      for (let i = 0; i < Math.min(closed.length, 6); i++) stack.appendChild(backEl());
-      const cap = document.createElement('span');
-      cap.className = 'muted small';
-      cap.textContent = `Закрытые сеты: ${closed.length}`;
-      pile.title = closed.map(m => `${m.slots.map(s => label(s.card)).join(' ')} — ${m.value} очк.`).join('\n');
-      pile.append(stack, cap);
-      box.appendChild(pile);
-    }
-    const byOwner = new Map();
-    for (const m of st().melds) if (!m.closed) byOwner.set(m.owner, [...(byOwner.get(m.owner) || []), m]);
-    for (const [owner, melds] of byOwner) {
-      const row = document.createElement('div');
-      row.className = 'meld-row';
-      const title = document.createElement('div');
-      title.className = 'meld-owner';
-      title.textContent = owner === ui.seat ? 'Ваши выкладки' : ui.g.players[owner].name;
-      row.appendChild(title);
-      for (const m of melds) {
-        const el = document.createElement('div');
-        el.className = 'meld';
-        el.dataset.drop = `meld:${m.id}`;
-        for (const s of m.slots) {
-          const c = cardEl(s.card, { as: s.card.joker ? s.as : null });
-          if (s.card.joker) { c.classList.add('joker-slot'); c.dataset.drop = `joker:${m.id}:${s.card.id}`; }
-          if (s.card.joker) {
-            const hint = jokerHint(m, s);
-            c.title = hint;
-            c.addEventListener('click', () => toast(hint)); // на телефоне подсказка по нажатию
-          } else c.title = label(s.card);
-          el.appendChild(c);
-        }
-        const pts = document.createElement('span');
-        pts.className = 'pts';
-        pts.textContent = m.value;
-        el.appendChild(pts);
-        row.appendChild(el);
+    for (const m of st().melds) {
+      if (m.closed || m.owner !== owner) continue;
+      const el = document.createElement('div');
+      el.className = 'meld';
+      el.dataset.drop = `meld:${m.id}`;
+      for (const s of m.slots) {
+        const c = cardEl(s.card, { as: s.card.joker ? s.as : null });
+        if (s.card.joker) {
+          c.classList.add('joker-slot');
+          c.dataset.drop = `joker:${m.id}:${s.card.id}`;
+          const hint = jokerHint(m, s);
+          c.title = hint;
+          c.addEventListener('click', () => toast(hint)); // на телефоне подсказка по нажатию
+        } else c.title = label(s.card);
+        // Чужого джокера тоже можно взять по клику, но перетаскиваются только карты руки.
+        el.appendChild(c);
       }
-      box.appendChild(row);
+      const pts = document.createElement('span');
+      pts.className = 'pts';
+      pts.textContent = m.value;
+      el.appendChild(pts);
+      box.appendChild(el);
     }
+    box.classList.toggle('empty', !box.children.length);
   }
 
   function renderStaging() {
@@ -390,9 +448,11 @@ export function createTable({ emit, toast, openModal, levels }) {
     const sel = [...ui.selected];
     const canPlay = myTurn() && st().phase === 'play';
     $('btnNewGroup').disabled = sel.length === 0;
+    $('sortToggle').textContent = ui.sort === 'suit' ? 'По масти' : 'По достоинству';
     $('btnUndo').classList.toggle('hidden', !(myTurn() && st().canUndo));
     $('btnDiscard').disabled = !(canPlay && sel.length === 1);
-    $('myInfo').textContent = `${me().name}: ${me().total} очк. · ${me().opened ? 'открыт' : `не открыт (нужно ${OPEN_MIN})`}`;
+    $('myInfo').innerHTML = `${playerHtml(me().name, ui.room.flair?.[me().id], 's')}<b class="seat-score">${me().total}</b>
+      <span class="tag${me().opened ? ' on' : ''}">${me().opened ? 'открыт' : `не открыт · нужно ${OPEN_MIN}`}</span>`;
   }
 
   function renderStatus() {
@@ -446,19 +506,19 @@ export function createTable({ emit, toast, openModal, levels }) {
 
     $('gameTitle').textContent = ui.room.name;
     $('roundInfo').textContent = `Раунд ${ui.g.round} · сдаёт ${ui.g.players[ui.g.dealer].name}`;
-    renderOpponents();
+    renderSeats();
     renderCenter();
-    renderMelds();
+    if (ui.seat >= 0) fillMelds($('myMelds'), ui.seat);
     renderStaging();
     renderHand();
     renderStatus();
+    requestAnimationFrame(moveSpot);
     renderResult();
   }
 
   // ---------- кнопки ----------
   $('deck').onclick = () => myTurn() && st().phase === 'draw' && draw();
-  $('sortSuit').onclick = () => { ui.sort = 'suit'; localStorage.setItem('sort', 'suit'); render(); };
-  $('sortRank').onclick = () => { ui.sort = 'rank'; localStorage.setItem('sort', 'rank'); render(); };
+  $('sortToggle').onclick = () => { ui.sort = ui.sort === 'suit' ? 'rank' : 'suit'; localStorage.setItem('sort', ui.sort); render(); };
   $('btnNewGroup').onclick = () => ui.selected.size && stage([...ui.selected], null);
   $('btnHint').onclick = () => {
     const staged = stagedIds();

@@ -79,7 +79,7 @@ function setProfile(p) {
   setCatalog({ decks: p.decks, backs: p.backs, tables: p.tables });
   applySettings(p.settings);
   setSound(p.settings.sound);
-  $('btnSound').textContent = soundOn() ? '🔊' : '🔇';
+  $('btnSound').classList.toggle('off', !soundOn()); $('btnSound').title = soundOn() ? 'Звук включён' : 'Звук выключен';
   $('godLink').classList.toggle('hidden', !p.user.admin);
   const sel = $('botLevel');
   const saved = Number(localStorage.getItem('botLevel')) || 3;
@@ -105,7 +105,7 @@ async function saveSettings(patch) {
   app.profile.settings = r.settings;
   applySettings(r.settings);
   setSound(r.settings.sound);
-  $('btnSound').textContent = soundOn() ? '🔊' : '🔇';
+  $('btnSound').classList.toggle('off', !soundOn()); $('btnSound').title = soundOn() ? 'Звук включён' : 'Звук выключен';
   table.rerender();
 }
 
