@@ -3,8 +3,8 @@
 //  2 Любитель     — жадно собирает комбинации, без моста и замен джокеров.
 //  3 Опытный      — подкладывает к чужим выкладкам, меняет джокеров, берёт верх моста.
 //  4 Мастер       — оценка руки с подсчётом вышедших карт, глубокий мост, опасные сбросы, концовка.
-//  5 Гроссмейстер — то же, плюс обученные веса, просчёт на ход вперёд, память о мосте
-//                   и подсмотр верхней карты колоды (единственный бот, который «жульничает» — об этом сказано в интерфейсе).
+//  5 Гроссмейстер — то же, плюс обученные веса, просчёт на ход вперёд, память о мосте и «подсказки»:
+//                   видит верхнюю карту колоды и руки соперников (об этом честно сказано в интерфейсе).
 import fs from 'node:fs';
 import * as E from '../engine.js';
 import { OPEN_MIN, planExtension, canSwapJoker, handPenalty, rankValue } from '../../shared/rules.js';
@@ -15,9 +15,11 @@ export const BOT_LEVELS = [
   { level: 2, name: 'Любитель' },
   { level: 3, name: 'Опытный' },
   { level: 4, name: 'Мастер' },
-  { level: 5, name: 'Гроссмейстер', note: 'видит верхнюю карту колоды' },
+  { level: 5, name: 'Гроссмейстер', note: 'видит карты соперников и колоду' },
 ];
 export const DEFAULT_LEVEL = 3;
+/** «Подсказки» Гроссмейстеру: знание рук соперников (для арены можно выключить). */
+export const GRANDMASTER = { seeHands: true };
 
 /** Веса оценки руки. Уровень 4 — ручная настройка, уровень 5 — результат обучения (bot/weights.json). */
 export const BASE_WEIGHTS = {
@@ -65,6 +67,38 @@ function endRisk(game, seat) {
   if (min <= 4) return 0.7;
   if (min <= 7) return 0.45;
   return min === 99 ? 0.15 : 0.3;
+}
+
+/** Гроссмейстер видит руки соперников: насколько близок конец раунда — по их настоящим рукам. */
+function exactRisk(game, seat) {
+  const st = game.state;
+  let best = 99;
+  game.players.forEach((p, i) => {
+    if (i === seat || p.out) return;
+    const b = bestMelds(st.hands[i], { nodeLimit: 800 });
+    const opened = st.opened[i] || b.value >= OPEN_MIN;
+    const dead = b.rest.filter(c => !(st.opened[i] && fitsTable(c, st.melds))).length;
+    best = Math.min(best, opened ? dead : dead + 3);
+  });
+  if (best <= 1) return 1;
+  if (best === 2) return 0.8;
+  if (best === 3) return 0.6;
+  return 0.3;
+}
+
+/** Кому из соперников сброс пригодится (по их настоящим рукам); ближайший по ходу весит больше. */
+function exactNeed(card, game, seat) {
+  const st = game.state;
+  const n = game.players.length;
+  let need = 0;
+  for (let k = 1; k < n; k++) {
+    const i = (seat + k) % n;
+    if (game.players[i].out || !st.opened[i]) continue; // из моста берут только открывшиеся
+    const hand = st.hands[i];
+    const gain = bestMelds([...hand, card], { nodeLimit: 800 }).value - bestMelds(hand, { nodeLimit: 800 }).value;
+    if (gain > 0 || fitsTable(card, st.melds)) need += 1 / k;
+  }
+  return need;
 }
 
 /** Не оставлять руку пустой: должна остаться карта на сброс. */
@@ -246,7 +280,7 @@ function smartStep(game, seat, level, rnd, deckRnd) {
     opened: st.opened[seat],
     melds: st.melds,
     seen: visibleCounts(st, seat),
-    risk: endRisk(game, seat),
+    risk: level >= 5 && GRANDMASTER.seeHands ? exactRisk(game, seat) : endRisk(game, seat),
   };
 
   if (st.phase === 'draw') {
@@ -309,7 +343,8 @@ function smartStep(game, seat, level, rnd, deckRnd) {
     const pool = unseenPool(ctx.seen, st, seat);
     pickScore = -Infinity;
     for (const x of scored.sort((a, b) => b.s - a.s).slice(0, 4)) {
-      const s = expectedAfterDraw(x.rest, ctx, pool) - w.danger * discardDanger(x.card, ctx) - w.danger * 0.5 * opponentNeed(x.card, st, seat);
+      const need = GRANDMASTER.seeHands ? 1.5 * exactNeed(x.card, game, seat) : 0.5 * opponentNeed(x.card, st, seat);
+      const s = expectedAfterDraw(x.rest, ctx, pool) - w.danger * discardDanger(x.card, ctx) - w.danger * need;
       if (s > pickScore) { pickScore = s; pick = x.card; }
     }
   }
