@@ -87,6 +87,7 @@ export function startRound(game, rnd = Math.random) {
     roundResult: null,
     // Статистика раунда для достижений.
     turnInfo: freshTurn(),
+    undo: [],             // снимки для отмены действий текущего хода (взятие из колоды отменить нельзя)
     reshuffles: 0,
     track: game.players.map(() => ({ turns: 0, bridgeTakes: 0, addsOthers: 0, swaps: 0, jokersMelded: 0 })),
     jokerHeld: game.players.map(() => ({})), // id джокера → номер хода, с которого он на руках
@@ -146,6 +147,40 @@ function onJokersPlaced(game, seat, cards) {
   }
 }
 
+// ---------------- Отмена действий в свой ход ----------------
+// Перед каждым отменяемым действием (мост, выкладка, подкладывание, замена джокера) сохраняется снимок.
+// Взятие из колоды и сброс очищают снимки: карту из колоды «развидеть» нельзя, а сброс завершает ход.
+// События (для достижений) остаются в снимке, поэтому за отменённое действие ничего не засчитывается.
+
+function snapshot(game) {
+  const { undo, ...state } = game.state;
+  return structuredClone({ state, events: game.events, track: game.track });
+}
+
+function withUndo(game, fn) {
+  const snap = snapshot(game);
+  const result = fn();
+  game.state.undo.push(snap);
+  return result;
+}
+
+/** Можно ли сейчас что-то отменить (и пока нельзя засчитывать события хода). */
+export const canUndo = game => !!game.state && !game.state.roundOver && game.state.undo.length > 0;
+
+export function undo(game, playerId) {
+  const st = game.state;
+  if (!st || st.roundOver) fail('Раунд не идёт');
+  const seat = seatOf(game, playerId);
+  if (st.turn !== seat) fail('Сейчас не ваш ход');
+  const snap = st.undo.pop() || fail('Отменять нечего');
+  const stack = st.undo;
+  game.state = { ...snap.state, undo: stack };
+  game.events = snap.events;
+  game.track = snap.track;
+  log(game, `${name(game, seat)} отменяет действие.`);
+  return null;
+}
+
 // ---------------- Действия ----------------
 
 export function drawDeck(game, playerId, rnd = Math.random) {
@@ -169,22 +204,30 @@ export function drawDeck(game, playerId, rnd = Math.random) {
   st.hands[seat].push(card);
   st.phase = 'play';
   st.turnInfo.drew = 'deck';
+  st.undo = []; // взятие из колоды не отменяется
   log(game, `${name(game, seat)} берёт из колоды.`);
   onCardsTaken(game, seat, [card]);
   return null;
 }
 
 export function takeBridge(game, playerId, index) {
-  const seat = turnOf(game, playerId, 'draw');
   const st = game.state;
+  // Добор: из моста можно брать несколько раз за ход, если в этот ход карты уже брались из моста (не из колоды).
+  const again = st && st.phase === 'play' && st.turnInfo.drew === 'bridge';
+  const seat = turnOf(game, playerId, again ? 'play' : 'draw');
   if (!st.opened[seat]) fail(`Брать из моста можно после открытия (${OPEN_MIN}+ очков на столе)`);
   if (!Number.isInteger(index) || index < 0 || index >= st.bridge.length) fail('Нет такой карты в мосте');
+  return withUndo(game, () => doTakeBridge(game, seat, index));
+}
+
+function doTakeBridge(game, seat, index) {
+  const st = game.state;
   const all = index === 0;
   const taken = st.bridge.splice(index);
   st.hands[seat].push(...taken);
   st.phase = 'play';
   st.turnInfo.drew = 'bridge';
-  st.turnInfo.takenIds = taken.map(c => c.id);
+  st.turnInfo.takenIds = [...(st.turnInfo.takenIds || []), ...taken.map(c => c.id)];
   st.fromBridge[seat].push(...taken);
   st.track[seat].bridgeTakes++;
   game.track[seat].bridgeTakes++;
@@ -196,6 +239,10 @@ export function takeBridge(game, playerId, index) {
 
 /** groups: [{ type: 'set'|'seq', cards: [id, ...] (в порядке выкладки) }] */
 export function meld(game, playerId, groups) {
+  return withUndo(game, () => doMeld(game, playerId, groups));
+}
+
+function doMeld(game, playerId, groups) {
   const seat = turnOf(game, playerId, 'play');
   const st = game.state;
   const hand = st.hands[seat];
@@ -234,6 +281,10 @@ export function meld(game, playerId, groups) {
 
 /** Дополнение любой выкладки: low — карты в начало, high — в конец (для сета всё равно). */
 export function addToMeld(game, playerId, meldId, { low = [], high = [] } = {}) {
+  return withUndo(game, () => doAddToMeld(game, playerId, meldId, { low, high }));
+}
+
+function doAddToMeld(game, playerId, meldId, { low = [], high = [] } = {}) {
   const seat = turnOf(game, playerId, 'play');
   const st = game.state;
   if (!st.opened[seat]) fail('Дополнять выкладки можно только после открытия');
@@ -262,6 +313,10 @@ export function addToMeld(game, playerId, meldId, { low = [], high = [] } = {}) 
 
 /** Забрать джокера со стола, положив вместо него карту, которую он изображает. */
 export function swapJoker(game, playerId, meldId, jokerId, cardId) {
+  return withUndo(game, () => doSwapJoker(game, playerId, meldId, jokerId, cardId));
+}
+
+function doSwapJoker(game, playerId, meldId, jokerId, cardId) {
   const seat = turnOf(game, playerId, 'play');
   const st = game.state;
   if (!st.opened[seat]) fail('Менять джокеров можно только после открытия');
@@ -290,6 +345,7 @@ export function discard(game, playerId, cardId) {
   const [card] = pick(hand, [cardId]);
   removeCards(hand, [card]);
   st.bridge.push(card);
+  st.undo = []; // сброс завершает ход — дальше отменять нельзя
   log(game, `${name(game, seat)} сбрасывает ${cardLabel(card)}.`);
   emit(game, { type: 'turnEnd', seat, info: { ...st.turnInfo }, closed: hand.length === 0 });
   if (hand.length === 0) {
@@ -301,6 +357,7 @@ export function discard(game, playerId, cardId) {
   }
   st.track[seat].turns++;
   st.turnInfo = freshTurn();
+  st.undo = [];
   for (const m of st.melds) for (const s of m.slots) st.onTable[s.by] = true;
   st.turn = nextSeat(game, seat);
   st.phase = 'draw';
@@ -424,6 +481,8 @@ export function view(game, seat) {
       melds: st.melds.map(m => ({ ...m, value: slotsValue(m.type, m.slots) })),
       turn: st.turn,
       phase: st.phase,
+      canUndo: st.undo.length > 0,
+      bridgeAgain: st.phase === 'play' && st.turnInfo.drew === 'bridge',
       log: st.log.slice(-40),
       roundOver: st.roundOver,
       roundResult: st.roundResult,

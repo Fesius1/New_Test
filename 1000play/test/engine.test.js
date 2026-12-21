@@ -334,3 +334,36 @@ test('предохранитель: после 3 пересборок колод
   assert.ok(g.state.roundOver);
   assert.equal(g.state.roundResult.winner, null);
 });
+
+test('добор из моста и отмена действий в свой ход', () => {
+  const g = game2();
+  let { seat, id } = cur(g);
+  E.discard(g, id, g.state.hands[seat][0].id);
+  ({ seat, id } = cur(g));
+  g.state.opened[seat] = true;
+  g.state.bridge.push(c('S', 9, 1), c('H', 9, 1), c('D', 9, 1), c('C', 9, 1));
+  const handBefore = g.state.hands[seat].length;
+  const bridgeLen = g.state.bridge.length;   // 6 карт
+  E.takeBridge(g, id, bridgeLen - 2);        // берём 2 верхние карты
+  E.takeBridge(g, id, 1);                    // добор: ещё глубже (3 карты)
+  assert.equal(g.state.hands[seat].length, handBefore + bridgeLen - 1);
+  assert.ok(E.canUndo(g));
+  E.undo(g, id);                             // отмена добора
+  assert.equal(g.state.hands[seat].length, handBefore + 2);
+  E.undo(g, id);                          // отмена первого взятия — снова фаза добора
+  assert.equal(g.state.phase, 'draw');
+  assert.equal(g.state.hands[seat].length, handBefore);
+  assert.throws(() => E.undo(g, id), /нечего/);
+  E.drawDeck(g, id);                      // колоду отменить нельзя
+  assert.ok(!E.canUndo(g));
+  assert.throws(() => E.takeBridge(g, id, 0), /уже взяли/, 'после колоды из моста не добирают');
+  // выкладка отменяется вместе с событиями (достижения не засчитываются)
+  g.state.hands[seat].push(c('S', 5, 1), c('S', 6, 1), c('S', 7, 1));
+  E.drainEvents(g);
+  E.meld(g, id, [{ type: 'seq', cards: ['1S5', '1S6', '1S7'] }]);
+  assert.ok(g.events.length > 0);
+  E.undo(g, id);
+  assert.equal(g.events.length, 0);
+  assert.equal(g.state.melds.length, 0);
+  assert.ok(g.state.hands[seat].some(x => x.id === '1S5'));
+});

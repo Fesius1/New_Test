@@ -216,7 +216,8 @@ export function createTable({ emit, toast, openModal, levels }) {
     box.replaceChildren();
     const cols = Math.max(4, Math.floor(box.parentElement.clientWidth / (parseFloat(getComputedStyle(box).getPropertyValue('--cw')) * 0.55 || 40)) - 1);
     box.style.setProperty('--cols', cols);
-    const canTake = myTurn() && s.phase === 'draw' && me().opened;
+    // Из моста можно брать и повторно в тот же ход, если до этого карты брались из моста.
+    const canTake = myTurn() && me().opened && (s.phase === 'draw' || s.bridgeAgain);
     box.classList.toggle('can', canTake);
     s.bridge.forEach((c, i) => {
       const el = cardEl(c);
@@ -233,6 +234,23 @@ export function createTable({ emit, toast, openModal, levels }) {
       };
       box.appendChild(el);
     });
+  }
+
+  /** Подсказка для джокера в выкладке: какую карту положить, чтобы его забрать. */
+  function jokerHint(meld, slot) {
+    const SIGN = { S: '♠', H: '♥', D: '♦', C: '♣' };
+    const rank = rankLabel(slot.as);
+    let need;
+    if (meld.type === 'seq') {
+      const suit = meld.slots.find(x => !x.card.joker).card.suit;
+      need = [rank + SIGN[suit]];
+    } else {
+      const used = new Set(meld.slots.filter(x => !x.card.joker).map(x => x.card.suit));
+      need = ['S', 'H', 'D', 'C'].filter(x => !used.has(x)).map(x => rank + SIGN[x]);
+    }
+    const mine = myHand().some(c => canSwapJoker(meld, slot.card.id, c).ok);
+    return `Джокер = ${rank}. Чтобы забрать его, положите ${need.join(' или ')}` +
+      (mine ? ' — такая карта у вас есть: перетащите её на джокера.' : '.');
   }
 
   function renderMelds() {
@@ -254,7 +272,11 @@ export function createTable({ emit, toast, openModal, levels }) {
         for (const s of m.slots) {
           const c = cardEl(s.card, { as: s.card.joker ? s.as : null });
           if (s.card.joker) { c.classList.add('joker-slot'); c.dataset.drop = `joker:${m.id}:${s.card.id}`; }
-          c.title = s.card.joker ? `Джокер = ${rankLabel(s.as)}` : label(s.card);
+          if (s.card.joker) {
+            const hint = jokerHint(m, s);
+            c.title = hint;
+            c.addEventListener('click', () => toast(hint)); // на телефоне подсказка по нажатию
+          } else c.title = label(s.card);
           el.appendChild(c);
         }
         const pts = document.createElement('span');
@@ -349,6 +371,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     const sel = [...ui.selected];
     const canPlay = myTurn() && st().phase === 'play';
     $('btnNewGroup').disabled = sel.length === 0;
+    $('btnUndo').classList.toggle('hidden', !(myTurn() && st().canUndo));
     $('btnDiscard').disabled = !(canPlay && sel.length === 1);
     $('myInfo').textContent = `${me().name}: ${me().total} очк. · ${me().opened ? 'открыт' : `не открыт (нужно ${OPEN_MIN})`}`;
   }
@@ -362,7 +385,7 @@ export function createTable({ emit, toast, openModal, levels }) {
     else if (s.roundOver) text = 'Раунд окончен';
     else if (myTurn()) text = s.phase === 'draw'
       ? (me().opened ? 'Ваш ход: возьмите карту из колоды или из моста' : 'Ваш ход: возьмите карту из колоды')
-      : 'Выкладывайте комбинации и сбросьте одну карту в мост';
+      : s.bridgeAgain ? 'Выкладывайте, можно добрать из моста; сбросьте одну карту' : 'Выкладывайте комбинации и сбросьте одну карту в мост';
     else text = `Ходит ${g.players[s.turn].name}`;
     el.textContent = text;
     el.classList.toggle('mine', myTurn());
@@ -429,6 +452,16 @@ export function createTable({ emit, toast, openModal, levels }) {
     if (!me().opened && best.value < OPEN_MIN) toast(`На открытие пока не хватает: ${best.value} из ${OPEN_MIN}`);
   };
   $('btnDiscard').onclick = () => ui.selected.size === 1 && discard([...ui.selected][0]);
+  const undo = async () => {
+    const r = await act('undo');
+    if (r.ok) { ui.staging = []; ui.selected.clear(); play('card'); }
+  };
+  $('btnUndo').onclick = undo;
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest?.('input, textarea')) {
+      if (myTurn() && st()?.canUndo && !document.querySelector('.modal:not(.hidden)')) { e.preventDefault(); undo(); }
+    }
+  });
   // Enter — сбросить выделенную карту (если сейчас ваш ход и карта уже взята).
   document.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.repeat || e.isComposing) return;

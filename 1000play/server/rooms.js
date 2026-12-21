@@ -135,6 +135,8 @@ export function createRooms(io) {
   function afterGameChange(room) {
     const g = room.game;
     if (!g) return;
+    // Пока ход можно отменить, события (достижения, статистика) ждут — за отменённое ничего не засчитывается.
+    if (E.canUndo(g)) return;
     const events = E.drainEvents(g);
     const unlocked = processEvents(g, events, seat => userIdOf(g, seat));
     for (const u of unlocked) io.to('user:' + u.userId).emit('unlocked', u.achievement);
@@ -295,6 +297,7 @@ export function createRooms(io) {
     addToMeld: (user, { meldId, low, high } = {}) => play(user, (g, id) => E.addToMeld(g, id, meldId, { low, high })),
     swapJoker: (user, { meldId, jokerId, cardId } = {}) => play(user, (g, id) => E.swapJoker(g, id, meldId, jokerId, cardId)),
     discard: (user, { cardId } = {}) => play(user, (g, id) => E.discard(g, id, cardId)),
+    undo: (user) => play(user, (g, id) => E.undo(g, id)),
 
     /** Отложить партию: все возвращаются в лобби, стол сохраняется целиком до продолжения. */
     pauseGame(user) {
