@@ -205,7 +205,7 @@ const modals = {
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
     const medals = (p.medals || []).map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${medalIcon(m.id, m.place)} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('');
     openModal(`<h2 class="player">${avatarHtml(p.user.login, p.flair, 'l')}<span class="pname">${esc(p.user.login)}<small class="subtitle">${esc(p.flair?.subtitle || '')}</small></span>${showcaseHtml(p.flair)}</h2>
-      ${p.flair?.level ? `<div class="level level-open" role="button" data-rank="${p.flair.level}" data-xp="${p.flair.xp}" title="Путь званий">
+      ${p.flair?.level ? `<div class="level level-open" role="button" data-rank="${p.flair.level}" data-xp="${p.flair.xp}" data-games="${p.flair.games ?? ''}" title="Путь званий">
         ${rankSrc(p.flair.level) ? `<img class="level-img" src="${rankSrc(p.flair.level)}" alt="">` : ''}<div class="grow"><b>Уровень ${p.flair.level}</b> · ${esc(p.flair.title)} <span class="open-path">Путь званий ›</span>
         <div class="xpbar"><span style="width:${p.flair.next ? Math.min(100, Math.round(100 * (p.flair.xp - p.flair.cur) / (p.flair.next - p.flair.cur))) : 100}%"></span></div>
         <span class="small muted">${p.flair.next ? `опыт ${p.flair.xp} из ${p.flair.next} до уровня ${p.flair.level + 1}` : `опыт ${p.flair.xp}: высшее звание`}</span></div></div>` : ''}
@@ -284,8 +284,13 @@ const modals = {
   },
 
   /** Путь званий: все 30 уровней с нашивками, отсылками и опытом; текущий подсвечен. */
-  rankPath(level, xp) {
-    const XP_GAME = 35; // примерно столько опыта даёт средняя партия
+  rankPath(level, xp, games) {
+    // Темп: сколько опыта в среднем даёт партия именно этому игроку (с достижениями и календарём).
+    // Пока партий мало, темп неустойчив — берём средний (≈ 35) и смешиваем с личным.
+    const own = xp && games ? xp / games : 35;
+    const w = Math.min(1, (games || 0) / 30);
+    const XP_GAME = Math.max(20, Math.round(own * w + 35 * (1 - w)));
+    const left = need => Math.max(1, Math.ceil((need - (xp || 0)) / XP_GAME));
     const items = TITLES.map((t, i) => {
       const L = i + 1, need = xpFor(L), next = L < MAX_LEVEL ? xpFor(L + 1) : null;
       const state = L < level ? 'done' : L === level ? 'cur' : 'todo';
@@ -293,14 +298,17 @@ const modals = {
       const pic = src ? `<img src="${src}" alt="">` : `<span class="rp-num">${L}</span>`;
       const bar = state === 'cur' && next && xp !== null
         ? `<div class="xpbar"><span style="width:${Math.min(100, Math.round((100 * (xp - need)) / (next - need)))}%"></span></div>
-           <small>опыт ${xp} из ${next} — до следующего звания ещё ≈ ${Math.max(1, Math.ceil((next - xp) / XP_GAME))} партий</small>` : '';
+           <small>опыт ${xp} из ${next} — до следующего звания ещё ≈ ${left(next)} ${plural(left(next), 'партия', 'партии', 'партий')}</small>` : '';
       return `<li class="rp rp-${state}"${state === 'cur' ? ' id="rpCur"' : ''}><span class="rp-pic">${pic}</span>
         <div class="grow"><b><span class="rp-l">${L}</span> ${esc(t)}</b>${state === 'cur' ? ' <em class="rp-here">вы здесь</em>' : ''}
         <small class="muted">${esc(REFS[i] || '')}</small>
-        <small class="muted">${L === 1 ? 'с первой партии' : `${need.toLocaleString('ru')} опыта · ≈ ${Math.round(need / XP_GAME)} партий`}</small>${bar}</div></li>`;
+        <small class="muted">${L === 1 ? 'с первой партии' : state === 'todo' && xp !== null
+          ? `с ${need.toLocaleString('ru')} опыта · ещё ≈ ${left(need)} ${plural(left(need), 'партия', 'партии', 'партий')}`
+          : `с ${need.toLocaleString('ru')} опыта${state === 'done' ? ' · пройдено ✓' : ''}`}</small>${bar}</div></li>`;
     }).join('');
     openModal(`<h2>Путь званий</h2>
-      <p class="small muted">Опыт: партия +20, победа +30, закрытый раунд +5, кантраме +25, достижения +10…100 по редкости, плюс награды календаря. Всего 30 званий — от «Зелёного сукна» до «Легенды Тысячи».</p>
+      <p class="small muted">Опыт: партия +20, победа +30, закрытый раунд +5, кантраме +25, награды календаря; достижения +5…40 по редкости, но в сумме не больше половины опыта за партии. Всего 30 званий — от «Зелёного сукна» до «Легенды Тысячи».
+      ${xp !== null ? `<br>Оценка партий — по ${games ? 'вашему темпу' : 'среднему темпу'}: ≈ ${XP_GAME} опыта за партию. Чем выше звание, тем дольше путь.` : ''}</p>
       <ol class="rank-path">${items}</ol>
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'ranks');
     $('rpCur')?.scrollIntoView({ block: 'center' });
@@ -1105,7 +1113,7 @@ function connect() {
 // Звание и талисман у имени раскрываются по нажатию: путь всех уровней.
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-rank]');
-  if (r) { e.stopPropagation(); return modals.rankPath(Number(r.dataset.rank), r.dataset.xp === '' ? null : Number(r.dataset.xp)); }
+  if (r) { e.stopPropagation(); return modals.rankPath(Number(r.dataset.rank), r.dataset.xp === '' ? null : Number(r.dataset.xp), Number(r.dataset.games) || 0); }
   const p = e.target.closest('[data-pet]');
   if (p) { e.stopPropagation(); modals.petLevels({ id: p.dataset.pet, level: Number(p.dataset.petLevel) }); }
 }, true);

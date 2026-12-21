@@ -41,7 +41,7 @@ export function petHtml(m, size = 's', locked = false) {
 }
 
 /** Звание раскрывается по нажатию: путь всех 30 уровней. */
-const rankData = f => `role="button" data-rank="${f.level}" data-xp="${f.xp ?? ''}"`;
+const rankData = f => `role="button" data-rank="${f.level}" data-xp="${f.xp ?? ''}" data-games="${f.games ?? ''}"`;
 /** Нашивка звания уровня L (или null, если ещё не нарисована). */
 export const rankSrc = L => (ranks.has(`rank-${String(L).padStart(2, '0')}`) ? `/ranks/rank-${String(L).padStart(2, '0')}.webp` : null);
 

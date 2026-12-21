@@ -17,16 +17,20 @@ export const REFS = [
   '«Крёстный отец»', '«Игра престолов»', '«Властелин колец»', 'высший уровень бота', 'вершина «Тысячи Благого»',
 ];
 export const MAX_LEVEL = TITLES.length;
-export const ACH_XP = { common: 10, rare: 25, epic: 50, legendary: 100 };
+export const ACH_XP = { common: 5, rare: 10, epic: 20, legendary: 40 };
 
-/** Опыт: партия +20, победа +30, закрытый раунд +5, кантраме +25, достижения — по редкости, плюс награды календаря входа. */
+/** Опыт: партия +20, победа +30, закрытый раунд +5, кантраме +25, плюс награды календаря входа и достижения по редкости.
+ *  Достижения в сумме дают не больше половины опыта за партии: звание отражает сыгранное, а не пачку лёгких открытий. */
 export function xpOf(stats = {}, rarities = []) {
   const s = k => Number(stats[k]) || 0;
-  return s('games') * 20 + s('wins') * 30 + s('round_wins') * 5 + s('kantrame') * 25 + s('bonus_xp') + rarities.reduce((a, r) => a + (ACH_XP[r] || 0), 0);
+  const play = s('games') * 20 + s('wins') * 30 + s('round_wins') * 5 + s('kantrame') * 25;
+  const ach = rarities.reduce((a, r) => a + (ACH_XP[r] || 0), 0);
+  return play + Math.min(ach, Math.floor(play / 2)) + s('bonus_xp');
 }
 
-/** Сколько опыта нужно для уровня L (1 — с нуля). Уровень 10 ≈ 40 партий, 20 ≈ 300, 30 ≈ 1000. */
-export const xpFor = L => (L <= 1 ? 0 : Math.ceil(4.75 * (L - 1) ** 2.75 / 10) * 10);
+/** Сколько опыта нужно для уровня L (1 — с нуля). Средняя партия ≈ 45 опыта: уровень 3 ≈ 2–3 партии, 5 ≈ 8, 10 ≈ 50, 20 ≈ 350, 30 ≈ 1100.
+ *  Линейная добавка замедляет первые уровни, степень — верхние. */
+export const xpFor = L => (L <= 1 ? 0 : Math.ceil((4.75 * (L - 1) ** 2.75 + 40 * (L - 1)) / 10) * 10);
 
 export function levelOf(xp) {
   let level = 1;

@@ -41,6 +41,7 @@ export function flairOf(userId) {
     league: user.elo_games > 0 ? leagueOf(user.elo).id : null,
     elo: user.elo_games > 0 ? user.elo : null,
     ...lv,
+    games: Number(stats.get(userId)?.games) || 0, // для оценки «сколько партий до звания» по личному темпу
     // Титул под ником: выбранное достижение или звание по уровню.
     subtitle: chosen === 'creator' && isAdmin(user) ? 'Создатель Тысячи' : has.has(chosen) ? BY_ID.get(chosen).name : lv.title,
     medals: myMedals(userId).map(m => ({ place: m.place, name: m.name })),
