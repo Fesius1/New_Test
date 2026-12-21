@@ -1,5 +1,6 @@
 // Вероятность каждого достижения по партиям ботов — через тот же код начисления, что на сайте.
-//   node tools/ach-odds.js [партий на конфигурацию] [потоков]
+//   node tools/ach-odds.js [партий на конфигурацию] [потоков] [2p|4p|all] [смещение зерна]
+// Большие объёмы лучше гонять кусками: несколько запусков с разным смещением, потом ach-report.js склеит файлы.
 // Каждое место в каждой партии — новая учётная запись, поэтому «открыто за партию» = вероятность за одну партию.
 // Конфигурации: 2 и 4 игрока, уровень каждого места случайно 3–5 (сильные игроки).
 // Накопительные (100 побед, 10 000 очков…) считаются по средним приростам статистики за партию.
@@ -37,10 +38,11 @@ async function work({ n, games, seed, dir }) {
     const ids = Array.from({ length: n }, (_, i) => users.create(`s${seed}_${k}_${i}`, 'x').id);
     const g = E.newGame(ids.map((id, i) => ({ id: 'p' + i, name: 'P' + i, bot: true, level: 3 + Math.floor(rnd() * 3) })), { rnd });
     let steps = 0;
-    while (!g.finished && steps < 400000) {
+    while (!g.finished && steps < 100000) {
       if (!g.state || g.state.roundOver) E.startRound(g, rnd);
       else botStep(g, g.state.turn, rnd, rnd);
       processEvents(g, E.drainEvents(g), seat => ids[seat]);
+      if (g.state?.log.length > 200) g.state.log.splice(0, 100);
       steps++;
     }
     if (!g.finished) { stalled++; continue; }
@@ -65,12 +67,14 @@ if (!isMainThread) {
   const threads = Number(process.argv[3] || os.cpus().length);
   const self = fileURLToPath(import.meta.url);
   const out = {};
-  for (const cfg of CONFIGS) {
+  const only = process.argv[4] || 'all';
+  const shift = Number(process.argv[5] || 0);
+  for (const cfg of CONFIGS.filter(c => only === 'all' || c.key === only)) {
     const t0 = Date.now();
     const per = Math.ceil(total / threads);
     const parts = await Promise.all(Array.from({ length: threads }, (_, w) => new Promise((resolve, reject) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach-odds-'));
-      const wk = new Worker(self, { workerData: { n: cfg.n, games: per, seed: 1000 * cfg.n + w + 1, dir } });
+      const wk = new Worker(self, { workerData: { n: cfg.n, games: per, seed: 1000 * cfg.n + w + 1 + 7919 * shift, dir } });
       wk.on('message', r => { fs.rmSync(dir, { recursive: true, force: true }); resolve(r); });
       wk.on('error', reject);
     })));

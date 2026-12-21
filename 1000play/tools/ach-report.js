@@ -1,9 +1,17 @@
 // Таблица вероятностей достижений из результата tools/ach-odds.js (markdown в stdout).
-//   node tools/ach-report.js odds.json
+//   node tools/ach-report.js odds1.json [odds2.json …] — файлы складываются
 import fs from 'node:fs';
 import { ACHIEVEMENTS } from '../server/achievements.js';
 
-const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const d = {};
+for (const file of process.argv.slice(2)) {
+  for (const [key, part] of Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')))) {
+    const t = (d[key] ??= { counts: {}, sums: {}, seats: 0, games: 0, rounds: 0, stalled: 0 });
+    for (const [k, v] of Object.entries(part.counts)) t.counts[k] = (t.counts[k] || 0) + v;
+    for (const [k, v] of Object.entries(part.sums)) t.sums[k] = (t.sums[k] || 0) + v;
+    for (const k of ['seats', 'games', 'rounds', 'stalled']) t[k] += part[k];
+  }
+}
 const RAR = { common: 'обычное', rare: 'редкое', epic: 'эпическое', legendary: 'легендарное' };
 
 // Накопительные: порог по статистике.

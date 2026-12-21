@@ -23,7 +23,7 @@ fail() {
 
 git checkout -q -B "$BRANCH" FETCH_HEAD
 docker build -q -t 1000play:candidate "$SRC/1000play" >/dev/null || fail "сборка"
-docker run --rm -e DATA_DIR=/tmp/test 1000play:candidate npm test --silent >/tmp/1000play-test.log 2>&1 || fail "тесты (см. /tmp/1000play-test.log)"
+docker run --rm --cpus 1 --memory 768m -e DATA_DIR=/tmp/test 1000play:candidate npm test --silent >/tmp/1000play-test.log 2>&1 || fail "тесты (см. /tmp/1000play-test.log)"
 
 docker tag 1000play:live 1000play:previous 2>/dev/null || true
 docker tag 1000play:candidate 1000play:live

@@ -92,6 +92,15 @@ const STAT_COLUMNS = ['games', 'wins', 'losses', 'win_streak', 'duel_wins', 'rou
   for (const c of STAT_COLUMNS) if (!have.has(c)) db.exec(`ALTER TABLE stats ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
 }
 
+// Подготовленные запросы кешируются: каждый новый db.prepare держит нативную память до сборки мусора,
+// и при частых вызовах (статистика после каждого хода) процесс заметно разрастался.
+const prepared = new Map();
+const stmt = sql => {
+  let s = prepared.get(sql);
+  if (!s) prepared.set(sql, (s = db.prepare(sql)));
+  return s;
+};
+
 const q = {
   userByLogin: db.prepare('SELECT * FROM users WHERE login_norm = ?'),
   userById: db.prepare('SELECT * FROM users WHERE id = ?'),
@@ -133,14 +142,14 @@ export const users = {
   settings: u => JSON.parse(u.settings || '{}'),
   saveSettings: (id, s) => q.setSettings.run(JSON.stringify(s), id),
   list: () => q.users.all(),
-  byTelegram: tgId => db.prepare('SELECT u.* FROM telegram_links t JOIN users u ON u.id = t.user_id WHERE t.tg_id = ?').get(tgId),
+  byTelegram: tgId => stmt('SELECT u.* FROM telegram_links t JOIN users u ON u.id = t.user_id WHERE t.tg_id = ?').get(tgId),
   /** Привязать Telegram к аккаунту (перепривязка заменяет прежнюю связь с обеих сторон). */
   linkTelegram(tgId, userId) {
-    db.prepare('DELETE FROM telegram_links WHERE tg_id = ? OR user_id = ?').run(tgId, userId);
-    db.prepare('INSERT INTO telegram_links (tg_id, user_id, at) VALUES (?, ?, ?)').run(tgId, userId, Date.now());
+    stmt('DELETE FROM telegram_links WHERE tg_id = ? OR user_id = ?').run(tgId, userId);
+    stmt('INSERT INTO telegram_links (tg_id, user_id, at) VALUES (?, ?, ?)').run(tgId, userId, Date.now());
   },
-  unlinkTelegram: userId => db.prepare('DELETE FROM telegram_links WHERE user_id = ?').run(userId),
-  hasTelegram: userId => !!db.prepare('SELECT 1 FROM telegram_links WHERE user_id = ?').get(userId),
+  unlinkTelegram: userId => stmt('DELETE FROM telegram_links WHERE user_id = ?').run(userId),
+  hasTelegram: userId => !!stmt('SELECT 1 FROM telegram_links WHERE user_id = ?').get(userId),
 };
 
 export const sessions = {
@@ -155,27 +164,27 @@ export const stats = {
   add: db.transaction((userId, delta) => {
     q.insertStats.run(userId);
     const cols = Object.keys(delta).filter(k => STAT_COLUMNS.includes(k) && !['win_streak', 'best_round', 'best_streak'].includes(k));
-    if (cols.length) db.prepare(`UPDATE stats SET ${cols.map(c => `${c} = ${c} + @${c}`).join(', ')} WHERE user_id = @id`).run({ ...delta, id: userId });
-    if (delta.best_game != null) db.prepare('UPDATE stats SET best_game = MAX(COALESCE(best_game, -1e9), ?) WHERE user_id = ?').run(delta.best_game, userId);
-    if (delta.win_streak === 0) db.prepare('UPDATE stats SET win_streak = 0 WHERE user_id = ?').run(userId);
-    else if (delta.win_streak) db.prepare('UPDATE stats SET win_streak = win_streak + ?, best_streak = MAX(best_streak, win_streak + ?) WHERE user_id = ?').run(delta.win_streak, delta.win_streak, userId);
-    if (delta.best_round != null) db.prepare('UPDATE stats SET best_round = MAX(best_round, ?) WHERE user_id = ?').run(delta.best_round, userId);
+    if (cols.length) stmt(`UPDATE stats SET ${cols.map(c => `${c} = ${c} + @${c}`).join(', ')} WHERE user_id = @id`).run({ ...delta, id: userId });
+    if (delta.best_game != null) stmt('UPDATE stats SET best_game = MAX(COALESCE(best_game, -1e9), ?) WHERE user_id = ?').run(delta.best_game, userId);
+    if (delta.win_streak === 0) stmt('UPDATE stats SET win_streak = 0 WHERE user_id = ?').run(userId);
+    else if (delta.win_streak) stmt('UPDATE stats SET win_streak = win_streak + ?, best_streak = MAX(best_streak, win_streak + ?) WHERE user_id = ?').run(delta.win_streak, delta.win_streak, userId);
+    if (delta.best_round != null) stmt('UPDATE stats SET best_round = MAX(best_round, ?) WHERE user_id = ?').run(delta.best_round, userId);
   }),
   /** Отметить день визита; вернуть число разных дней визитов. */
   markVisit(userId, day) {
-    db.prepare('INSERT OR IGNORE INTO user_visits (user_id, day) VALUES (?, ?)').run(userId, day);
-    return db.prepare('SELECT COUNT(*) n FROM user_visits WHERE user_id = ?').get(userId).n;
+    stmt('INSERT OR IGNORE INTO user_visits (user_id, day) VALUES (?, ?)').run(userId, day);
+    return stmt('SELECT COUNT(*) n FROM user_visits WHERE user_id = ?').get(userId).n;
   },
   /** Запомнить живых соперников; вернуть число разных соперников. */
   addOpponents(userId, ids) {
-    const ins = db.prepare('INSERT OR IGNORE INTO user_opponents (user_id, opponent_id) VALUES (?, ?)');
+    const ins = stmt('INSERT OR IGNORE INTO user_opponents (user_id, opponent_id) VALUES (?, ?)');
     for (const id of ids) if (id !== userId) ins.run(userId, id);
-    return db.prepare('SELECT COUNT(*) n FROM user_opponents WHERE user_id = ?').get(userId).n;
+    return stmt('SELECT COUNT(*) n FROM user_opponents WHERE user_id = ?').get(userId).n;
   },
   /** Отметить игровой день (по Москве) и вернуть длину текущей серии дней подряд. */
   markDay(userId, day) {
-    db.prepare('INSERT OR IGNORE INTO user_days (user_id, day) VALUES (?, ?)').run(userId, day);
-    const days = new Set(db.prepare('SELECT day FROM user_days WHERE user_id = ? ORDER BY day DESC LIMIT 60').all(userId).map(r => r.day));
+    stmt('INSERT OR IGNORE INTO user_days (user_id, day) VALUES (?, ?)').run(userId, day);
+    const days = new Set(stmt('SELECT day FROM user_days WHERE user_id = ? ORDER BY day DESC LIMIT 60').all(userId).map(r => r.day));
     let n = 0;
     for (let d = new Date(day + 'T00:00:00Z'); days.has(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() - 1)) n++;
     return n;
