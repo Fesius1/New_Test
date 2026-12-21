@@ -1,6 +1,7 @@
 // Импорт графики (архив из ТЗ docs/art-brief.md) в public/: сжатие в WebP под размеры экрана и описания JSON.
 //   node tools/import-art.js <папка с распакованным архивом>
-// Ожидаемые подпапки: deck/ (AS.png…KC.png, JOKER_BLACK.png, JOKER_RED.png), backs/, tables/, badges/.
+// Ожидаемые подпапки: deck/ (AS.png…KC.png, JOKER_BLACK.png, JOKER_RED.png), backs/, tables/, badges/, avatars/.
+// Импорт дополняет: картинки с тем же id заменяются, остальные уже импортированные остаются.
 // Оригиналы в репозиторий не кладутся — только сжатые копии.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,7 +54,7 @@ async function backs() {
   const dir = path.join(src, 'backs');
   if (!fs.existsSync(dir)) return;
   const listFile = path.join(pub, 'backs', 'backs.json');
-  const list = JSON.parse(fs.readFileSync(listFile, 'utf8')).filter(b => b.group === 'base' && !BASE_NAMES[b.id]);
+  const old = JSON.parse(fs.readFileSync(listFile, 'utf8'));
   const added = [];
   let total = 0;
   for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.png')).sort()) {
@@ -70,9 +71,10 @@ async function backs() {
       added.push({ id, name: a.name, file, group: a.secret ? 'secret' : 'achievement', achievement: id });
     }
   }
-  const base = added.filter(b => b.group === 'base');
-  const rest = added.filter(b => b.group !== 'base');
-  fs.writeFileSync(listFile, JSON.stringify([...base, ...list, ...rest], null, 1));
+  // Новые заменяют старые с тем же id; порядок: базовые, затем остальные.
+  const ids = new Set(added.map(b => b.id));
+  const merged = [...old.filter(b => !ids.has(b.id)), ...added];
+  fs.writeFileSync(listFile, JSON.stringify([...merged.filter(b => b.group === 'base'), ...merged.filter(b => b.group !== 'base')], null, 1));
   console.log(`Рубашки: ${added.length} новых, ${kb(total)}`);
 }
 
@@ -86,8 +88,9 @@ const TABLE_NAMES = {
 async function tables() {
   const dir = path.join(src, 'tables');
   if (!fs.existsSync(dir)) return;
-  const list = [];
-  let total = 0;
+  const listFile = path.join(pub, 'tables', 'tables.json');
+  const list = fs.existsSync(listFile) ? JSON.parse(fs.readFileSync(listFile, 'utf8')) : [];
+  let total = 0, n = 0;
   for (const [id, name] of Object.entries(TABLE_NAMES)) {
     const from = path.join(dir, `${id}.jpg`);
     if (!fs.existsSync(from)) continue;
@@ -98,10 +101,13 @@ async function tables() {
     const { channels } = await sharp(from).stats();
     const lum = (0.2126 * channels[0].mean + 0.7152 * channels[1].mean + 0.0722 * channels[2].mean) / 255;
     const dim = +Math.min(0.6, Math.max(0.1, (lum - 0.15) * 0.9)).toFixed(2);
-    list.push({ id, name, file, dim, ...(a ? { achievement: a.id } : {}) });
+    const item = { id, name, file, dim, ...(a ? { achievement: a.id } : {}) };
+    const i = list.findIndex(t => t.id === id);
+    if (i >= 0) list[i] = item; else list.push(item);
+    n++;
   }
-  fs.writeFileSync(path.join(pub, 'tables', 'tables.json'), JSON.stringify(list, null, 1));
-  console.log(`Столы: ${list.length}, ${kb(total)}`);
+  fs.writeFileSync(listFile, JSON.stringify(list, null, 1));
+  console.log(`Столы: ${n} обновлено, всего ${list.length}, ${kb(total)}`);
 }
 
 // ---------- значки достижений ----------
@@ -117,7 +123,29 @@ async function badges() {
   console.log(`Значки: ${n}, ${kb(total)}`);
 }
 
+// ---------- аватарки (файл = id из галереи server/avatars.js или новый id) ----------
+const AVATAR_NAMES = {}; // необязательные русские названия для новых id; для известных берётся из галереи
+async function avatars() {
+  const dir = path.join(src, 'avatars');
+  if (!fs.existsSync(dir)) return;
+  const listFile = path.join(pub, 'avatars', 'avatars.json');
+  const list = fs.existsSync(listFile) ? JSON.parse(fs.readFileSync(listFile, 'utf8')) : [];
+  let total = 0, n = 0;
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.png')).sort()) {
+    const id = name.replace(/\.png$/, '');
+    const file = `${id}.webp`;
+    total += await webp(path.join(dir, name), path.join(pub, 'avatars', file), { width: 192, height: 192 }, 84);
+    const item = { id, file, ...(AVATAR_NAMES[id] ? { name: AVATAR_NAMES[id] } : {}) };
+    const i = list.findIndex(a => a.id === id);
+    if (i >= 0) list[i] = item; else list.push(item);
+    n++;
+  }
+  fs.writeFileSync(listFile, JSON.stringify(list, null, 1));
+  console.log(`Аватарки: ${n}, ${kb(total)}`);
+}
+
 await deck();
 await backs();
 await tables();
 await badges();
+await avatars();

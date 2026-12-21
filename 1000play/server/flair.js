@@ -6,6 +6,7 @@ import { xpOf, levelOf } from '../shared/levels.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { myMedals } from './medals.js';
 import { isAdmin } from './auth.js';
+import { avatarOf } from './avatars.js';
 
 const BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 const RANK = { legendary: 0, epic: 1, rare: 2, common: 3 };
@@ -33,6 +34,7 @@ export function flairOf(userId) {
   const chosen = users.settings(user).subtitle;
   const value = {
     creator: isAdmin(user),
+    avatar: avatarOf(user),
     ...lv,
     // Титул под ником: выбранное достижение или звание по уровню.
     subtitle: chosen === 'creator' && isAdmin(user) ? 'Создатель Тысячи' : has.has(chosen) ? BY_ID.get(chosen).name : lv.title,

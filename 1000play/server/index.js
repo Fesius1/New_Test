@@ -12,6 +12,7 @@ import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
 import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
 import { flairOf, cleanShowcase, cleanSubtitle, forgetFlair } from './flair.js';
+import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
 import { BOT_LEVELS } from './bot/index.js';
 import { verifyInitData, startBot } from './telegram.js';
 
@@ -28,7 +29,9 @@ const DECKS = fs.readdirSync(path.join(PUBLIC, 'decks')).filter(d => fs.existsSy
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', config.trustProxy);
-app.use(express.json({ limit: '20kb' }));
+// JSON: обычные запросы до 20 КБ, загрузка фото-аватарки (base64) — до 100 КБ.
+const jsonSmall = express.json({ limit: '20kb' }), jsonPhoto = express.json({ limit: '100kb' });
+app.use((req, res, next) => (req.path === '/api/avatar/photo' ? jsonPhoto : jsonSmall)(req, res, next));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
@@ -45,6 +48,8 @@ const cacheHeaders = (res, file) => {
 };
 app.use('/shared', express.static(path.join(config.root, 'shared'), { setHeaders: cacheHeaders }));
 app.use(express.static(PUBLIC, { extensions: ['html'], setHeaders: cacheHeaders }));
+// Фото-аватарки игроков (имя файла — id и расширение; версия в ?v= сбрасывает кеш при замене).
+app.use('/avatars/u', express.static(AVATAR_DIR, { setHeaders: res => res.setHeader('Cache-Control', 'public, max-age=86400') }));
 app.get('/godeye', (req, res) => res.sendFile(path.join(PUBLIC, 'godeye.html')));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
@@ -87,8 +92,10 @@ function profile(user) {
   });
   const tables = TABLES.map(t => ({ ...t, unlocked: opened(t) }));
   return {
-    user: { id: user.id, login: user.login, admin: auth.isAdmin(user), creator: auth.isAdmin(user), country: user.country, telegram: users.hasTelegram(user.id) },
+    user: { id: user.id, login: user.login, admin: auth.isAdmin(user), creator: auth.isAdmin(user), avatarId: user.avatar?.startsWith('g:') ? user.avatar.slice(2) : null, country: user.country, telegram: users.hasTelegram(user.id) },
     medals: myMedals(user.id),
+    avatars: gallery(user.id),
+    avatar: avatarOf(user),
     flair: flairOf(user.id),
     notices: notices.unseen(user.id),
     settings: { ...DEFAULT_SETTINGS, ...users.settings(user) },
@@ -197,6 +204,15 @@ app.post('/api/settings', api(async req => {
 }));
 
 app.get('/api/leaderboard', api(async () => ({ leaderboard: stats.leaderboard().map(r => ({ ...r, flair: flairOf(r.user_id) })), medals: medalBoard() })));
+
+const avatarCall = fn => api(async req => {
+  const user = needUser(req);
+  try { fn(user, req.body || {}); } catch (e) { if (e instanceof AvatarError) throw new auth.AuthError(e.message); throw e; }
+  forgetFlair(user.id);
+  return { avatar: avatarOf(users.byId(user.id)) };
+});
+app.post('/api/avatar', avatarCall((user, b) => chooseAvatar(user.id, String(b.id ?? ''))));
+app.post('/api/avatar/photo', avatarCall((user, b) => savePhoto(user.id, b.data)));
 
 app.post('/api/notices/seen', api(async req => {
   const user = needUser(req);

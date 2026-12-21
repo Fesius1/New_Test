@@ -18,9 +18,12 @@ const TG_TOKEN = '123456:e2e-test-token';
 const SETUP = 'e2e-setup-token';
 
 const results = [];
+/** Ответ сервера ok, иначе — ошибка с его текстом. */
+const okE = (r, msg = '') => assert.ok(r.ok, `${msg} ${r.error || ''}`.trim());
 const check = async (name, fn) => {
-  try { await fn(); results.push(['✓', name]); }
-  catch (e) { results.push(['✗', name, e.message]); }
+  const t0 = Date.now();
+  try { await fn(); results.push(['✓', name, '', Date.now() - t0]); }
+  catch (e) { results.push(['✗', name, e.message, Date.now() - t0]); }
 };
 
 // ---------- сервер ----------
@@ -55,15 +58,23 @@ class Client {
       this.myGames = [];
       this.socket.on('myGames', l => { this.myGames = l; });
       this.socket.on('unlocked', a => this.unlocked.push(a.id));
+      this.invites = []; this.requests = [];
+      this.socket.on('invite', i => this.invites.push(i));
+      this.socket.on('friendRequest', f => this.requests.push(f));
       this.socket.on('connect', resolve);
       this.socket.on('connect_error', reject);
     });
   }
-  emit(ev, p = {}) {
-    return new Promise(r => this.socket.timeout(8000).emit(ev, p, (err, res) => {
-      if (err) console.log('   [нет ответа]', this.login, ev, this.socket.connected ? 'соединение есть' : 'соединения нет');
-      r(err ? { ok: false, error: 'нет ответа' } : res);
-    }));
+  /** Событие на сервер. Если сервер просит не торопиться (лимит частоты), ждём и повторяем, как живой игрок. */
+  async emit(ev, p = {}) {
+    for (let attempt = 0; ; attempt++) {
+      const res = await new Promise(r => this.socket.timeout(8000).emit(ev, p, (err, out) => {
+        if (err) console.log('   [нет ответа]', this.login, ev, this.socket.connected ? 'соединение есть' : 'соединения нет');
+        r(err ? { ok: false, error: 'нет ответа' } : out);
+      }));
+      if (res.ok || !/Слишком часто/.test(res.error || '') || attempt >= 5) return res;
+      await new Promise(r => setTimeout(r, 1000));
+    }
   }
   close() { this.socket?.disconnect(); }
 }
@@ -113,6 +124,7 @@ function autoplay(c) {
         for (const card of [...myHand]) {
           if (myHand.length <= 1) break;
           for (const m of st.melds) {
+            if (m.closed) continue; // закрытый сет не дополняется
             const plan = planExtension(m, [card]);
             if (!plan.ok) continue;
             const r = await c.emit('addToMeld', { meldId: m.id, low: plan.low.map(x => x.id), high: plan.high.map(x => x.id) });
@@ -192,6 +204,47 @@ await check('сокет без входа отклоняется', async () => {
 });
 
 await A.connect(); await B.connect(); await C.connect();
+await check('друзья: заявка, принятие, статус в сети, приглашение за стол, удаление', async () => {
+  assert.equal((await A.emit('friendAdd', { login: 'нет-такого-логина' })).ok, false);
+  assert.equal((await A.emit('friendAdd', { login: A.login })).ok, false, 'себя нельзя');
+  const r = await A.emit('friendAdd', { login: B.login.toUpperCase() });
+  assert.ok(r.ok && r.status === 'outgoing', 'логин без учёта регистра');
+  await wait(() => B.requests.some(f => f.login === A.login), 5000, 'заявка дошла');
+  assert.equal((await A.emit('friendAdd', { login: B.login })).ok, false, 'повторная заявка');
+  const fb = await B.emit('friends');
+  const inc = fb.friends.find(f => f.login === A.login);
+  assert.equal(inc.status, 'incoming');
+  assert.ok((await B.emit('friendAccept', { id: inc.id })).ok);
+  const fa = await A.emit('friends');
+  const fr = fa.friends.find(f => f.login === B.login);
+  assert.ok(fr.status === 'friend' && fr.online, 'друг в сети');
+  assert.equal((await A.emit('inviteFriend', { id: fr.id })).ok, false, 'без стола позвать нельзя');
+  const room = await A.emit('createRoom', { name: 'Для друга', maxPlayers: 2 });
+  assert.ok((await A.emit('inviteFriend', { id: fr.id })).ok);
+  await wait(() => B.invites.some(i => i.roomId === room.roomId && i.from === A.login), 5000, 'приглашение дошло');
+  assert.equal((await C.emit('inviteFriend', { id: fr.id })).ok, false, 'чужого друга не позвать');
+  assert.ok((await A.emit('leaveRoom')).ok);
+  // удалить и снова подружиться встречной заявкой
+  assert.ok((await B.emit('friendRemove', { id: inc.id })).ok);
+  assert.ok((await A.emit('friendAdd', { login: B.login })).ok);
+  assert.equal((await B.emit('friendAdd', { login: A.login })).status, 'friend', 'встречная заявка = дружба');
+});
+
+await check('аватарки: галерея, закрытая не ставится, фото проверяется и отдаётся', async () => {
+  const p = await A.api('/api/me');
+  assert.ok(p.avatars.length >= 30);
+  assert.equal((await A.api('/api/avatar', { id: 'fox' })).avatar.emoji, '🦊');
+  assert.equal((await A.api('/api/avatar', { id: 'trophy' })).ok, false, 'аватарка за 100 побед закрыта');
+  assert.equal((await A.api('/api/avatar/photo', { data: 'data:image/webp;base64,' + Buffer.from('<script>').toString('base64') })).ok, false, 'не картинка');
+  const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(20)]);
+  const r = await A.api('/api/avatar/photo', { data: 'data:image/webp;base64,' + webp.toString('base64') });
+  assert.ok(r.ok && r.avatar.url.startsWith('/avatars/u/'), 'фото сохранено');
+  const res = await fetch(BASE + r.avatar.url);
+  assert.equal(res.status, 200);
+  assert.equal((await A.api('/api/me')).flair.avatar.url, r.avatar.url, 'аватарка в витрине');
+  assert.ok((await A.api('/api/avatar', { id: 'none' })).ok);
+});
+
 let roomId;
 await check('лобби: создание стола, он виден другим, вход, заполненный стол, выход и возврат', async () => {
   const r = await A.emit('createRoom', { name: 'Проверка e2e', maxPlayers: 3 });
@@ -276,16 +329,25 @@ await check('отключение игрока: управляющий заме�
   await B.connect();
   await new Promise(r => setTimeout(r, 200));
   assert.equal(B.room, null, 'замещённый игрок больше не за столом');
+  // «Партия продолжается»: после замены ходы идут (бот и A сменяют друг друга), раунд доигрывать не обязательно.
   autoplay(A); A.onRoom(A.room);
-  const r0 = A.room.game.round;
-  await wait(() => A.room.game.round > r0 || A.room.game.finished, 120000);
-  A.onRoom = null;
+  let moves = 0, last = '';
+  try {
+    await wait(() => {
+      const g = A.room.game, key = `${g.round}:${g.state?.turn}:${g.state?.bridge.length}:${g.state?.deck}`;
+      if (key !== last) { moves++; last = key; }
+      return moves >= 12 || g.finished;
+    }, 60000);
+  } finally { A.onRoom = null; }
 });
 
 await check('отложенные партии: две незаконченные партии, продолжение с того же места', async () => {
+  // Автоигра из прошлых сценариев здесь не нужна: её ходы съедали бы лимит частоты запросов.
+  for (const c of [A, B, C]) c.onRoom = null;
+  await new Promise(r => setTimeout(r, 1500));
   // Освобождаем A от предыдущего стола.
   if (A.room) {
-    if (A.room.game && !A.room.game.finished) assert.ok((await A.emit('pauseGame')).ok);
+    if (A.room.game && !A.room.game.finished) okE(await A.emit('pauseGame'));
     else await A.emit('leaveRoom');
   }
   await wait(() => A.room === null, 15000, '#1');
@@ -293,13 +355,13 @@ await check('отложенные партии: две незаконченны�
   // Партия 1: A + C + бот.
   const r1 = await A.emit('createRoom', { name: 'С братом', maxPlayers: 3 });
   assert.ok(r1.ok);
-  assert.ok((await C.emit('joinRoom', { roomId: r1.roomId })).ok);
+  okE(await C.emit('joinRoom', { roomId: r1.roomId }));
   await A.emit('addBot', { level: 3 });
-  assert.ok((await A.emit('startGame')).ok);
+  okE(await A.emit('startGame'));
   await wait(() => A.room?.game?.state, 15000, '#2');
   const snap1 = JSON.stringify({ round: A.room.game.round, hand: A.room.game.players[A.room.game.you].hand.map(c => c.id), bridge: A.room.game.state.bridge.map(c => c.id) });
   assert.equal((await C.emit('pauseGame')).ok, false, 'отложить может только управляющий');
-  assert.ok((await A.emit('pauseGame')).ok);
+  okE(await A.emit('pauseGame'));
   await wait(() => A.room === null && C.room === null, 15000, '#3');
   await wait(() => A.myGames.some(g => g.id === r1.roomId && g.paused), 15000, '#4');
   assert.ok(!A.lobby.some(r => r.id === r1.roomId), 'отложенный стол не виден в общем лобби');
@@ -307,18 +369,18 @@ await check('отложенные партии: две незаконченны�
   const r2 = await A.emit('createRoom', { name: 'С друзьями', maxPlayers: 4 });
   assert.ok(r2.ok, 'можно начать другую партию, пока первая отложена');
   await A.emit('addBot', { level: 2 });
-  assert.ok((await A.emit('startGame')).ok);
+  okE(await A.emit('startGame'));
   await wait(() => A.room?.game, 15000, '#5');
   assert.equal((await A.emit('resumeGame', { roomId: r1.roomId })).ok, false, 'сначала отложить текущую');
-  assert.ok((await A.emit('pauseGame')).ok);
+  okE(await A.emit('pauseGame'));
   await wait(() => A.myGames.length >= 2, 15000, '#6');
   // Продолжаем первую: всё на месте, C подсаживается автоматически.
-  assert.ok((await A.emit('resumeGame', { roomId: r1.roomId })).ok);
+  okE(await A.emit('resumeGame', { roomId: r1.roomId }));
   await wait(() => A.room?.id === r1.roomId && C.room?.id === r1.roomId, 15000, '#7');
   const g = A.room.game;
   assert.equal(JSON.stringify({ round: g.round, hand: g.players[g.you].hand.map(c => c.id), bridge: g.state.bridge.map(c => c.id) }), snap1, 'состояние сохранено');
-  assert.ok((await A.emit('pauseGame')).ok);
-  assert.ok((await A.emit('deleteGame', { roomId: r2.roomId })).ok);
+  okE(await A.emit('pauseGame'));
+  okE(await A.emit('deleteGame', { roomId: r2.roomId }));
   await wait(() => !A.myGames.some(g => g.id === r2.roomId) && A.myGames.some(g => g.id === r1.roomId), 15000, '#8');
 });
 
@@ -370,7 +432,7 @@ await check('сервер не писал ошибок', async () => {
 for (const c of [A, B, C, admin]) c?.close();
 server.kill();
 fs.rmSync(DATA, { recursive: true, force: true });
-for (const r of results) console.log(r[0], r[1], r[2] ? `\n    ${r[2]}` : '');
+for (const r of results) console.log(r[0], r[1], `(${(r[3] / 1000).toFixed(1)} с)`, r[2] ? `\n    ${r[2]}` : '');
 const failed = results.filter(r => r[0] === '✗').length;
 console.log(`\n${results.length - failed}/${results.length} сценариев прошли`);
 process.exit(failed ? 1 : 0);

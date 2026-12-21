@@ -45,6 +45,7 @@
     <span class="grow"></span>
     <a id="godLink" class="hidden" href="/godeye">God Eye</a>
     <button class="ghost" data-open="profile">Профиль</button>
+    <button class="ghost" data-open="friends">Друзья<span id="friendsBadge" class="count hidden"></span></button>
     <button class="ghost" data-open="leaders">Рейтинг</button>
     <button class="ghost" data-open="settings">Оформление</button>
     <a href="/rules" target="_blank">Правила</a>
@@ -86,6 +87,7 @@
     <h2 id="waitTitle"></h2>
     <p class="muted">Пригласите друзей по ссылке:</p>
     <div class="row"><input id="inviteLink" readonly><button id="btnCopy">Копировать</button></div>
+    <div class="row wrap"><button id="btnInviteFriends" class="ghost">Позвать друзей</button><a id="btnShareTg" class="ghost button" target="_blank" rel="noopener">Отправить в Telegram</a></div>
     <ul id="waitMembers" class="members"></ul>
     <div class="row wrap">
       <span id="botControls" class="row hidden">

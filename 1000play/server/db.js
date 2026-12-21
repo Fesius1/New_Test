@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS rooms (
 export const normLogin = s => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/ё/g, 'е');
 {
   const cols = new Set(db.prepare('PRAGMA table_info(users)').all().map(c => c.name));
+  if (!cols.has('avatar')) db.exec('ALTER TABLE users ADD COLUMN avatar TEXT'); // аватарка: g:<id> или p:<ext>:<версия>
   if (!cols.has('login_norm')) {
     db.exec('ALTER TABLE users ADD COLUMN login_norm TEXT');
     const upd = db.prepare('UPDATE users SET login_norm = ? WHERE id = ?');

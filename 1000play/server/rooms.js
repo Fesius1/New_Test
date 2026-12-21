@@ -5,6 +5,8 @@ import { botStep, BOT_LEVELS, DEFAULT_LEVEL } from './bot/index.js';
 import { processEvents } from './achievements.js';
 import { updateMedals } from './medals.js';
 import { flairOf, forgetFlair } from './flair.js';
+import * as F from './friends.js';
+import { resetAvatar } from './avatars.js';
 import { roomStore, history, users as usersDb } from './db.js';
 import { isAdmin } from './auth.js';
 import { config } from './config.js';
@@ -133,6 +135,23 @@ export function createRooms(io) {
     io.to('god').emit('god:removed', room.id);
     pushLobby();
   }
+
+  // ---------- друзья ----------
+  /** Список друзей с тем, кто в сети и где сидит. */
+  function friendsView(userId) {
+    const list = F.friendsOf(userId).map(f => {
+      const r = f.status === 'friend' ? roomOfUser(f.id) : undefined;
+      return {
+        ...f, online: online.has(f.id), flair: flairOf(f.id),
+        where: r ? { id: r.id, name: r.name, playing: !!r.game && !r.game.finished, open: !r.game && r.members.length < r.maxPlayers } : null,
+      };
+    });
+    return { friends: list, recent: F.recentOpponents(userId).map(o => ({ ...o, flair: flairOf(o.id) })) };
+  }
+  const sendFriends = userId => { if (online.has(userId)) io.to('user:' + userId).emit('friends', friendsView(userId)); };
+  /** Друзьям в сети: у меня поменялся статус (вошёл, вышел, сел за стол). */
+  const tellFriends = userId => { for (const id of F.friendIds(userId)) sendFriends(id); };
+  const friendCall = fn => { try { return fn(); } catch (e) { if (e instanceof F.FriendError) fail(e.message); throw e; } };
 
   // ---------- после каждого игрового изменения ----------
   function afterGameChange(room) {
@@ -336,6 +355,37 @@ export function createRooms(io) {
       drop(room);
     },
 
+    friends(user) { return friendsView(user.id); },
+
+    friendAdd(user, { login, id } = {}) {
+      const r = friendCall(() => F.request(user.id, id != null ? Number(id) : login));
+      sendFriends(user.id); sendFriends(r.other.id);
+      if (r.status === 'outgoing') io.to('user:' + r.other.id).emit('friendRequest', { id: user.id, login: user.login });
+      return { status: r.status, login: r.other.login };
+    },
+
+    friendAccept(user, { id } = {}) {
+      friendCall(() => F.accept(user.id, Number(id)));
+      sendFriends(user.id); sendFriends(Number(id));
+    },
+
+    friendRemove(user, { id } = {}) {
+      friendCall(() => F.remove(user.id, Number(id)));
+      sendFriends(user.id); sendFriends(Number(id));
+    },
+
+    /** Позвать друга за свой стол (стол ещё не начат и есть место). */
+    inviteFriend(user, { id } = {}) {
+      const friendId = Number(id);
+      if (!F.areFriends(user.id, friendId)) fail('Позвать можно только друга');
+      const room = mine(user);
+      if (room.game) fail('Игра уже идёт: позвать можно до начала');
+      if (room.members.length >= room.maxPlayers) fail('Стол заполнен');
+      if (isMember(room, friendId)) fail('Друг уже за столом');
+      if (!online.has(friendId)) fail('Друг не в сети: отправьте ему ссылку на стол');
+      io.to('user:' + friendId).emit('invite', { from: user.login, roomId: room.id, roomName: room.name });
+    },
+
     chat(user, { text } = {}) {
       const room = mine(user);
       const t = cleanText(text, 300);
@@ -363,6 +413,7 @@ export function createRooms(io) {
       history: history.list(100),
     }),
     'god:deleteRoom': ({ roomId }) => drop(rooms.get(roomId) || fail('Нет стола')),
+    'god:resetAvatar': ({ userId }) => { resetAvatar(Number(userId)); forgetFlair(Number(userId)); },
     'god:endGame': ({ roomId }) => {
       const room = rooms.get(roomId) || fail('Нет стола');
       room.game = null;
@@ -416,6 +467,7 @@ export function createRooms(io) {
     socket.join('user:' + user.id);
     socket.join('lobby');
     online.set(user.id, (online.get(user.id) || 0) + 1);
+    if (online.get(user.id) === 1) tellFriends(user.id);
     socket.emit('lobby', lobby());
     socket.emit('myGames', myGames(user.id));
     const room = roomOfUser(user.id);
@@ -432,7 +484,7 @@ export function createRooms(io) {
 
     socket.on('disconnect', () => {
       const n = (online.get(user.id) || 1) - 1;
-      if (n > 0) online.set(user.id, n); else online.delete(user.id);
+      if (n > 0) online.set(user.id, n); else { online.delete(user.id); tellFriends(user.id); }
       const r = roomOfUser(user.id);
       if (r) push(r);
     });

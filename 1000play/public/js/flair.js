@@ -16,8 +16,9 @@ function ring(f) {
 export function avatarHtml(name, f, size = 'm') {
   const medals = f?.medals || [];
   const title = [f?.subtitle ? `«${f.subtitle}»` : '', f?.level ? `Уровень ${f.level} · ${f.title}` : '', f?.creator ? 'Создатель Тысячи' : '', ...medals.map(m => `${PLACE[m.place]}: ${m.name}`)].filter(Boolean).join('\n');
-  const initial = esc((String(name).trim()[0] || '?').toUpperCase());
-  return `<span class="ava ava-${size}${medals.length || f?.creator ? ' has-ring' : ''}" style="--ring:${ring(f)}" title="${esc(title)}">${initial}</span>`;
+  const a = f?.avatar;
+  const inner = a?.url ? `<img src="${esc(a.url)}" alt="">` : a?.emoji ? `<span class="emo">${esc(a.emoji)}</span>` : esc((String(name).trim()[0] || '?').toUpperCase());
+  return `<span class="ava ava-${size}${medals.length || f?.creator ? ' has-ring' : ''}" style="--ring:${ring(f)}" title="${esc(title)}">${inner}</span>`;
 }
 
 export function showcaseHtml(f) {

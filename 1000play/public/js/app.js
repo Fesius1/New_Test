@@ -44,7 +44,8 @@ function notice(html) {
   noticeTimer = setTimeout(() => el.classList.add('hidden'), 6000);
 }
 
-function openModal(html, handlers = {}) {
+function openModal(html, handlers = {}, name = '') {
+  app.modal = name;
   $('modalBody').innerHTML = html;
   $('modal').classList.remove('hidden');
   $('modalBody').querySelectorAll('[data-act]').forEach(b => {
@@ -55,7 +56,7 @@ function openModal(html, handlers = {}) {
     };
   });
 }
-const closeModal = () => $('modal').classList.add('hidden');
+const closeModal = () => { app.modal = ''; $('modal').classList.add('hidden'); };
 $('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
@@ -137,6 +138,12 @@ const modals = {
         ${p.user.creator ? `<option value="creator" ${p.settings.subtitle === 'creator' ? 'selected' : ''}>Создатель Тысячи</option>` : ''}
         ${p.achievements.filter(a => a.unlocked).map(a => `<option value="${a.id}" ${p.settings.subtitle === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
       ${p.user.creator ? creatorBadge() : ''}
+      <details class="ava-pick"><summary>Аватарка</summary>
+        <div class="row wrap" style="margin-top:.5rem"><label class="button ghost">Загрузить фото<input type="file" id="avaFile" accept="image/*" hidden></label>
+        <button class="ghost" data-ava="none">Без аватарки</button></div>
+        <div class="ava-gallery">${(p.avatars || []).map(a => `<button class="ghost${a.unlocked ? '' : ' locked'}${p.user.avatarId === a.id ? ' on' : ''}" data-ava="${a.id}"
+          title="${esc(a.name)}${a.unlocked ? '' : ' — откроется за достижение «' + esc(p.achievements.find(x => x.id === a.achievement)?.name || '?') + '»'}">${a.file ? `<img src="/avatars/${esc(a.file)}" alt="">` : esc(a.emoji)}</button>`).join('')}</div>
+      </details>
       ${medals ? `<h3>Живые медали</h3><div class="medals">${medals}</div>` : ''}
       <div class="banner tone-${banner.tone}"><b>${esc(banner.title)}</b><p>${esc(banner.text)}</p>
         ${s.games ? `<span class="small muted">Побед: ${rate} % (${s.wins} из ${s.games})</span>` : ''}</div>
@@ -149,6 +156,22 @@ const modals = {
       <p class="small muted">★ — достижения на витрине рядом с вашим именем (до трёх). Если не выбрать, показываются самые редкие.</p>${ach}
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`);
     $('subtitleSel').onchange = async e => { await saveSettings({ subtitle: e.target.value }); modals.profile(); };
+    $('modalBody').querySelectorAll('[data-ava]').forEach(b => {
+      b.onclick = async () => {
+        const r = await api('/api/avatar', { id: b.dataset.ava });
+        if (!r.ok) return toast(r.error);
+        modals.profile();
+      };
+    });
+    $('avaFile').onchange = async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const r = await api('/api/avatar/photo', { data: await squarePhoto(file) });
+        if (!r.ok) return toast(r.error);
+        modals.profile();
+      } catch { toast('Не удалось прочитать картинку'); }
+    };
     $('modalBody').querySelectorAll('[data-pick]').forEach(b => {
       b.onclick = async () => {
         const id = b.dataset.pick;
@@ -158,6 +181,13 @@ const modals = {
         modals.profile();
       };
     });
+  },
+
+  async friends() {
+    const r = await emit('friends');
+    if (!r.ok) return toast(r.error);
+    app.friends = r;
+    renderFriends();
   },
 
   async leaders() {
@@ -330,6 +360,66 @@ $('createForm').onsubmit = async e => {
   const r = await emit('createRoom', { name: f.name.value, maxPlayers: Number(f.maxPlayers.value) });
   if (!r.ok) toast(r.error);
 };
+/** Фото → квадрат 192×192 по центру, WebP (или JPEG, если браузер не умеет WebP), не больше 60 КБ. */
+async function squarePhoto(file) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height);
+  const c = document.createElement('canvas');
+  c.width = c.height = 192;
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 192, 192);
+  for (const q of [0.85, 0.7, 0.55, 0.4]) {
+    let url = c.toDataURL('image/webp', q);
+    if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', q);
+    if (url.length * 0.75 < 60 * 1024) return url;
+  }
+  throw new Error('big');
+}
+
+// ---------- друзья ----------
+const STATUS = f => (!f.online ? 'не в сети' : f.where ? (f.where.playing ? `играет: ${f.where.name}` : `за столом «${f.where.name}»`) : 'в сети');
+function renderFriends() {
+  const d = app.friends || { friends: [], recent: [] };
+  const list = d.friends;
+  const inRoom = app.room && !app.room.game;
+  const row = (f, buttons) => `<div class="friend"><span class="grow">${playerHtml(f.login, f.flair)}${f.status ? `<div class="st${f.online ? ' on' : ''}">${esc(STATUS(f))}</div>` : ''}</span>${buttons}</div>`;
+  const inc = list.filter(f => f.status === 'incoming'), fr = list.filter(f => f.status === 'friend'), out = list.filter(f => f.status === 'outgoing');
+  fr.sort((a, b) => b.online - a.online);
+  openModal(`<h2>Друзья</h2>
+    <div class="row"><input id="friendLogin" placeholder="Логин друга" maxlength="40"><button id="friendAdd" class="primary">Добавить</button></div>
+    ${inc.length ? `<h3>Заявки</h3>${inc.map(f => row(f, `<button data-f="accept" data-id="${f.id}" class="primary">Принять</button><button data-f="remove" data-id="${f.id}" class="ghost">Отклонить</button>`)).join('')}` : ''}
+    <h3>Друзья (${fr.length})</h3>
+    ${fr.length ? fr.map(f => row(f, `${f.where?.open && !inRoom ? `<button data-f="join" data-room="${f.where.id}">К нему</button>` : ''}
+      ${inRoom ? `<button data-f="invite" data-id="${f.id}" ${f.online ? '' : 'disabled title="Не в сети — отправьте ссылку"'}>Позвать</button>` : ''}
+      <button data-f="remove" data-id="${f.id}" class="ghost danger" title="Удалить из друзей">✕</button>`)).join('') : '<p class="muted small">Пока никого. Добавьте по логину или из недавних соперников.</p>'}
+    ${out.length ? `<h3>Ждут ответа</h3>${out.map(f => row({ ...f, status: '' }, `<button data-f="remove" data-id="${f.id}" class="ghost">Отозвать</button>`)).join('')}` : ''}
+    ${d.recent.length ? `<h3>Недавние соперники</h3>${d.recent.map(f => row(f, `<button data-f="add" data-id="${f.id}">В друзья</button>`)).join('')}` : ''}
+    <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'friends');
+  const add = async () => {
+    const login = $('friendLogin').value.trim();
+    if (!login) return;
+    const r = await emit('friendAdd', { login });
+    toast(r.ok ? (r.status === 'friend' ? `${r.login} теперь в друзьях` : `Заявка отправлена: ${r.login}`) : r.error);
+  };
+  $('friendAdd').onclick = add;
+  $('friendLogin').onkeydown = e => { if (e.key === 'Enter') add(); };
+  $('modalBody').querySelectorAll('[data-f]').forEach(b => {
+    b.onclick = async () => {
+      const id = Number(b.dataset.id);
+      const name = list.find(f => f.id === id)?.login || '';
+      if (b.dataset.f === 'remove' && list.find(f => f.id === id)?.status === 'friend' && !(await ask(`Удалить ${name} из друзей?`, { ok: 'Удалить' }))) return;
+      if (b.dataset.f === 'join') { closeModal(); return joinRoom(b.dataset.room); }
+      const r = await emit({ accept: 'friendAccept', remove: 'friendRemove', invite: 'inviteFriend', add: 'friendAdd' }[b.dataset.f], { id });
+      if (!r.ok) return toast(r.error);
+      if (b.dataset.f === 'invite') toast(`${name} получил приглашение`);
+    };
+  });
+}
+function updateFriendsBadge() {
+  const n = (app.friends?.friends || []).filter(f => f.status === 'incoming').length;
+  $('friendsBadge').textContent = n;
+  $('friendsBadge').classList.toggle('hidden', !n);
+}
+
 async function joinRoom(roomId) {
   const r = await emit('joinRoom', { roomId });
   if (!r.ok) toast(r.error);
@@ -339,6 +429,7 @@ async function joinRoom(roomId) {
 function renderWait(room) {
   $('waitTitle').textContent = room.name;
   $('inviteLink').value = `${location.origin}/?room=${room.id}`;
+  $('btnShareTg').href = `https://t.me/share/url?url=${encodeURIComponent($('inviteLink').value)}&text=${encodeURIComponent('Садись со мной за «Тысячу Благого»!')}`;
   const list = $('waitMembers');
   list.replaceChildren();
   for (const m of room.members) {
@@ -362,6 +453,7 @@ function renderWait(room) {
   $('btnStart').disabled = room.members.length < 2;
   $('waitHint').textContent = room.manager ? `Игроков: ${room.members.length}/${room.maxPlayers}. Можно добавить ботов.` : 'Ждём, когда создатель стола начнёт игру.';
 }
+$('btnInviteFriends').onclick = () => modals.friends();
 $('btnCopy').onclick = () => { navigator.clipboard?.writeText($('inviteLink').value); toast('Ссылка скопирована'); };
 $('botLevel').onchange = e => localStorage.setItem('botLevel', e.target.value);
 $('btnAddBot').onclick = () => emit('addBot', { level: Number($('botLevel').value) }).then(r => !r.ok && toast(r.error));
@@ -432,6 +524,7 @@ function connect() {
   app.socket = socket;
   socket.on('connect', async () => {
     $('loading').classList.add('hidden');
+    emit('friends').then(r => { if (r.ok) { app.friends = r; updateFriendsBadge(); } });
     if (!app.room) show('scrLobby');
     const roomId = new URLSearchParams(location.search).get('room');
     if (roomId) {
@@ -452,6 +545,12 @@ function connect() {
   socket.on('room', onRoom);
   socket.on('myGames', list => { app.myGames = list; if (!app.room) renderMyGames(); });
   socket.on('notice', n => { play('unlock'); notice(esc(n.text)); api('/api/notices/seen', { upTo: n.id }); });
+  socket.on('friends', d => { app.friends = d; updateFriendsBadge(); if (app.modal === 'friends') renderFriends(); });
+  socket.on('friendRequest', f => { play('unlock'); notice(`<b>${esc(f.login)}</b> хочет добавить вас в друзья. Откройте «Друзья», чтобы ответить.`); emit('friends').then(r => { if (r.ok) { app.friends = r; updateFriendsBadge(); } }); });
+  socket.on('invite', async inv => {
+    play('unlock');
+    if (await ask(`${inv.from} зовёт вас за стол «${inv.roomName}». Присоединиться?`, { ok: 'Присоединиться' })) joinRoom(inv.roomId);
+  });
   socket.on('unlocked', a => {
     play('unlock');
     notice(`<b>Достижение получено:</b> ${esc(a.name)}<div class="small muted">${esc(a.desc)}</div>`);
