@@ -198,6 +198,19 @@ export function undo(game, playerId) {
   return null;
 }
 
+/**
+ * Полный сет из четырёх настоящих карт (4-4-4-4) закрывается: очки остаются у тех, кто клал карты,
+ * а сами карты переворачиваются и уходят в общую стопку закрытых выкладок.
+ */
+function closeFullSets(game) {
+  for (const m of game.state.melds) {
+    if (!m.closed && m.type === 'set' && m.slots.length === 4 && m.slots.every(s => !s.card.joker)) {
+      m.closed = true;
+      log(game, `Сет ${m.slots.map(s => cardLabel(s.card)).join(' ')} собран и закрыт.`);
+    }
+  }
+}
+
 // ---------------- Действия ----------------
 
 export function drawDeck(game, playerId, rnd = Math.random) {
@@ -256,7 +269,7 @@ function doTakeBridge(game, seat, index) {
 
 /** groups: [{ type: 'set'|'seq', cards: [id, ...] (в порядке выкладки) }] */
 export function meld(game, playerId, groups) {
-  return withUndo(game, () => doMeld(game, playerId, groups));
+  return withUndo(game, () => { doMeld(game, playerId, groups); closeFullSets(game); });
 }
 
 function doMeld(game, playerId, groups) {
@@ -298,10 +311,11 @@ function doMeld(game, playerId, groups) {
 
 /** Дополнение любой выкладки: low — карты в начало, high — в конец (для сета всё равно). */
 export function addToMeld(game, playerId, meldId, { low = [], high = [] } = {}) {
-  return withUndo(game, () => doAddToMeld(game, playerId, meldId, { low, high }));
+  return withUndo(game, () => { doAddToMeld(game, playerId, meldId, { low, high }); closeFullSets(game); });
 }
 
 function doAddToMeld(game, playerId, meldId, { low = [], high = [] } = {}) {
+  if (game.state.melds.find(x => x.id === meldId)?.closed) fail('Эта выкладка закрыта');
   const seat = turnOf(game, playerId, 'play');
   const st = game.state;
   if (!st.opened[seat]) fail('Дополнять выкладки можно только после открытия');
@@ -330,10 +344,11 @@ function doAddToMeld(game, playerId, meldId, { low = [], high = [] } = {}) {
 
 /** Забрать джокера со стола, положив вместо него карту, которую он изображает. */
 export function swapJoker(game, playerId, meldId, jokerId, cardId) {
-  return withUndo(game, () => doSwapJoker(game, playerId, meldId, jokerId, cardId));
+  return withUndo(game, () => { doSwapJoker(game, playerId, meldId, jokerId, cardId); closeFullSets(game); });
 }
 
 function doSwapJoker(game, playerId, meldId, jokerId, cardId) {
+  if (game.state.melds.find(x => x.id === meldId)?.closed) fail('Эта выкладка закрыта');
   const seat = turnOf(game, playerId, 'play');
   const st = game.state;
   if (!st.opened[seat]) fail('Менять джокеров можно только после открытия');

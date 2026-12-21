@@ -259,8 +259,23 @@ export function createTable({ emit, toast, openModal, levels }) {
   function renderMelds() {
     const box = $('melds');
     box.replaceChildren();
+    // Закрытые сеты (4 настоящие карты) лежат рубашкой вверх в общей стопке.
+    const closed = st().melds.filter(m => m.closed);
+    if (closed.length) {
+      const pile = document.createElement('div');
+      pile.className = 'closed-pile';
+      const stack = document.createElement('div');
+      stack.className = 'stack';
+      for (let i = 0; i < Math.min(closed.length, 6); i++) stack.appendChild(backEl());
+      const cap = document.createElement('span');
+      cap.className = 'muted small';
+      cap.textContent = `Закрытые сеты: ${closed.length}`;
+      pile.title = closed.map(m => `${m.slots.map(s => label(s.card)).join(' ')} — ${m.value} очк.`).join('\n');
+      pile.append(stack, cap);
+      box.appendChild(pile);
+    }
     const byOwner = new Map();
-    for (const m of st().melds) byOwner.set(m.owner, [...(byOwner.get(m.owner) || []), m]);
+    for (const m of st().melds) if (!m.closed) byOwner.set(m.owner, [...(byOwner.get(m.owner) || []), m]);
     for (const [owner, melds] of byOwner) {
       const row = document.createElement('div');
       row.className = 'meld-row';

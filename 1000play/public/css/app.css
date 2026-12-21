@@ -245,3 +245,9 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .modal.confirm .panel { max-width: 380px; }
 .modal.confirm p { margin: 0 0 1rem; line-height: 1.45; }
 .modal.confirm .row { justify-content: flex-end; }
+
+/* Общая стопка закрытых сетов */
+.closed-pile { display: flex; align-items: center; gap: .6rem; margin-bottom: .3rem; }
+.closed-pile .stack { position: relative; display: flex; }
+.closed-pile .card { --cw: calc(var(--base-cw, 78px) * .5); margin-right: calc(var(--cw) * -.85); cursor: default; }
+.closed-pile .card:last-child { margin-right: 0; }

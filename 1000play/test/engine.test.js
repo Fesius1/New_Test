@@ -394,3 +394,21 @@ test('сет с джокером: сначала карта добавляетс
   assert.ok(g.state.hands[seat].some(x => x.id === 'J0'));
   assert.ok(m.slots.every(x => !x.card.joker));
 });
+
+test('полный сет из 4 настоящих карт закрывается, очки остаются', () => {
+  const g = game2();
+  const { seat, id } = cur(g);
+  g.state.opened[seat] = true;
+  g.state.hands[seat] = [c('S', 4), c('H', 4), c('D', 4), J(0), c('C', 4), c('S', 9), c('H', 9), c('C', 2)];
+  E.meld(g, id, [{ type: 'set', cards: ['0S4', '0H4', '0D4', 'J0'] }]);
+  const m = g.state.melds[0];
+  assert.ok(!m.closed, '4-4-4-джокер ещё открыт');
+  E.swapJoker(g, id, m.id, 'J0', '0C4');
+  assert.ok(m.closed, '4-4-4-4 закрыт');
+  assert.throws(() => E.addToMeld(g, id, m.id, { high: ['J0'] }), /закрыта/);
+  assert.equal(E.view(g, seat).state.melds[0].closed, true);
+  E.meld(g, id, [{ type: 'set', cards: ['0S9', '0H9', 'J0'] }]);
+  E.discard(g, id, '0C2');
+  assert.ok(g.state.roundOver);
+  assert.equal(g.state.roundResult.scores[seat].table, 20 + 15, 'закрытый сет считается');
+});
