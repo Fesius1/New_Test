@@ -9,6 +9,7 @@ export const JOKER_PENALTY = 30;     // джокер на руках
 export const MAX_JOKERS_IN_MELD = 4; // без отдельного лимита: в колоде всего 4 джокера
 export const MAX_SEQ = 30;           // длина последовательности
 export const MAX_SET = 4;            // сет — не больше четырёх мастей
+export const MAX_RESHUFFLES = 3;     // колода пересобралась из моста столько раз — раунд без победителя (иначе стол может зависнуть)
 
 export const SUITS = ['S', 'H', 'D', 'C'];
 const RANK_NAMES = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };

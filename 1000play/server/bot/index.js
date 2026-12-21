@@ -149,7 +149,7 @@ function simpleStep(game, seat, level, rnd, deckRnd) {
   if (level >= 3 && st.opened[seat]) swapJokers(game, seat);
 
   // После открытия джокеры идут в дело — иначе рука никогда не опустеет.
-  const maxJokers = st.opened[seat] ? 4 : level === 1 ? 0 : 2;
+  const maxJokers = st.opened[seat] ? 4 : 2;
   const best = bestMelds(hand, { maxJokers });
   const melds = keepOneCard(best.melds, hand.length);
   const total = melds.reduce((a, m) => a + m.value, 0);

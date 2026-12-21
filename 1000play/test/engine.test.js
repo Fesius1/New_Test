@@ -137,6 +137,7 @@ test('во 2-м раунде рука идёт в минус (туз −10, дж
   const other = 1 - seat;
   g.state.hands[seat] = [c('S', 10), c('H', 10), c('D', 10), c('C', 5), c('C', 6)];
   g.state.hands[other] = [J(0), c('S', 1)];
+  g.state.deck = [c('D', 9, 1), c('D', 8, 1)]; // фиксированная колода: без совпадений с подставленными картами
   E.meld(g, id, [{ type: 'set', cards: ['0S10', '0H10', '0D10'] }]);
   E.discard(g, id, '0C5');
   const id2 = g.players[other].id;
@@ -319,4 +320,17 @@ test('достижения на подстроенных раскладах', as
     run();
     for (const id of ['bridge_engineer', 'first_bridge', 'sleight']) assert.ok(has(u, id), 'нет достижения ' + id);
   }
+});
+
+test('предохранитель: после 3 пересборок колоды раунд заканчивается без победителя', () => {
+  const g = game2();
+  let { seat, id } = cur(g);
+  E.discard(g, id, g.state.hands[seat][0].id);
+  g.state.deck = [];
+  g.state.reshuffles = 3;
+  g.state.bridge.push(c('S', 9, 1));
+  ({ id } = cur(g));
+  E.drawDeck(g, id);
+  assert.ok(g.state.roundOver);
+  assert.equal(g.state.roundResult.winner, null);
 });

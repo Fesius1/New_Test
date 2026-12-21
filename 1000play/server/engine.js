@@ -1,7 +1,7 @@
 // Игровой движок «Тысячи Благого». Сервер — единственный источник истины.
 // Любое действие сначала полностью проверяется и только потом меняет состояние.
 import {
-  SUITS, OPEN_MIN, TARGET, WIN_BONUS, KANTRAME_MULT,
+  SUITS, OPEN_MIN, TARGET, WIN_BONUS, KANTRAME_MULT, MAX_RESHUFFLES,
   validateMeld, canSwapJoker, slotsValue, handPenalty, rankValue, cardLabel,
 } from '../shared/rules.js';
 
@@ -152,7 +152,12 @@ export function drawDeck(game, playerId, rnd = Math.random) {
   const seat = turnOf(game, playerId, 'draw');
   const st = game.state;
   if (st.deck.length === 0) {
-    if (st.bridge.length <= 1) return endRound(game, null);
+    // Предохранитель: если колода уже пересобиралась MAX_RESHUFFLES раз, раунд заканчивается без победителя —
+    // иначе при «мёртвых» картах на руках у всех раунд может не закончиться никогда.
+    if (st.bridge.length <= 1 || st.reshuffles >= MAX_RESHUFFLES) {
+      log(game, `Колода закончилась в ${st.reshuffles + 1}-й раз — раунд окончен без победителя.`);
+      return endRound(game, null);
+    }
     // Колода кончилась: мост (кроме последней карты) перемешивается и становится колодой.
     const last = st.bridge.pop();
     st.deck = shuffle(st.bridge, rnd);
