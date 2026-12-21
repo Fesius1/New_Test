@@ -70,7 +70,23 @@ const SUIT_ORDER = { S: 0, H: 1, C: 2, D: 3 };
 export function sortHand(cards, mode) {
   const r = c => (c.joker ? 99 : c.rank === 1 ? 14 : c.rank);
   const s = c => (c.joker ? 9 : SUIT_ORDER[c.suit]);
-  return [...cards].sort(mode === 'rank'
-    ? (a, b) => r(a) - r(b) || s(a) - s(b)
-    : (a, b) => s(a) - s(b) || r(a) - r(b));
+  if (mode !== 'rank') return [...cards].sort((a, b) => s(a) - s(b) || r(a) - r(b));
+
+  // По достоинству, но карты одного достоинства ставятся так, чтобы соседние карты одной масти
+  // оказались рядом: 3♦ 7♣ 7♦ 8♣ → 3♦ 7♦ 7♣ 8♣ (видно последовательности).
+  const groups = [];
+  for (const c of [...cards].sort((a, b) => r(a) - r(b) || s(a) - s(b))) {
+    const g = groups[groups.length - 1];
+    if (g && r(g[0]) === r(c)) g.push(c); else groups.push([c]);
+  }
+  const out = [];
+  groups.forEach((g, i) => {
+    const prev = out[out.length - 1];
+    const next = groups[i + 1];
+    const nextSuits = next && r(next[0]) === r(g[0]) + 1 ? new Set(next.map(c => c.suit)) : new Set();
+    const linksPrev = c => prev && !c.joker && c.suit === prev.suit && r(c) === r(prev) + 1;
+    const weight = c => (linksPrev(c) ? 0 : nextSuits.has(c.suit) ? 2 : 1);
+    out.push(...[...g].sort((a, b) => weight(a) - weight(b) || s(a) - s(b)));
+  });
+  return out;
 }
