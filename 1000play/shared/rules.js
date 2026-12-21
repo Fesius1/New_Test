@@ -159,7 +159,11 @@ export function planExtension(meld, cards, jokerEnd = 'high') {
   return tryBuild(['high', 'low']) || tryBuild(['low', 'high']) || fail('Эти карты не продолжают последовательность');
 }
 
-/** Можно ли заменить джокера в выкладке этой картой. */
+/**
+ * Можно ли заменить джокера в выкладке этой картой.
+ * В сете замена — только когда сет полон (4 карты): пока есть место, подходящая карта добавляется в сет
+ * (6-6-джокер + 6 → 6-6-6-джокер), и лишь следующая шестёрка забирает джокера.
+ */
 export function canSwapJoker(meld, jokerId, card) {
   const slot = meld.slots.find(s => s.card.id === jokerId && s.card.joker);
   if (!slot) return fail('В выкладке нет такого джокера');
@@ -168,5 +172,6 @@ export function canSwapJoker(meld, jokerId, card) {
   const nat = meld.slots.map(s => s.card).filter(c => !c.joker);
   if (meld.type === 'seq' && card.suit !== nat[0].suit) return fail('Масть должна совпадать с последовательностью');
   if (meld.type === 'set' && nat.some(c => c.suit === card.suit)) return fail('Такая масть уже есть в сете');
+  if (meld.type === 'set' && meld.slots.length < MAX_SET) return fail('Пока в сете есть место, карта добавляется в сет; джокера можно забрать, когда в сете 4 карты');
   return { ok: true };
 }

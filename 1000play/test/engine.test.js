@@ -379,3 +379,18 @@ test('партия, сохранённая старой версией, загр
   E.discard(old, id, old.state.hands[seat][0].id);
   assert.equal(old.state.phase, 'draw');
 });
+
+test('сет с джокером: сначала карта добавляется, замена — только в полном сете', () => {
+  const g = game2();
+  const { seat, id } = cur(g);
+  g.state.hands[seat] = [c('S', 6), c('H', 6), J(0), c('D', 6), c('C', 6), c('S', 9), c('H', 9)];
+  g.state.opened[seat] = true; // уже открыт — выкладываем сет на 15 очков
+  E.meld(g, id, [{ type: 'set', cards: ['0S6', '0H6', 'J0'] }]);
+  const m = g.state.melds[0];
+  assert.throws(() => E.swapJoker(g, id, m.id, 'J0', '0D6'), /есть место/);
+  E.addToMeld(g, id, m.id, { high: ['0D6'] });          // 6-6-6-джокер
+  assert.equal(m.slots.length, 4);
+  E.swapJoker(g, id, m.id, 'J0', '0C6');                // четвёртая шестёрка забирает джокера
+  assert.ok(g.state.hands[seat].some(x => x.id === 'J0'));
+  assert.ok(m.slots.every(x => !x.card.joker));
+});

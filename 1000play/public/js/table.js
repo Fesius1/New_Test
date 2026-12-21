@@ -247,6 +247,9 @@ export function createTable({ emit, toast, openModal, levels }) {
     } else {
       const used = new Set(meld.slots.filter(x => !x.card.joker).map(x => x.card.suit));
       need = ['S', 'H', 'D', 'C'].filter(x => !used.has(x)).map(x => rank + SIGN[x]);
+      if (meld.slots.length < 4) {
+        return `Джокер = ${rank}. Сначала ${need.join(' или ')} добавляется в сет; забрать джокера можно, когда в сете 4 карты.`;
+      }
     }
     const mine = myHand().some(c => canSwapJoker(meld, slot.card.id, c).ok);
     return `Джокер = ${rank}. Чтобы забрать его, положите ${need.join(' или ')}` +
