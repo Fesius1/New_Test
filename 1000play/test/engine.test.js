@@ -730,10 +730,10 @@ test('коллекции: золотые карты падают, маршрут
   const mo = K.mascotOf(users.byId(u.id));
   assert.equal(mo.level, 5, '120 очков талисмана — 5-й уровень');
   assert.equal(m.notes.length, 1, 'подрос');
-  assert.throws(() => K.chooseMascot(users.byId(u.id), 'bear'), /10-го уровня/, 'второй закрыт, пока первый не дорос');
-  const g10 = K.mascotGain(users.byId(u.id), M0.pointsFor(K.UNLOCK_LEVEL));
-  assert.ok(g10.notes.some(t => /место для нового/.test(t)), 'открылось место');
-  K.chooseMascot(users.byId(u.id), 'bear');
+  K.chooseMascot(users.byId(u.id), 'bear'); // любого зверя — в любой момент
+  K.mascotGain(users.byId(u.id), M0.pointsFor(K.UNLOCK_LEVEL));
+  const legend = K.mascotGain(users.byId(u.id), M0.pointsFor(M0.MAX_LEVEL));
+  assert.ok(legend.notes.some(t => /рубашка/.test(t)) && unlocks.list(u.id).some(x => x.item === 'mascotback:fox'), 'легенда открывает рубашку своего зверя');
   users.saveSettings(u.id, { mascot: 'bear' });
   K.mascotGain(users.byId(u.id), 30);
   const all = K.mascotsOf(users.byId(u.id));

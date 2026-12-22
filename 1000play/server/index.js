@@ -102,8 +102,9 @@ function touchRegion(user, ip) {
 function profile(user) {
   const own = unlocks.list(user.id).map(u => u.item);
   const has = new Set(own);
-  const opened = item => item.group === 'base' || (!item.achievement && !item.region) ||
-    (item.achievement && has.has('ach:' + item.achievement)) || (item.region && has.has('region:' + item.region));
+  const opened = item => item.group === 'base' || (!item.achievement && !item.region && !item.mascot) ||
+    (item.achievement && has.has('ach:' + item.achievement)) || (item.region && has.has('region:' + item.region)) ||
+    (item.mascot && has.has('mascotback:' + item.mascot));
   const backs = BACKS.map(b => {
     const unlocked = opened(b);
     // Секретные рубашки не выдают название секретного достижения, пока оно не получено.

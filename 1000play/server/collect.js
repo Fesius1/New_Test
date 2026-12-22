@@ -85,7 +85,7 @@ export function travelCheck(userId) {
 
 // ---------- талисманы: 30 уровней (shared/mascot.js), открываются по одному ----------
 // У каждого зверя свои очки. Растёт только тот, кто сейчас «с вами за столом» (выбран в профиле).
-// Первый — на выбор; следующий открывается, когда открытый дорастает до UNLOCK_LEVEL.
+// Сменить зверя можно в любой момент; у каждого свои очки. Дорос до 30-го уровня — открывается его рубашка.
 export const MASCOTS = ['fox', 'bear', 'cat', 'owl', 'panda', 'hedgehog', 'puma', 'klaus']; // Пума и Клаус — собаки создателя игры
 export const UNLOCK_LEVEL = 10;
 const qm = {
@@ -109,8 +109,8 @@ function ownedRows(user) {
   }
   return rows;
 }
-/** Сколько зверей можно держать: один + по одному за каждого, кто дорос до UNLOCK_LEVEL. */
-const slotsFor = rows => Math.min(MASCOTS.length, 1 + rows.filter(r => M.mascotLevel(r.points).level >= UNLOCK_LEVEL).length);
+/** Все звери доступны сразу; растёт только тот, кто сейчас с игроком (по очереди). */
+const slotsFor = () => MASCOTS.length;
 
 /** Активный талисман (тот, что рядом с игроком), или null. */
 export function mascotOf(user) {
@@ -144,17 +144,18 @@ export function mascotGain(user, pts) {
   const rows = ownedRows(user);
   const row = rows.find(r => r.animal === active);
   if (!row || pts <= 0) return { notes: [], unlocked: [] };
-  const slotsBefore = slotsFor(rows);
   qm.gain.run(pts, user.id, active);
   const was = M.mascotLevel(row.points).level;
   const m = describe(active, row.points + pts);
   const unlocked = [], notes = [];
-  if (m.level >= M.MAX_LEVEL) give(user.id, 'mascot_legend', unlocked);
+  if (m.level >= M.MAX_LEVEL) {
+    give(user.id, 'mascot_legend', unlocked);
+    if (unlocks.add(user.id, 'mascotback:' + active)) notes.push('Талисман стал Легендой! Открыта его рубашка — выберите её в «Оформлении».');
+  }
   if (m.level > was) {
     const changed = M.stageOf(was).id !== m.stage ? ` Новый облик: «${m.stageName}»!` : M.tierOf(was).id !== m.tier ? ` Новая оправа: ${m.tierName}!` : '';
     notes.push(`Талисман вырос до ${m.level}-го уровня.${changed}`);
   }
-  if (slotsFor(qm.mine.all(user.id)) > slotsBefore) notes.push('Открылось место для нового талисмана — выберите его в профиле, в разделе «Коллекции».');
   return { notes, unlocked };
 }
 

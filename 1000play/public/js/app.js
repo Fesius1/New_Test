@@ -130,6 +130,7 @@ const PROGRESS = {
 /** Как открыть закрытый стол, рубашку или аватарку: условие и, где можно, сколько уже сделано. */
 function howToUnlock(item) {
   const p = app.profile;
+  if (item.mascot) return `<b>${esc(item.name)}</b> — рубашка талисмана. Откроется, когда ваш талисман «${esc({ fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус' }[item.mascot] || item.mascot)}» дорастёт до 30-го уровня.`;
   if (item.region) return `<b>${esc(item.name)}</b> — региональная рубашка. Откроется сама, когда вы зайдёте в игру из этой страны${item.region === '*' ? ' (любой, кроме вашей обычной)' : ''}.`;
   const a = p.achievements.find(x => x.id === item.achievement);
   if (!a) return 'Пока не открыто.';
@@ -890,11 +891,9 @@ async function renderCollect() {
   const owned = Object.keys(c.album).length;
   const t = c.travel;
   box.innerHTML = `<h3>Талисман</h3>
-    <p class="small muted">${c.pets.list.some(x => x.owned)
-      ? `Растёт только тот, кто сейчас с вами за столом. ${c.pets.free > 0 ? `<b>Можно взять нового зверя: ${c.pets.free}.</b>` : `Новый зверь откроется, когда открытый дорастёт до ${c.pets.unlockLevel}-го уровня.`}`
-      : 'Выберите первого зверя: он будет стоять рядом с вами и расти с каждой партией. Остальные откроются потом, по одному.'}</p>
+    <p class="small muted">Выбирайте любого зверя в любой момент — растёт только тот, кто сейчас с вами за столом, так что все растут по очереди. Каждый, кто дорастёт до 30-го уровня, открывает свою рубашку.</p>
     <div class="mascots">${c.pets.list.map(x => {
-      const canNew = !x.owned && c.pets.free > 0;
+      const canNew = !x.owned;
       return `<button class="ghost pet-pick${m?.id === x.id ? ' on' : ''}${x.owned || canNew ? '' : ' locked'}" data-mascot="${x.id}"
         title="${AN[x.id]}${x.owned ? ` · уровень ${x.level}` : canNew ? ' — взять с собой' : ' — пока закрыт'}">
         ${x.owned ? petHtml(x, 'm') : `<img src="/avatars/${x.id}.webp" alt="" ${petImgError(x.id)}>`}<span>${AN[x.id]}${x.owned ? ` · ${x.level}` : canNew ? ' · новый' : ' 🔒'}</span></button>`;
@@ -945,7 +944,6 @@ async function renderCollect() {
   });
   box.querySelectorAll('[data-mascot]').forEach(b => {
     b.onclick = async () => {
-      if (b.classList.contains('locked')) return toast(`Этот зверь откроется, когда ваш талисман дорастёт до ${c.pets.unlockLevel}-го уровня`);
       const r = await api('/api/mascot', { id: b.dataset.mascot }); if (!r.ok) return toast(r.error);
       renderCollect();
     };

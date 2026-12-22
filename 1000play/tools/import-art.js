@@ -61,7 +61,10 @@ async function backs() {
     const id = name.replace(/\.png$/, '');
     const file = `${id}.webp`;
     total += await webp(path.join(dir, name), path.join(pub, 'backs', file), CARD, 82);
-    if (id === 'gold-ticket') continue; // «Золотой билет» — рубашка колоды с золотой картой сверху, в каталог не входит
+    if (id === 'gold-ticket') continue;
+    // Рубашки талисманов: mascot-<зверь>, открываются, когда этот зверь дорастает до 30-го уровня.
+    const MASC = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус' };
+    if (id.startsWith('mascot-') && MASC[id.slice(7)]) { added.push({ id, name: `${MASC[id.slice(7)]}-легенда`, file, group: 'mascot', mascot: id.slice(7) }); continue; } // «Золотой билет» — рубашка колоды с золотой картой сверху, в каталог не входит
     if (BASE_NAMES[id]) added.unshift({ id, name: BASE_NAMES[id], file, group: 'base' });
     else if (id.startsWith('region-')) {
       const code = id.slice(7);
