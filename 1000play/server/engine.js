@@ -144,6 +144,18 @@ export function startRound(game, rnd = Math.random) {
       while (i < pool.length - 1 && (r -= w[i]) > 0) i++;
       gold.push(pool.splice(i, 1)[0].id);
     }
+    // За раунд из колоды берут ≈18 карт, а в ней 60–80: золотые кладём в верхние GOLD_ZONE карт (в случайное место),
+    // иначе до трёх из четырёх золотых никто не доходит. Колода остаётся перестановкой — меняем местами.
+    const deck = game.state.deck;
+    const zone = Math.min(deck.length, GOLD_ZONE);
+    const top = deck.length - zone;
+    for (const id of gold) {
+      const from = deck.findIndex(c => c.id === id);
+      if (from >= top) continue;
+      let to;
+      do to = top + Math.floor(rnd() * zone); while (gold.includes(deck[to].id) && zone > gold.length);
+      [deck[from], deck[to]] = [deck[to], deck[from]];
+    }
     game.state.gold = gold;
     game.state.goldTaken = [];
   }
@@ -192,6 +204,8 @@ function removeCards(hand, cards) {
 const name = (game, seat) => game.players[seat].name;
 const emit = (game, ev) => game.events.push(ev);
 /** Вес карты при выборе золотых: двойка 1, тройка 0,88 … туз 0,88¹², джокер 0,88¹⁵. */
+/** Золотые карты лежат среди верхних 20 карт колоды — туда за раунд обычно доходят. */
+export const GOLD_ZONE = 20;
 export const goldWeight = c => (c.joker ? 0.88 ** 15 : 0.88 ** ((c.rank === 1 ? 14 : c.rank) - 2));
 const log = (game, text) => game.state.log.push(text);
 
