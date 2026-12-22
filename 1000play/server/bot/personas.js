@@ -121,3 +121,34 @@ export function lineFor(persona, event, rnd = Math.random) {
   const pool = own?.length && rnd() < 0.8 ? own : COMMON[event];
   return pool?.length ? pool[Math.floor(rnd() * pool.length)] : null;
 }
+
+/**
+ * Характер в игре: поправки к весам умного бота (уровни 4–5) и причуды простых.
+ *  bridgeCard — цена лишней карты из моста (меньше — жаднее берёт мост), risk — осторожность к концу раунда,
+ *  danger — нежелание сбрасывать полезное соперникам, holdKantrame — придерживать открытие ради кантраме,
+ *  wild — доля случайных сбросов (непредсказуемость).
+ */
+export const STYLES = {
+  zhora: { w: { bridgeCard: 1.2, risk: 0.3, holdKantrame: 2 }, note: 'рискует: жадно берёт мост и тянет к кантраме' },
+  professor: { w: { risk: 0.95, danger: 10, bridgeCard: 3.5 }, note: 'осторожен: не кормит соперников и рано сбрасывает тяжёлое' },
+  maestro: { w: { holdKantrame: 1.5, deck: 5 }, note: 'артист: любит красивые раскладки и кантраме' },
+  creator: { w: { bridgeCard: 1.6, danger: 8, holdKantrame: 1 }, note: 'играет как автор: смело с мостом и аккуратно со сбросом' },
+  zhuzha: { wild: 0.3, note: 'непредсказуем: иногда сбрасывает что попало' },
+  vitya: { wild: 0.1, note: 'отвлекается на чай' },
+};
+export const styleOf = personaId => STYLES[personaId] || null;
+
+/**
+ * «Тень» игрока: бот, который подражает его манере по статистике.
+ * Часто берёт мост — тень жаднее к мосту; часто делает кантраме — придерживает открытие; часто побеждает — сильнее.
+ */
+export function shadowStyle(s = {}) {
+  const g = Math.max(1, Number(s.games) || 0);
+  const bridge = (Number(s.bridge_takes) || 0) / g, kant = (Number(s.kantrame) || 0) / g, win = (Number(s.wins) || 0) / g;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  return {
+    level: win > 0.55 ? 5 : 4,
+    w: { bridgeCard: +clamp(3.6 - bridge * 0.7, 1, 4).toFixed(2), holdKantrame: kant > 0.12 ? 1.5 : 0, risk: win > 0.5 ? 0.65 : 0.45 },
+    note: `мост ${bridge.toFixed(1)} раза за партию, кантраме ${Math.round(kant * 100)} %, побед ${Math.round(win * 100)} %`,
+  };
+}

@@ -551,6 +551,16 @@ await check('режимы: расклад дня, испытания, ставк
   await D.emit('pauseGame');
 });
 
+await check('учебник, подсказка, тень игрока', async () => {
+  const t1 = await B.api('/api/tutorial', {});
+  const t2 = await B.api('/api/tutorial', {});
+  assert.ok(t1.ok && t1.reward === 100 && t2.reward === 0, 'награда за учебник — один раз');
+  const h = await B.api('/api/hint', {});
+  assert.ok(h.ok && h.paid === 0, 'новичку подсказка бесплатна');
+  const sh = await B.emit('playShadow', { login: 'нет-такого' });
+  assert.equal(sh.ok, false);
+});
+
 await check('день рождения: подарок раз в год и тортик на карточке', async () => {
   const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(5, 10); // по Москве
   assert.ok((await A.api('/api/settings', { birthday: today })).ok);

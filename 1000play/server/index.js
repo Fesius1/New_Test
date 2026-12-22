@@ -264,6 +264,7 @@ app.post('/api/settings', api(async req => {
   if (ownStyle !== undefined) s.ownStyle = !!ownStyle;
   if (bigMode !== undefined) s.bigMode = !!bigMode;
   if (gestures !== undefined) s.gestures = !!gestures;
+  if (req.body?.coach !== undefined) s.coach = !!req.body.coach;
   if (req.body?.notifyTg !== undefined) s.notifyTg = !!req.body.notifyTg;
   if (req.body?.birthday !== undefined) {
     const b = String(req.body.birthday);
@@ -385,6 +386,23 @@ app.get('/api/challenges', api(async req => {
     weekly: { title: w.title, desc: w.desc, prize: w.prize, done: unlocks.list(user.id).some(u => u.item === 'weekly:' + w.key) },
     daily: { day, score: SOLO.dailyPlayed(user.id, day), ...SOLO.dailyBoard(day) },
   };
+}));
+// Учебник пройден — 100 фишек один раз.
+app.post('/api/tutorial', api(async req => {
+  const user = needUser(req);
+  const first = unlocks.add(user.id, 'tutorial:done');
+  if (first) addChips(user.id, 100);
+  return { reward: first ? 100 : 0 };
+}));
+// Подсказка за фишки — для тех, у кого бесплатные (первые 10 партий) кончились.
+const HINT_PRICE = 20;
+app.post('/api/hint', api(async req => {
+  const user = needUser(req);
+  const free = auth.isAdmin(user) || (Number(stats.get(user.id)?.games) || 0) < HINT_GAMES;
+  if (free) return { chips: chipsOf(user.id), paid: 0 };
+  if (chipsOf(user.id) < HINT_PRICE) throw new auth.AuthError(`Подсказка стоит ${HINT_PRICE} фишек — не хватает`);
+  addChips(user.id, -HINT_PRICE);
+  return { chips: chipsOf(user.id), paid: HINT_PRICE };
 }));
 app.get('/api/charts', api(async req => ({ charts: chartsOf(needUser(req).id) })));
 app.get('/api/h2h', api(async req => ({ opponents: headToHead(needUser(req).id) })));

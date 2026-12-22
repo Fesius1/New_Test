@@ -1,12 +1,12 @@
 // Столы: лобби, рассадка, боты, игровые действия, панель God Eye.
 import crypto from 'node:crypto';
 import * as E from './engine.js';
-import { botStep, BOT_LEVELS, DEFAULT_LEVEL } from './bot/index.js';
+import { botStep, BOT_LEVELS, DEFAULT_LEVEL, discardScores } from './bot/index.js';
 import { processEvents, ACHIEVEMENTS } from './achievements.js';
 const ACH_BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 import { updateMedals } from './medals.js';
 import { updateRecords, records, RECORDS } from './daily.js';
-import { PERSONAS, personaById, personaFor, lineFor } from './bot/personas.js';
+import { PERSONAS, personaById, personaFor, lineFor, shadowStyle } from './bot/personas.js';
 import { CAMPAIGN, soloOf, soloResult, dealSeed, seededRnd, dailyPlayed, dailyStart, dailyRecord, weeklyOf } from './solo.js';
 import { moscow } from './achievements.js';
 import { frame, saveGame } from './history.js';
@@ -205,6 +205,27 @@ export function createRooms(io) {
     return out;
   }
 
+  /**
+   * Бот-тренер: на каждом сбросе человека сравниваем его выбор с оценкой Гроссмейстера.
+   * После раунда — до трёх сбросов, которые можно было сыграть заметно лучше. Можно выключить в «Оформлении».
+   */
+  function coachNote(g, memberIdStr, cardId, user) {
+    try {
+      if (usersDb.settings(usersDb.byId(user.id) || {}).coach === false) return;
+      const seat = g.players.findIndex(p => p.id === memberIdStr);
+      if (seat < 0 || g.state?.phase !== 'play') return;
+      const scores = discardScores(g, seat);
+      if (scores.length < 2) return;
+      const mine = scores.find(x => x.card.id === cardId);
+      const best = scores[0];
+      if (!mine || best.card.id === cardId) return;
+      const loss = best.s - mine.s;
+      if (loss < 4) return; // мелкие расхождения — дело вкуса
+      g.coach ||= {};
+      (g.coach[seat] ||= []).push({ round: g.round, chosen: mine.card, best: best.card, loss: Math.round(loss) });
+    } catch { /* тренер не должен мешать игре */ }
+  }
+
   /** «Ваш ход» в Telegram, если человек не в сети, а за столом его ждут другие люди. */
   function nudgeTurn(room) {
     const g = room.game;
@@ -249,6 +270,15 @@ export function createRooms(io) {
     }
     if (rec.beaten.length) io.to('lobby').emit('records', records());
     // Живые медали: пересчёт после раунда, когда меняются счётчики.
+    // Бот-тренер: после раунда — до трёх самых заметных промахов в сбросе.
+    if (g.coach && events.some(e => e.type === 'roundEnd' || e.type === 'gameEnd')) {
+      for (const [seatS, list] of Object.entries(g.coach)) {
+        const p = g.players[Number(seatS)];
+        const top = list.filter(x => x.round === g.round).sort((a, b) => b.loss - a.loss).slice(0, 3);
+        if (p && !p.bot && top.length) io.to('user:' + Number(p.id.slice(2))).emit('coach', { round: g.round, tips: top });
+      }
+      g.coach = {};
+    }
     // Комментарии зрителей — игрокам в чат после раунда.
     if (room.comments?.length && events.some(e => e.type === 'roundEnd' || e.type === 'gameEnd')) {
       for (const c of room.comments) room.chat.push({ name: `👁 ${c.name}`, text: c.text, at: Date.now() });
@@ -433,7 +463,7 @@ export function createRooms(io) {
       members: [{ id: memberId(user.id), name: user.login, bot: false }],
       game: null, chat: [], created: Date.now(), recorded: false, target, chaos: !!chaos, mode,
     };
-    for (const b of bots) room.members.push(newBot(room, b.level ?? personaById(b.persona).level, b.persona));
+    for (const b of bots) room.members.push(b.name ? { ...newBot(room, b.level), name: b.name, persona: null, styleW: b.styleW } : newBot(room, b.level ?? personaById(b.persona).level, b.persona));
     rooms.set(room.id, room);
     active.set(user.id, room.id);
     room.game = E.newGame(room.members, { target, chaos, house, ...(rnd ? { rnd } : {}) });
@@ -584,6 +614,15 @@ export function createRooms(io) {
       return startSolo(user, { kind: 'weekly', key: w.key, title: w.title, prize: w.prize }, `Испытание: ${w.title}`, [{ level: 3 }, { level: 3 }], 500, false, { house: w.house });
     },
 
+    /** Дуэль с «тенью» игрока: бот подражает его манере по статистике (нужно 10+ партий). */
+    playShadow(user, { login } = {}) {
+      const target = usersDb.byLogin(String(login || '')) || fail('Такого игрока нет');
+      const s = statsDb.get(target.id) || {};
+      if ((Number(s.games) || 0) < 10) fail('Тень появляется после 10 партий игрока');
+      const sh = shadowStyle(s);
+      return startSolo(user, { kind: 'shadow' }, `Тень: ${target.login}`, [{ level: sh.level, name: `Тень ${target.login}`.slice(0, 20), styleW: sh.w }], 500, false);
+    },
+
     /** Испытание «Победи создателя»: дуэль до 1000 с персонажем-создателем. */
     playCreator(user) {
       return startSolo(user, { kind: 'creator' }, 'Испытание: Победи создателя', [{ persona: 'creator' }], 1000, false);
@@ -646,7 +685,7 @@ export function createRooms(io) {
     meld: (user, { groups } = {}) => play(user, (g, id) => E.meld(g, id, groups)),
     addToMeld: (user, { meldId, low, high } = {}) => play(user, (g, id) => E.addToMeld(g, id, meldId, { low, high })),
     swapJoker: (user, { meldId, jokerId, cardId } = {}) => play(user, (g, id) => E.swapJoker(g, id, meldId, jokerId, cardId)),
-    discard: (user, { cardId } = {}) => play(user, (g, id) => E.discard(g, id, cardId)),
+    discard: (user, { cardId } = {}) => play(user, (g, id) => { coachNote(g, id, cardId, user); return E.discard(g, id, cardId); }),
     undo: (user) => play(user, (g, id) => E.undo(g, id)),
 
     /** Отложить партию: все возвращаются в лобби, стол сохраняется целиком до продолжения. */

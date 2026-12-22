@@ -1,3 +1,4 @@
+import { styleOf } from './personas.js';
 // Боты пяти уровней. Все играют только через функции движка — так же, как люди, без подглядывания в чужие руки.
 //  1 Новичок      — берёт из колоды, выкладывает очевидное, сбрасывает почти наугад.
 //  2 Любитель     — жадно собирает комбинации, без моста и замен джокеров.
@@ -320,7 +321,9 @@ function smartStep(game, seat, level, rnd, deckRnd) {
   const p = game.players[seat];
   const hand = st.hands[seat];
   const activePlayers = game.players.filter(x => !x.out).length;
-  const w = p.weights || (level >= 5 ? TRAINED[activePlayers <= 2 ? 'duel' : 'table'] : BASE_WEIGHTS); // p.weights — только для арены
+  const base = p.weights || (level >= 5 ? TRAINED[activePlayers <= 2 ? 'duel' : 'table'] : BASE_WEIGHTS); // p.weights — только для арены
+  // Характер персонажа поправляет веса (Шулер жаднее к мосту, Профессор осторожнее и т. д.).
+  const w = p.weights ? base : { ...base, ...(styleOf(p.persona)?.w || {}), ...(p.styleW || {}) }; // styleW — «тень» игрока
   const ctx = {
     w,
     opened: st.opened[seat],
@@ -411,6 +414,9 @@ function smartStep(game, seat, level, rnd, deckRnd) {
  */
 export function botStep(game, seat, rnd = Math.random, deckRnd = rnd) {
   const level = game.players[seat].level || DEFAULT_LEVEL;
+  // Непредсказуемые персонажи иногда играют как новичок (Клоун Жужа).
+  const wild = styleOf(game.players[seat].persona)?.wild || 0;
+  if (wild && level < 4 && rnd() < wild) return simpleStep(game, seat, 1, rnd, deckRnd);
   return level >= 4 ? smartStep(game, seat, level, rnd, deckRnd) : simpleStep(game, seat, level, rnd, deckRnd);
 }
 

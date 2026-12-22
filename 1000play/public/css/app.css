@@ -831,3 +831,12 @@ details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } de
 .tag.team-1 { background: rgba(58, 95, 200, .35); color: #cfdcff; }
 .tag.team-2 { background: rgba(200, 60, 60, .35); color: #ffd6d6; }
 .daily-top { margin: .4rem 0 0 1.2rem; padding: 0; }
+/* Учебник */
+.tut-steps { display: flex; gap: .3rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.tut-dot { width: 2rem; height: 2rem; padding: 0; border-radius: 50%; font-size: .85rem; }
+.tut-dot.done { background: rgba(227, 179, 65, .3); }
+.tut-dot.cur { outline: 2px solid var(--brass, #d8b45a); }
+.tut-cards { display: flex; gap: .4rem; margin: .6rem 0; --cw: clamp(60px, 14vw, 90px); }
+.tut-options button.right { background: #2f7a45; color: #fff; }
+.tut-options button.wrong { background: #7a2f2f; color: #fff; }
+.tut-options button { border: 1px solid var(--brass-line, rgba(201, 161, 59, .35)); border-radius: 10px; text-align: left; }

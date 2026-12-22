@@ -59,7 +59,7 @@ export function newGame(players, { rnd = Math.random, target = TARGET, chaos = f
   if (teams && players.length !== 4) fail('Командная игра — ровно 4 игрока');
   if (players.length < 2 || players.length > 8) fail('Нужно от 2 до 8 игроков');
   return {
-    players: players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, level: p.bot ? (p.level || 3) : null, out: false, total: 0, minTotal: 0 })),
+    players: players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, level: p.bot ? (p.level || 3) : null, persona: p.bot ? p.persona || null : undefined, styleW: p.bot && p.styleW ? p.styleW : undefined, out: false, total: 0, minTotal: 0 })),
     dealer: Math.floor(rnd() * players.length),
     round: 0,
     rounds: [],

@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id);
 /** Ключ карты в альбоме золотых карт: «S1» … «C13», джокеры «JB»/«JR». */
 export const albumKey = c => (c.joker ? (c.color === 'red' ? 'JR' : 'JB') : c.suit + c.rank);
 
-export function createTable({ emit, toast, openModal, levels, album = () => ({}), gestures = () => true }) {
+export function createTable({ emit, toast, openModal, levels, album = () => ({}), gestures = () => true, api }) {
   /** Золотая карта этой раздачи: взята из колоды, светится везде — в руке, на мосту и в выкладках. */
   const isGold = c => (st()?.goldTaken || []).includes(c.id);
   const ui = {
@@ -650,7 +650,12 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
   $('deck').onclick = () => myTurn() && st().phase === 'draw' && draw();
   $('sortToggle').onclick = () => { ui.sort = ui.sort === 'suit' ? 'rank' : 'suit'; localStorage.setItem('sort', ui.sort); render(); };
   $('btnNewGroup').onclick = () => ui.selected.size && stage([...ui.selected], null);
-  $('btnHint').onclick = () => {
+  $('btnHint').onclick = async () => {
+    if ($('btnHint').dataset.paid) {
+      const r = await api('/api/hint', {});
+      if (!r.ok) return toast(r.error);
+      toast(`Подсказка: −${r.paid} фишек (осталось ${r.chips})`);
+    }
     const staged = stagedIds();
     const free = myHand().filter(c => !staged.has(c.id));
     const best = bestMelds(free);

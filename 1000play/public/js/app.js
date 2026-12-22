@@ -9,6 +9,7 @@ import { playerHtml, playerCardHtml, setArt, petHtml, rankSrc } from './flair.js
 import { TITLES, REFS, xpFor, MAX_LEVEL } from '/shared/levels.js';
 import * as MS from '/shared/mascot.js';
 import { mountReplay } from './replay.js';
+import { LESSONS } from './lessons.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['scrAuth', 'scrLobby', 'scrWait', 'scrGame'];
@@ -106,7 +107,9 @@ function setProfile(p) {
   app.art = p.art;
   setArt(p.art);
   applyLook(p.settings);
-  $('btnHint').classList.toggle('hidden', p.hints === false);
+  // После 10 партий подсказка платная (20 фишек), создателю — всегда бесплатно.
+  $('btnHint').textContent = p.hints === false ? 'Подсказка · 20 фишек' : 'Подсказка';
+  $('btnHint').dataset.paid = p.hints === false ? '1' : '';
   renderEvent(p.flair?.bday ? { id: 'bday', name: `С днём рождения, ${p.user.login}!`, text: 'Подарок — 500 фишек, тортик уже на вашей карточке. Сыграйте праздничную партию!' } : p.event);
   $('quickLevel').innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === (Number(localStorage.getItem('botLevel')) || 3) ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
   sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}${l.note ? ` (${esc(l.note)})` : ''}</option>`).join('');
@@ -337,12 +340,14 @@ const modals = {
       </div>
       ${p.medals.length ? `<h3>Живые медали</h3><div class="medals">${p.medals.map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${medalIcon(m.id, m.place)} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('')}</div>` : ''}
       ${p.pets.length ? `<h3>Талисманы</h3><div class="mascots">${p.pets.map(x => `<span class="pet-pick${f?.mascot?.id === x.id ? ' on' : ''}" data-pet="${x.id}" data-pet-level="${x.level}" role="button">${petHtml(x, 'm')}<span>${AN[x.id]} · ${x.level}</span></span>`).join('')}</div>` : ''}
+      ${s.games >= 10 ? `<div class="challenge row"><span class="grow"><b>Тень ${esc(p.login)}</b><br><span class="small muted">Бот, который играет в манере ${esc(p.login)} — по статистике партий. Дуэль до 500.</span></span><button id="shadowPlay">Сыграть</button></div>` : ''}
       ${p.login !== app.profile?.user.login ? `<details class="gift-box"><summary>🎁 Подарить фишки</summary>
         <div class="row wrap"><select id="giftChips">${[10, 50, 100, 200, 500].map(n => `<option>${n}</option>`).join('')}</select>
         <input id="giftText" maxlength="140" placeholder="Пожелание (необязательно)" class="grow"><button id="giftSend" class="primary">Подарить</button></div>
         <p class="small muted">Только друзьям; у вас ${app.profile?.chips ?? '?'} фишек, в сутки — до 1000.</p></details>` : ''}
       <p class="small muted">Играет с ${new Date(p.since).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
       <div class="row" style="justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'player');
+    if ($('shadowPlay')) $('shadowPlay').onclick = async () => { const x = await emit('playShadow', { login: p.login }); if (!x.ok) return toast(x.error); closeModal(); };
     if ($('giftSend')) $('giftSend').onclick = async () => {
       const g = await api('/api/gift', { to: p.login, chips: Number($('giftChips').value), text: $('giftText').value });
       if (!g.ok) return toast(g.error);
@@ -377,6 +382,33 @@ const modals = {
       if (!x.ok) return toast(x.error);
       modals.tree();
     };
+  },
+
+  /** Учебник: урок за уроком, вопрос с вариантами; правильный ответ открывает следующий. */
+  tutorial(i = Number(localStorage.getItem('tutorial') || 0)) {
+    i = Math.min(i, LESSONS.length - 1);
+    const L = LESSONS[i];
+    const done = Number(localStorage.getItem('tutorial') || 0);
+    openModal(`<h2>Учебник · урок ${i + 1} из ${LESSONS.length}</h2>
+      <div class="tut-steps">${LESSONS.map((_, k) => `<button class="tut-dot${k === i ? ' cur' : ''}${k < done ? ' done' : ''}" data-tut="${k}" ${k > done ? 'disabled' : ''}>${k + 1}</button>`).join('')}</div>
+      <h3>${esc(L.title)}</h3><p>${esc(L.text)}</p>
+      ${L.cards ? '<div class="tut-cards" id="tutCards"></div>' : ''}
+      <p><b>${esc(L.q)}</b></p>
+      <div class="stack tut-options">${L.options.map((o, k) => `<button class="ghost" data-ans="${k}">${esc(o)}</button>`).join('')}</div>
+      <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'tutorial');
+    if (L.cards) for (const card of L.cards) $('tutCards').appendChild(cardEl(card));
+    $('modalBody').querySelectorAll('[data-tut]').forEach(b => { b.onclick = () => modals.tutorial(Number(b.dataset.tut)); });
+    $('modalBody').querySelectorAll('[data-ans]').forEach(b => {
+      b.onclick = async () => {
+        if (Number(b.dataset.ans) !== L.answer) { b.classList.add('wrong'); return toast('Не совсем — перечитайте урок и попробуйте ещё'); }
+        b.classList.add('right');
+        if (i + 1 > done) localStorage.setItem('tutorial', String(i + 1));
+        if (i + 1 < LESSONS.length) return setTimeout(() => modals.tutorial(i + 1), 450);
+        const r = await api('/api/tutorial', {});
+        toast(r.ok && r.reward ? `Учебник пройден! +${r.reward} фишек` : 'Учебник пройден!');
+        closeModal();
+      };
+    });
   },
 
   /** Путь званий: все 30 уровней с нашивками, отсылками и опытом; текущий подсвечен. */
@@ -552,6 +584,7 @@ const modals = {
       <div id="fxList" class="row wrap"></div>
       <h3 style="margin-top:1rem">Удобство</h3>
       <label class="row"><input type="checkbox" id="notifyTg" ${p.settings.notifyTg !== false ? 'checked' : ''} ${p.user.telegram ? '' : 'disabled'}> Уведомления в Telegram: «ваш ход», «зовут за стол», «партия отложена»${p.user.telegram ? '' : ' <span class="small muted">(откройте игру из Telegram один раз, чтобы привязать)</span>'}</label>
+      <label class="row"><input type="checkbox" id="coach" ${p.settings.coach !== false ? 'checked' : ''}> Тренер: после раунда показывать сбросы, которые можно было сыграть лучше</label>
       <label class="row"><input type="checkbox" id="bigMode" ${p.settings.bigMode ? 'checked' : ''}> Крупный режим — большие карты, кнопки и текст</label>
       <label class="row"><input type="checkbox" id="gestures" ${p.settings.gestures !== false ? 'checked' : ''}> Жесты: смахнуть карту вверх — в мост, двойной тап — в комбинацию</label>
       <label class="row">Атмосфера за столом
@@ -601,6 +634,7 @@ const modals = {
     }
     $('soundToggle').onchange = e => saveSettings({ sound: e.target.checked });
     $('bigMode').onchange = e => saveSettings({ bigMode: e.target.checked });
+    $('coach').onchange = e => saveSettings({ coach: e.target.checked });
     $('notifyTg').onchange = e => saveSettings({ notifyTg: e.target.checked });
     $('gestures').onchange = e => saveSettings({ gestures: e.target.checked });
     $('ambience').onchange = e => saveSettings({ ambience: e.target.value });
@@ -985,6 +1019,7 @@ $('cupForm').onsubmit = async e => {
 };
 
 $('btnLadder').onclick = async () => { const r = await emit('playLadder'); if (!r.ok) toast(r.error); };
+$('btnTutorial').onclick = () => modals.tutorial();
 $('btnCreator').onclick = async () => { const r = await emit('playCreator'); if (!r.ok) toast(r.error); };
 /** Испытание недели и расклад дня в лобби. */
 async function loadChallenges() {
@@ -1160,7 +1195,7 @@ $('chatForm').onsubmit = async e => {
 };
 
 // ---------- игра ----------
-const table = createTable({ emit, toast, openModal, levels: () => app.profile?.botLevels || [], album: () => app.profile?.album || {}, gestures: () => app.profile?.settings?.gestures !== false });
+const table = createTable({ emit, toast, openModal, levels: () => app.profile?.botLevels || [], album: () => app.profile?.album || {}, gestures: () => app.profile?.settings?.gestures !== false, api });
 
 const LEFT_MESSAGES = {
   paused: 'Партия отложена — продолжить можно из «Моих партий»',
@@ -1335,6 +1370,13 @@ function connect() {
     const log = $('commentLog');
     log.insertAdjacentHTML('beforeend', `<div><b>${esc(c.from)}:</b> ${esc(c.text)}</div>`);
     while (log.children.length > 6) log.firstElementChild.remove();
+  });
+  // Бот-тренер: разбор сбросов после раунда.
+  socket.on('coach', c => {
+    const SU = { S: '♠', H: '♥', D: '♦', C: '♣' }, RK = { 1: 'Т', 11: 'В', 12: 'Д', 13: 'К' };
+    const nm = card => (card.joker ? 'джокер' : `${RK[card.rank] || card.rank}${SU[card.suit]}`);
+    notice(`<b>Тренер, раунд ${c.round}:</b> ${c.tips.map(t => `вместо <b>${esc(nm(t.chosen))}</b> лучше было сбросить <b>${esc(nm(t.best))}</b>`).join('; ')}.
+      <div class="small muted">Оценка Гроссмейстера по тому, что было видно на столе. Выключается в «Оформлении».</div>`);
   });
   socket.on('unlocked', a => {
     play('unlock');
