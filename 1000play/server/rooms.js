@@ -96,7 +96,7 @@ export function createRooms(io) {
     return {
       id: room.id, name: room.name, maxPlayers: room.maxPlayers, target: room.target || 1000, chaos: !!room.chaos, house: room.house || [], teams: !!room.teams,
       marathon: room.marathon ? { games: room.marathon.games, done: room.marathon.done, totals: room.marathon.totals } : null,
-      hostId: room.hostId, manager: managerId(room) === me, me, style: room.style || null,
+      hostId: room.hostId, manager: managerId(room) === me, me, style: room.style || null, oneRound: room.mode?.kind === 'daily',
       hostName: room.members.find(m => m.id === room.hostId)?.name || null,
       members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, persona: m.persona, online: isOnline(m) })),
       chat: room.chat.slice(-60),

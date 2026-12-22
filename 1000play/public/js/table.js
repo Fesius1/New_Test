@@ -585,6 +585,8 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     $('btnNewGroup').disabled = sel.length === 0;
     $('sortToggle').textContent = ui.sort === 'suit' ? 'По масти' : 'По достоинству';
     $('btnUndo').classList.toggle('hidden', !(myTurn() && st().canUndo));
+    // Кнопка остаётся, даже если окно итогов закрыли или ушли в лобби и вернулись.
+    $('btnNextRound').classList.toggle('hidden', !(st().roundOver && !ui.g.finished && ui.seat >= 0 && !ui.room.oneRound));
     $('btnDiscard').disabled = !(canPlay && sel.length === 1);
     $('myInfo').innerHTML = `${playerHtml(me().name, ui.room.flair?.[me().id], 'm')}<b class="seat-score">${me().total}</b>
       <span class="tag${me().opened ? ' on' : ''}">${me().opened ? 'открыт' : `не открыт · нужно ${openMin()}`}</span>`;
@@ -734,6 +736,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
   }, true);
 
   // ---------- кнопки ----------
+  $('btnNextRound').onclick = () => act('nextRound');
   $('deck').onclick = () => myTurn() && st().phase === 'draw' && draw();
   $('sortToggle').onclick = () => { ui.sort = ui.sort === 'suit' ? 'rank' : 'suit'; localStorage.setItem('sort', ui.sort); render(); };
   $('btnNewGroup').onclick = () => ui.selected.size && stage([...ui.selected], null);

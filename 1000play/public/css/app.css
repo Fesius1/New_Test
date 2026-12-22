@@ -125,8 +125,9 @@ button.danger { color: var(--danger); }
 .game { position: relative; display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden; }
 .game > .bar { position: relative; z-index: 3; }
 .arena {
-  position: relative; z-index: 1; flex: 1; min-height: 0;
-  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(var(--center-min), 1fr);
+  /* Стол занимает столько, сколько нужно мосту, и растёт вместе с ним; свободное место уходит вниз, под руку. */
+  position: relative; z-index: 1; flex: 0 1 auto; min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(var(--center-min), auto);
   grid-template-areas: "top" "center"; gap: .7rem; padding: .7rem .9rem .5rem;
 }
 .arena.sides { grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr) minmax(0, 1fr); grid-template-areas: "left top right" "left center right"; }
@@ -212,7 +213,7 @@ button.danger { color: var(--danger); }
 
 /* Моё место */
 .me {
-  position: relative; z-index: 1; flex: none; display: flex; flex-direction: column; gap: .35rem;
+  position: relative; z-index: 1; flex: 1 0 auto; display: flex; flex-direction: column; gap: .35rem;
   padding: .55rem .9rem calc(.6rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--brass-line); background: linear-gradient(rgba(3, 14, 9, .25), rgba(3, 14, 9, .6));
   transition: border-color .5s var(--ease);
