@@ -91,7 +91,7 @@ export function wreathSvg(kind) {
 export function avaCardHtml(name, f, size = 's') {
   const a = f?.avatar;
   const face = a?.url ? `<img src="${esc(a.url)}" alt="">` : a?.emoji ? `<span class="emo">${esc(a.emoji)}</span>` : `<span class="ltr">${esc((String(name).trim()[0] || '?').toUpperCase())}</span>`;
-  const body = f?.creator && a?.url ? `<span class="ac-whole">${face}</span>` : `<span class="ac-half">${face}</span><span class="ac-half ac-flip">${face}</span>`;
+  const body = (f?.creator || f?.wholeAva) && a?.url ? `<span class="ac-whole">${face}</span>` : `<span class="ac-half">${face}</span><span class="ac-half ac-flip">${face}</span>`;
   const src = f?.level ? rankSrc(f.level) : null;
   const lvl = !f?.level ? '' : src
     ? `<img class="ac-rank" src="${src}" alt="Уровень ${f.level}" title="Уровень ${f.level} · ${esc(f.title)} — нажмите, чтобы увидеть путь" ${rankData(f)}>`

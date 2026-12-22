@@ -80,6 +80,7 @@ export function savePhoto(userId, dataUrl) {
   if (!(m[1] === 'webp' ? webp : jpeg)) fail('Файл не похож на картинку');
   const ext = webp ? 'webp' : 'jpg';
   dropPhoto(userId);
+  unlocks.remove(userId, 'avatar:whole'); // своё новое фото показывается как обычно (зеркально)
   fs.writeFileSync(path.join(AVATAR_DIR, `${userId}.${ext}`), buf);
   setStmt.run(`p:${ext}:${Date.now().toString(36)}`, userId);
 }

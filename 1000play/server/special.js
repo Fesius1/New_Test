@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
+import crypto from 'node:crypto';
 import { users, unlocks, db } from './db.js';
 import { AVATAR_DIR } from './avatars.js';
 
@@ -63,5 +64,27 @@ export async function applyQueenAvatars(forget = () => {}) {
     if (!u || unlocks.list(u.id).some(x => x.item === 'avatar:queen_hearts')) continue;
     try { await makeQueen(u); unlocks.add(u.id, 'avatar:queen_hearts'); forget(u.id); }
     catch (e) { console.error('Аватарка «Червовая дама» не сделана:', e.message); }
+  }
+}
+
+// Готовые аватарки от создателя (server/special/<логин>.webp) — уже в форме карты, показываются целиком.
+const CUSTOM = { edelmannnn: 'edelmannnn.webp' };
+export async function applyCustomAvatars(forget = () => {}) {
+  for (const [login, file] of Object.entries(CUSTOM)) {
+    const u = users.byLogin(login);
+    const src = new URL('./special/' + file, import.meta.url);
+    if (!u || !fs.existsSync(src)) continue;
+    const buf = fs.readFileSync(src);
+    const key = 'avatar:custom:' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 10);
+    if (unlocks.list(u.id).some(x => x.item === key)) continue;
+    try {
+      const v = u.avatar || '';
+      if (v.startsWith('p:')) { const ext = v.split(':')[1]; const own = path.join(AVATAR_DIR, `${u.id}.${ext}`); const keep = path.join(AVATAR_DIR, `${u.id}.orig.${ext}`); if (fs.existsSync(own) && !fs.existsSync(keep)) fs.copyFileSync(own, keep); }
+      for (const e of ['webp', 'jpg']) fs.rmSync(path.join(AVATAR_DIR, `${u.id}.${e}`), { force: true });
+      fs.writeFileSync(path.join(AVATAR_DIR, `${u.id}.webp`), buf);
+      setAvatar.run(`p:webp:${Date.now().toString(36)}`, u.id);
+      unlocks.add(u.id, key); unlocks.add(u.id, 'avatar:whole');
+      forget(u.id);
+    } catch (e) { console.error('Аватарка не поставлена:', e.message); }
   }
 }

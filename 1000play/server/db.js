@@ -119,6 +119,7 @@ const q = {
   stats: db.prepare('SELECT * FROM stats WHERE user_id = ?'),
   unlocks: db.prepare('SELECT item, at FROM unlocks WHERE user_id = ? ORDER BY at'),
   unlock: db.prepare('INSERT OR IGNORE INTO unlocks (user_id, item, at) VALUES (?, ?, ?)'),
+  unlockDrop: db.prepare('DELETE FROM unlocks WHERE user_id = ? AND item = ?'),
   addGame: db.prepare('INSERT INTO games (room, finished_at, rounds, summary) VALUES (?, ?, ?, ?)'),
   history: db.prepare('SELECT * FROM games ORDER BY id DESC LIMIT ?'),
   leaderboard: db.prepare(`SELECT u.login, s.* FROM stats s JOIN users u ON u.id = s.user_id
@@ -200,6 +201,7 @@ export const unlocks = {
   list: userId => q.unlocks.all(userId),
   /** true, если открыто впервые. */
   add: (userId, item) => q.unlock.run(userId, item, Date.now()).changes > 0,
+  remove: (userId, item) => q.unlockDrop.run(userId, item),
 };
 
 export const history = {

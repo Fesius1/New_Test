@@ -43,7 +43,7 @@ export function flairOf(userId) {
   const pick = users.settings(user).wreath;
   const value = {
     creator: isAdmin(user),
-    avatar: avatarOf(user),
+    avatar: avatarOf(user), wholeAva: String(user.avatar || '').startsWith('p:') && unlocks.list(userId).some(x => x.item === 'avatar:whole'),
     mascot: mascotOf(user),
     league: user.elo_games > 0 ? leagueOf(user.elo).id : null,
     elo: user.elo_games > 0 ? user.elo : null,
