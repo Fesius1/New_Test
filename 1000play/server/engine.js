@@ -5,6 +5,11 @@ import {
   validateMeld, canSwapJoker, slotsValue, handPenalty, rankValue, cardLabel,
 } from '../shared/rules.js';
 
+import { randomInt } from 'node:crypto';
+
+/** Равномерное число [0, 1) из криптографического генератора. */
+const cryptoRnd = () => randomInt(0, 2 ** 47) / 2 ** 47;
+
 export class GameError extends Error {}
 const fail = m => { throw new GameError(m); };
 
@@ -19,9 +24,14 @@ export function makeDeck(jokers = DECK_JOKERS) {
   return deck;
 }
 
-export function shuffle(arr, rnd = Math.random) {
+/**
+ * Тасование Фишера — Йейтса: каждая из 108! раскладок равновероятна. Без заданного rnd берётся
+ * криптографический генератор (crypto.randomInt) — у Math.random всего 128 бит состояния, этого мало на 108!.
+ * Заданный rnd — только для «Расклада дня» (одна сдача у всех) и тестов.
+ */
+export function shuffle(arr, rnd = null) {
   for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
+    const j = rnd ? Math.floor(rnd() * (i + 1)) : randomInt(i + 1);
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
@@ -96,13 +106,18 @@ function nextSeat(game, from) {
   return from;
 }
 
-export function startRound(game, rnd = Math.random) {
+export function startRound(game, rnd = null, { cut = 0, cutBy = null } = {}) {
+  const R = rnd || cryptoRnd;
   if (game.finished) fail('Партия окончена');
   if (game.state && !game.state.roundOver) fail('Раунд ещё идёт');
   if (game.round > 0) game.dealer = nextSeat(game, game.dealer);
   else if (game.players[game.dealer].out) game.dealer = nextSeat(game, game.dealer);
   game.round++;
-  const deck = shuffle(makeDeck(), rnd);
+  let deck = shuffle(makeDeck(), rnd);
+  // Игрок подснимает колоду: cut верхних карт уходят под низ (верх колоды — конец массива).
+  const n = Math.max(0, Math.min(deck.length - 1, Math.floor(Number(cut) || 0)));
+  if (n) deck = [...deck.slice(deck.length - n), ...deck.slice(0, deck.length - n)];
+  game.lastCut = n ? { seat: cutBy, n } : null;
   const hands = game.players.map(() => []);
   const first = nextSeat(game, game.dealer);
   for (const i of active(game)) {
@@ -119,7 +134,7 @@ export function startRound(game, rnd = Math.random) {
     turn: first,
     phase: 'play',        // первый ход — без добора
     meldSeq: 0,
-    log: [`Раунд ${game.round}. Сдаёт ${game.players[game.dealer].name}.`],
+    log: [`Раунд ${game.round}. Сдаёт ${game.players[game.dealer].name}.${n && cutBy != null ? ` Колоду подснял(а) ${game.players[cutBy].name} — на ${n}.` : ''}`],
     roundOver: false,
     roundResult: null,
     // Статистика раунда для достижений.
@@ -140,7 +155,7 @@ export function startRound(game, rnd = Math.random) {
     const count = Math.max(1, game.players.filter(p => !p.out).length - 1);
     for (let k = 0; k < count && pool.length; k++) {
       const w = pool.map(goldWeight);
-      let r = rnd() * w.reduce((a, b) => a + b, 0), i = 0;
+      let r = R() * w.reduce((a, b) => a + b, 0), i = 0;
       while (i < pool.length - 1 && (r -= w[i]) > 0) i++;
       gold.push(pool.splice(i, 1)[0].id);
     }
@@ -153,7 +168,7 @@ export function startRound(game, rnd = Math.random) {
       const from = deck.findIndex(c => c.id === id);
       if (from >= top) continue;
       let to;
-      do to = top + Math.floor(rnd() * zone); while (gold.includes(deck[to].id) && zone > gold.length);
+      do to = top + Math.floor(R() * zone); while (gold.includes(deck[to].id) && zone > gold.length);
       [deck[from], deck[to]] = [deck[to], deck[from]];
     }
     game.state.gold = gold;
@@ -162,7 +177,7 @@ export function startRound(game, rnd = Math.random) {
   if (game.chaos) {
     // Модификатор раунда; подряд один и тот же не выпадает.
     const pool = CHAOS.filter(m => m.id !== game.lastMod);
-    const m = pool[Math.floor(rnd() * pool.length)];
+    const m = pool[Math.floor(R() * pool.length)];
     game.state.mod = game.lastMod = m.id;
     log(game, `Хаос: «${m.name}» — ${m.desc}.`);
   }

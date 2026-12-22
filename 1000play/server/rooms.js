@@ -96,7 +96,7 @@ export function createRooms(io) {
     return {
       id: room.id, name: room.name, maxPlayers: room.maxPlayers, target: room.target || 1000, chaos: !!room.chaos, house: room.house || [], teams: !!room.teams,
       marathon: room.marathon ? { games: room.marathon.games, done: room.marathon.done, totals: room.marathon.totals } : null,
-      hostId: room.hostId, manager: managerId(room) === me, me, style: room.style || null, oneRound: room.mode?.kind === 'daily',
+      hostId: room.hostId, manager: managerId(room) === me, me, style: room.style || null, oneRound: room.mode?.kind === 'daily', cut: room.cut ? { seat: room.cut.seat, until: room.cut.until, size: E.makeDeck().length } : null, lastCut: room.game?.lastCut || null,
       hostName: room.members.find(m => m.id === room.hostId)?.name || null,
       members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, persona: m.persona, online: isOnline(m) })),
       chat: room.chat.slice(-60),
@@ -418,6 +418,35 @@ export function createRooms(io) {
     }
   }
 
+  // ---------- подснять колоду перед сдачей ----------
+  const CUT_WAIT = 30e3;
+  /** Кто подснимает: живой игрок справа от следующего сдающего (это сдававший прошлый раунд); бот — ближайший живой. */
+  function cutterSeat(g) {
+    const n = g.players.length;
+    for (let k = 0; k < n; k++) {
+      const i = ((g.dealer - k) % n + n) % n;
+      const p = g.players[i];
+      if (p && !p.bot && !p.out) return i;
+    }
+    return -1;
+  }
+  function doCut(room, n) {
+    const g = room.game;
+    const cut = room.cut;
+    if (!g || !cut) return;
+    const size = E.makeDeck().length;
+    const v = Math.floor(Number(n));
+    const count = v >= 1 && v <= size - 1 ? v : 1 + Math.floor(Math.random() * (size - 1));
+    room.cut = null;
+    E.startRound(g, null, { cut: count, cutBy: cut.seat });
+    afterGameChange(room);
+    push(room);
+  }
+  // Кто не крутит колесо 30 секунд (или сервер перезапускался) — подснимаем случайно.
+  setInterval(() => {
+    for (const room of rooms.values()) if (room.cut && !room.paused && Date.now() > room.cut.until) { try { doCut(room); } catch (e) { console.error('[cut]', e.message); room.cut = null; } }
+  }, 2000).unref();
+
   // ---------- боты ----------
   function scheduleBot(room) {
     clearTimeout(botTimers.get(room.id));
@@ -657,6 +686,7 @@ export function createRooms(io) {
       room.replay = []; room.replayKey = null;
       room.game.startedAt = Date.now();
       room.recorded = false;
+      room.cut = null;
       E.startRound(room.game);
       afterGameChange(room);
       push(room); pushLobby();
@@ -667,9 +697,21 @@ export function createRooms(io) {
       const g = gameOf(room);
       if (room.mode?.kind === 'daily') fail('Расклад дня — это один раунд. Результат уже в таблице дня');
       if (!g.state?.roundOver) fail('Раунд ещё идёт');
-      E.startRound(g);
-      afterGameChange(room);
+      if (room.cut) return; // уже ждём, пока подснимут колоду
+      const seat = cutterSeat(g);
+      if (seat < 0) { E.startRound(g); afterGameChange(room); push(room); return; }
+      // Перед сдачей живой игрок подснимает колоду (колесо фортуны 1–107). Не крутит 30 секунд — подснимаем за него.
+      room.cut = { seat, until: Date.now() + CUT_WAIT };
       push(room);
+    },
+
+    /** Подснять колоду: n — сколько карт сверху уйдёт под низ (1–107; без n — случайно). */
+    cutDeck(user, { n } = {}) {
+      const room = mine(user);
+      const g = gameOf(room);
+      if (!room.cut) fail('Сейчас не нужно подснимать');
+      if (g.players[room.cut.seat]?.id !== memberId(user.id)) fail('Колоду подснимает другой игрок');
+      doCut(room, n);
     },
 
     /** Отключившийся игрок: заменить ботом или продолжить без него. */

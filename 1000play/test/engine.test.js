@@ -806,3 +806,20 @@ test('коллекция фигур: повтор не добавляется, �
   assert.ok(b.isNew === false || b.count === 2);
   assert.ok(K.figuresOf(u.id).mine.length >= 1);
 });
+
+test('подснять колоду: верхние n карт уходят под низ перед сдачей, это видно в логе', () => {
+  const lcg = seed => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const mk = () => E.newGame([{ id: 'a', name: 'Аня' }, { id: 'b', name: 'Боря' }], {});
+  const plain = mk(); E.startRound(plain, lcg(7));
+  const cut = mk(); E.startRound(cut, lcg(7), { cut: 5, cutBy: 1 });
+  assert.equal(cut.lastCut.n, 5);
+  assert.equal(cut.lastCut.seat, 1);
+  assert.ok(cut.state.log[0].includes('подснял') && cut.state.log[0].includes('Боря'), cut.state.log[0]);
+  const ids = g => [...g.state.hands.flat(), ...g.state.bridge, ...g.state.deck].map(c => c.id).sort().join();
+  assert.equal(ids(cut), ids(plain), 'те же 108 карт');
+  assert.notEqual(cut.state.hands.flat().map(c => c.id).join(), plain.state.hands.flat().map(c => c.id).join(), 'раздача другая');
+  const none = mk(); E.startRound(none);
+  assert.equal(none.lastCut, null);
+  // Без заданного генератора тасование криптографическое: две колоды почти наверняка разные.
+  assert.notEqual(E.shuffle(E.makeDeck()).map(c => c.id).join(), E.shuffle(E.makeDeck()).map(c => c.id).join());
+});

@@ -98,7 +98,9 @@ function autoplay(c) {
     if (busy || !g || g.finished || !g.state) return;
     if (g.state.roundOver) {
       busy = true;
-      await c.emit('nextRound');
+      // Подснять колоду, если колесо досталось этому игроку.
+      if (room.cut && room.cut.seat === g.you) await c.emit('cutDeck', { n: 1 + Math.floor(Math.random() * 107) });
+      else await c.emit('nextRound');
       busy = false;
       setTimeout(() => c.onRoom?.(c.room), 0);
       return;

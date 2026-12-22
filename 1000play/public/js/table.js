@@ -6,6 +6,7 @@ import { play } from './sound.js';
 import { ask } from './dialog.js';
 import { playerHtml, botFlair, goldTicketUrl } from './flair.js';
 import { celebrate } from './effects.js';
+import { showCutWheel, closeCutWheel } from './wheel.js';
 
 const $ = id => document.getElementById(id);
 
@@ -586,7 +587,19 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     $('sortToggle').textContent = ui.sort === 'suit' ? 'По масти' : 'По достоинству';
     $('btnUndo').classList.toggle('hidden', !(myTurn() && st().canUndo));
     // Кнопка остаётся, даже если окно итогов закрыли или ушли в лобби и вернулись.
-    $('btnNextRound').classList.toggle('hidden', !(st().roundOver && !ui.g.finished && ui.seat >= 0 && !ui.room.oneRound));
+    $('btnNextRound').classList.toggle('hidden', !(st().roundOver && !ui.g.finished && ui.seat >= 0 && !ui.room.oneRound && !ui.room.cut));
+    // Подснять колоду: колесо — только тому, кто подснимает.
+    const cut = ui.room.cut;
+    if (cut && cut.seat === ui.seat) {
+      showCutWheel({ key: `${ui.room.id}:${cut.until}`, max: (cut.size || 108) - 1, seconds: Math.max(1, Math.round((cut.until - Date.now()) / 1000)), onCut: n => act('cutDeck', { n }) });
+    } else closeCutWheel();
+    // Всем — кто подснял колоду в этом раунде.
+    const lc = ui.room.lastCut;
+    const cutKey = lc && `${ui.room.id}:${ui.g.round}`;
+    if (lc && !st().roundOver && ui.lastCutShown !== cutKey) {
+      ui.lastCutShown = cutKey;
+      toast(`Колоду подснял(а) ${ui.g.players[lc.seat]?.name || 'игрок'} — на ${lc.n}`);
+    }
     $('btnDiscard').disabled = !(canPlay && sel.length === 1);
     $('myInfo').innerHTML = `${playerHtml(me().name, ui.room.flair?.[me().id], 'm')}<b class="seat-score">${me().total}</b>
       <span class="tag${me().opened ? ' on' : ''}">${me().opened ? 'открыт' : `не открыт · нужно ${openMin()}`}</span>`;
@@ -598,6 +611,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     const g = ui.g;
     let text;
     if (g.finished) text = 'Партия окончена';
+    else if (s.roundOver && ui.room.cut) text = ui.room.cut.seat === ui.seat ? 'Подснимите колоду — крутите колесо' : `${g.players[ui.room.cut.seat]?.name || 'Игрок'} подснимает колоду…`;
     else if (s.roundOver) text = 'Раунд окончен';
     else if (myTurn()) text = s.phase === 'draw'
       ? (s.canBridge ? 'Ваш ход: возьмите карту из колоды или из моста' : 'Ваш ход: возьмите карту из колоды')
