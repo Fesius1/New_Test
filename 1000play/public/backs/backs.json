@@ -586,5 +586,75 @@
   "file": "season_champion.webp",
   "group": "achievement",
   "achievement": "season_champion"
+ },
+ {
+  "id": "mascot-bear",
+  "name": "Медведь-легенда",
+  "file": "mascot-bear.webp",
+  "group": "mascot",
+  "mascot": "bear"
+ },
+ {
+  "id": "mascot-cat",
+  "name": "Кот-легенда",
+  "file": "mascot-cat.webp",
+  "group": "mascot",
+  "mascot": "cat"
+ },
+ {
+  "id": "mascot-fox",
+  "name": "Лиса-легенда",
+  "file": "mascot-fox.webp",
+  "group": "mascot",
+  "mascot": "fox"
+ },
+ {
+  "id": "mascot-hedgehog",
+  "name": "Ёж-легенда",
+  "file": "mascot-hedgehog.webp",
+  "group": "mascot",
+  "mascot": "hedgehog"
+ },
+ {
+  "id": "mascot-klaus",
+  "name": "Клаус-легенда",
+  "file": "mascot-klaus.webp",
+  "group": "mascot",
+  "mascot": "klaus"
+ },
+ {
+  "id": "mascot-owl",
+  "name": "Сова-легенда",
+  "file": "mascot-owl.webp",
+  "group": "mascot",
+  "mascot": "owl"
+ },
+ {
+  "id": "mascot-panda",
+  "name": "Панда-легенда",
+  "file": "mascot-panda.webp",
+  "group": "mascot",
+  "mascot": "panda"
+ },
+ {
+  "id": "mascot-puma",
+  "name": "Пума-легенда",
+  "file": "mascot-puma.webp",
+  "group": "mascot",
+  "mascot": "puma"
+ },
+ {
+  "id": "mascot-roach",
+  "name": "Таракан-легенда",
+  "file": "mascot-roach.webp",
+  "group": "mascot",
+  "mascot": "roach"
+ },
+ {
+  "id": "mascot-snake",
+  "name": "Змей-легенда",
+  "file": "mascot-snake.webp",
+  "group": "mascot",
+  "mascot": "snake"
  }
 ]
