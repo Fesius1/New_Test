@@ -9,6 +9,7 @@ import { isAdmin } from './auth.js';
 import { avatarOf } from './avatars.js';
 import { leagueOf } from './compete.js';
 import { mascotOf } from './collect.js';
+import { moscow } from './achievements.js';
 
 const BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 const RANK = { legendary: 0, epic: 1, rare: 2, common: 3 };
@@ -52,6 +53,8 @@ export function flairOf(userId) {
     // Венок над карточкой: выбранный из открытых, по умолчанию самый почётный; 'none' — без венка.
     wreath: pick === 'none' ? null : wreaths.includes(pick) ? pick : wreaths[0] || null,
     wreaths,
+    // День рождения сегодня — на карточке тортик (дата хранится без года).
+    bday: users.settings(user).birthday === moscow().day.slice(5),
     show: show.map(id => { const a = BY_ID.get(id); return { id, name: a.name, rarity: a.rarity, badge: BADGES.has(id) }; }),
   };
   cache.set(userId, { at: Date.now(), value });

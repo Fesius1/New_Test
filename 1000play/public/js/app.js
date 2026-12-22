@@ -107,7 +107,7 @@ function setProfile(p) {
   setArt(p.art);
   applyLook(p.settings);
   $('btnHint').classList.toggle('hidden', p.hints === false);
-  renderEvent(p.event);
+  renderEvent(p.flair?.bday ? { id: 'bday', name: `С днём рождения, ${p.user.login}!`, text: 'Подарок — 500 фишек, тортик уже на вашей карточке. Сыграйте праздничную партию!' } : p.event);
   $('quickLevel').innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === (Number(localStorage.getItem('botLevel')) || 3) ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
   sel.innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === saved ? 'selected' : ''}>${l.level}. ${esc(l.name)}${l.note ? ` (${esc(l.note)})` : ''}</option>`).join('');
 }
@@ -232,6 +232,10 @@ const modals = {
         <select id="subtitleSel"><option value="rank">Звание: ${esc(p.flair?.title || '')}</option>
         ${p.user.creator ? `<option value="creator" ${p.settings.subtitle === 'creator' ? 'selected' : ''}>Создатель Тысячи</option>` : ''}
         ${p.achievements.filter(a => a.unlocked).map(a => `<option value="${a.id}" ${p.settings.subtitle === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+      <label class="row small" style="gap:.5rem;margin:-.4rem 0 1rem">День рождения
+        <select id="bdDay"><option value="">—</option>${Array.from({ length: 31 }, (_, i) => `<option ${p.settings.birthday?.slice(3) === String(i + 1).padStart(2, '0') ? 'selected' : ''}>${String(i + 1).padStart(2, '0')}</option>`).join('')}</select>
+        <select id="bdMonth"><option value="">—</option>${['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'].map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}" ${p.settings.birthday?.slice(0, 2) === String(i + 1).padStart(2, '0') ? 'selected' : ''}>${m}</option>`).join('')}</select>
+        <span class="small muted">в этот день — подарок и тортик на карточке</span></label>
       <label class="row small" style="gap:.5rem;margin:-.4rem 0 1rem">Венок над карточкой
         <select id="wreathSel"><option value="none">Без венка</option>
         ${(p.flair?.wreaths || []).map(w => `<option value="${w}" ${p.flair.wreath === w ? 'selected' : ''}>${esc(p.wreathNames?.[w] || w)}</option>`).join('')}</select>
@@ -280,6 +284,8 @@ const modals = {
     });
     $('subtitleSel').onchange = async e => { await saveSettings({ subtitle: e.target.value }); modals.profile(); };
     $('wreathSel').onchange = async e => { await saveSettings({ wreath: e.target.value }); modals.profile(); };
+    const bd = () => { const d = $('bdDay').value, m = $('bdMonth').value; if ((d && m) || (!d && !m)) saveSettings({ birthday: d && m ? `${m}-${d}` : '' }); };
+    $('bdDay').onchange = bd; $('bdMonth').onchange = bd;
     $('modalBody').querySelectorAll('[data-ava]').forEach(b => {
       const av = (p.avatars || []).find(a => a.id === b.dataset.ava);
       if (av && !av.unlocked) { b.onclick = e => showUnlock({ ...av, name: av.name || 'Аватарка' }, e.currentTarget); return; }
@@ -507,6 +513,7 @@ const modals = {
       <h3 style="margin-top:1rem">Анимация побед</h3>
       <div id="fxList" class="row wrap"></div>
       <h3 style="margin-top:1rem">Удобство</h3>
+      <label class="row"><input type="checkbox" id="notifyTg" ${p.settings.notifyTg !== false ? 'checked' : ''} ${p.user.telegram ? '' : 'disabled'}> Уведомления в Telegram: «ваш ход», «зовут за стол», «партия отложена»${p.user.telegram ? '' : ' <span class="small muted">(откройте игру из Telegram один раз, чтобы привязать)</span>'}</label>
       <label class="row"><input type="checkbox" id="bigMode" ${p.settings.bigMode ? 'checked' : ''}> Крупный режим — большие карты, кнопки и текст</label>
       <label class="row"><input type="checkbox" id="gestures" ${p.settings.gestures !== false ? 'checked' : ''}> Жесты: смахнуть карту вверх — в мост, двойной тап — в комбинацию</label>
       <label class="row">Атмосфера за столом
@@ -556,6 +563,7 @@ const modals = {
     }
     $('soundToggle').onchange = e => saveSettings({ sound: e.target.checked });
     $('bigMode').onchange = e => saveSettings({ bigMode: e.target.checked });
+    $('notifyTg').onchange = e => saveSettings({ notifyTg: e.target.checked });
     $('gestures').onchange = e => saveSettings({ gestures: e.target.checked });
     $('ambience').onchange = e => saveSettings({ ambience: e.target.value });
     if ($('ownStyle')) $('ownStyle').onchange = async e => { await saveSettings({ ownStyle: e.target.checked }); applyRoomStyle(app.room); if (app.room?.game) table.update(app.room); };
@@ -1013,7 +1021,7 @@ function renderFriends() {
         const c = await emit('createRoom', { name: `${app.profile.user.login} и ${name}`.slice(0, 24), maxPlayers: 2 });
         if (!c.ok) return toast(c.error);
         const inv = await emit('inviteFriend', { id });
-        toast(inv.ok ? `${name} получил приглашение` : inv.error);
+        toast(inv.ok ? (inv.via === 'telegram' ? `${name} не в сети — позвали через Telegram` : `${name} получил приглашение`) : inv.error);
         return closeModal();
       }
       const r = await emit({ accept: 'friendAccept', remove: 'friendRemove', invite: 'inviteFriend', add: 'friendAdd' }[b.dataset.f], { id });
@@ -1038,6 +1046,8 @@ function renderWait(room) {
   $('waitTitle').textContent = room.name;
   $('inviteLink').value = `${location.origin}/?room=${room.id}`;
   $('btnShareTg').href = `https://t.me/share/url?url=${encodeURIComponent($('inviteLink').value)}&text=${encodeURIComponent('Садись со мной за «Тысячу Благого»!')}`;
+  // Внутри Telegram ссылку «поделиться» надо открывать средствами самого Telegram.
+  $('btnShareTg').onclick = e => { if (tg?.openTelegramLink) { e.preventDefault(); tg.openTelegramLink($('btnShareTg').href); } };
   const list = $('waitMembers');
   list.replaceChildren();
   for (const m of room.members) {

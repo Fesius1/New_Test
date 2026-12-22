@@ -11,6 +11,7 @@ const q = {
   add: db.prepare('UPDATE users SET chips = chips + ? WHERE id = ?'),
 };
 export const chipsOf = userId => q.chips.get(userId)?.chips ?? 0;
+export const addChips = (userId, n) => q.add.run(n, userId);
 export const MIN_CHIPS = 100; // если фишки кончились, перед ставкой возвращаем до сотни — чтобы зритель всегда мог играть
 
 /**

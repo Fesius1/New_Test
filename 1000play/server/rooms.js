@@ -13,6 +13,7 @@ import * as C from './compete.js';
 import * as W from './watch.js';
 import * as K from './collect.js';
 import { unlocks } from './db.js';
+import { notifyTg, canNotify, roomLink, siteUrl } from './notify.js';
 import { flairOf, forgetFlair } from './flair.js';
 import * as F from './friends.js';
 import { resetAvatar } from './avatars.js';
@@ -199,12 +200,25 @@ export function createRooms(io) {
     return out;
   }
 
+  /** «Ваш ход» в Telegram, если человек не в сети, а за столом его ждут другие люди. */
+  function nudgeTurn(room) {
+    const g = room.game;
+    if (!g || g.finished || room.paused || !g.state || g.state.roundOver) return;
+    const p = g.players[g.state.turn];
+    if (!p || p.bot) return;
+    const uid = Number(p.id.slice(2));
+    const humans = g.players.filter(x => !x.bot).length;
+    if (humans < 2 || online.has(uid)) return;
+    notifyTg(uid, 'turn:' + room.id, `Ваш ход в «${room.name}» — за столом ждут. ${roomLink(room.id)}`, 15);
+  }
+
   // ---------- после каждого игрового изменения ----------
   function afterGameChange(room) {
     const g = room.game;
     if (!g) return;
     // Пока ход можно отменить, события (достижения, статистика) ждут — за отменённое ничего не засчитывается.
     if (E.canUndo(g)) return;
+    nudgeTurn(room);
     const events = E.drainEvents(g);
     const unlocked = processEvents(g, events, seat => userIdOf(g, seat));
     unlocked.push(...witnesses(g, events, unlocked));
@@ -568,6 +582,10 @@ export function createRooms(io) {
       const g = gameOf(room);
       if (g.finished) fail('Партия уже окончена');
       pause(room, `${user.login} откладывает партию`);
+      for (const m of room.members) {
+        const uid = !m.bot && Number(m.id.slice(2));
+        if (uid && uid !== user.id) notifyTg(uid, 'pause:' + room.id, `${user.login} отложил партию «${room.name}». Продолжить можно с любого устройства — из лобби, раздел «Мои партии»: ${siteUrl()}`, 60);
+      }
     },
 
     /** Продолжить свою партию (отложенную или идущую без меня). Остальные свободные участники садятся тоже. */
@@ -619,7 +637,14 @@ export function createRooms(io) {
       if (room.game) fail('Игра уже идёт: позвать можно до начала');
       if (room.members.length >= room.maxPlayers) fail('Стол заполнен');
       if (isMember(room, friendId)) fail('Друг уже за столом');
-      if (!online.has(friendId)) fail('Друг не в сети: отправьте ему ссылку на стол');
+      if (!online.has(friendId)) {
+        // Друг не в сети — зовём через Telegram, если он привязан.
+        if (canNotify(friendId)) {
+          notifyTg(friendId, 'invite:' + room.id, `${user.login} зовёт вас за стол «${room.name}» в «Тысяче Благого»: ${roomLink(room.id)}`, 5);
+          return { via: 'telegram' };
+        }
+        fail('Друг не в сети и не привязал Telegram: отправьте ему ссылку на стол');
+      }
       io.to('user:' + friendId).emit('invite', { from: user.login, roomId: room.id, roomName: room.name });
     },
 

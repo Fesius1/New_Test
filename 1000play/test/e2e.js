@@ -504,6 +504,18 @@ await check('Telegram: регистрация в один тап и «забыл
   assert.ok(!bad.ok && /устарел/.test(bad.error), 'без запроса кода сменить пароль нельзя');
 });
 
+await check('день рождения: подарок раз в год и тортик на карточке', async () => {
+  const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(5, 10); // по Москве
+  assert.ok((await A.api('/api/settings', { birthday: today })).ok);
+  const before = (await A.api('/api/me')).chips;
+  assert.equal((await A.api('/api/settings', { birthday: '13-40' })).ok, false, 'неверная дата отклоняется');
+  const me = await A.api('/api/me');
+  assert.ok(me.flair.bday, 'тортик сегодня');
+  const again = await A.api('/api/me');
+  assert.equal(again.chips, me.chips, 'подарок только один раз');
+  assert.ok(me.chips >= before, 'фишки не уменьшились');
+});
+
 await check('страницы и статика отдаются', async () => {
   for (const p of ['/', '/rules', '/godeye', '/manifest.webmanifest', '/shared/rules.js', '/shared/analysis.js', '/decks/russian/AS.webp', '/tables/oak.webp', '/badges/circus.webp']) {
     const r = await fetch(BASE + p);

@@ -15,7 +15,9 @@ import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
 import { flairOf, cleanShowcase, cleanSubtitle, cleanWreath, forgetFlair, WREATHS } from './flair.js';
 import { calendar, claim, records } from './daily.js';
 import * as C from './compete.js';
-import { chipsOf, reactionsOf } from './watch.js';
+import { chipsOf, reactionsOf, addChips } from './watch.js';
+import { friendIds } from './friends.js';
+import { notifyTg, siteUrl } from './notify.js';
 import * as K from './collect.js';
 import { myGames as gameHistory, replayFor, headToHead, yearSummary, chartsOf } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
@@ -231,10 +233,22 @@ app.post('/api/logout', api(async (req, res) => {
   setSession(res, '');
 }));
 
+/** День рождения: раз в год подарок 500 фишек и уведомление друзьям в Telegram. */
+function birthdayCheck(user) {
+  const s = users.settings(user);
+  const { day } = moscow();
+  if (!s.birthday || s.birthday !== day.slice(5)) return;
+  if (!unlocks.add(user.id, 'bday:' + day.slice(0, 4))) return;
+  addChips(user.id, 500);
+  forgetFlair(user.id);
+  for (const fid of friendIds(user.id)) notifyTg(fid, 'bday:' + user.id, `Сегодня день рождения у ${user.login}! Поздравьте и сыграйте партию: ${siteUrl()}`, 24 * 60);
+}
+
 app.get('/api/me', api(async req => {
   const user = currentUser(req);
   if (!user) return { user: null, bot: config.telegramBotName };
   touchRegion(user, req.ip);
+  birthdayCheck(user);
   return profile(users.byId(user.id));
 }));
 
@@ -246,6 +260,13 @@ app.post('/api/settings', api(async req => {
   if (ownStyle !== undefined) s.ownStyle = !!ownStyle;
   if (bigMode !== undefined) s.bigMode = !!bigMode;
   if (gestures !== undefined) s.gestures = !!gestures;
+  if (req.body?.notifyTg !== undefined) s.notifyTg = !!req.body.notifyTg;
+  if (req.body?.birthday !== undefined) {
+    const b = String(req.body.birthday);
+    if (b && !/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(b)) throw new auth.AuthError('Дата рождения: месяц и день');
+    s.birthday = b || undefined;
+    forgetFlair(user.id);
+  }
   if (ambience !== undefined) {
     if (!['auto', 'none', 'snow', 'rain', 'fire'].includes(ambience)) throw new auth.AuthError('Нет такой атмосферы');
     s.ambience = ambience;
