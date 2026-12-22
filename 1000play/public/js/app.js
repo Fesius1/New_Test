@@ -985,6 +985,20 @@ $('cupForm').onsubmit = async e => {
 };
 
 $('btnLadder').onclick = async () => { const r = await emit('playLadder'); if (!r.ok) toast(r.error); };
+$('btnCreator').onclick = async () => { const r = await emit('playCreator'); if (!r.ok) toast(r.error); };
+/** Испытание недели и расклад дня в лобби. */
+async function loadChallenges() {
+  const r = await api('/api/challenges');
+  if (!r.ok) return;
+  const w = r.weekly, d = r.daily;
+  $('weeklyBox').innerHTML = `<div class="row"><span class="grow"><b>Испытание недели: ${esc(w.title)}</b><br><span class="small muted">${esc(w.desc)}. Два бота, до 500. Награда — ${w.prize} фишек${w.done ? ' (уже получена)' : ''}.</span></span>
+    <button id="btnWeekly" class="${w.done ? 'ghost' : 'primary'}">${w.done ? 'Сыграть ещё' : 'Принять'}</button></div>`;
+  $('dailyDealBox').innerHTML = `<div class="row"><span class="grow"><b>Расклад дня</b><br><span class="small muted">Одна и та же сдача у всех — один раунд против Мастера. Кто наберёт больше?${d.players ? ` Сыграли: ${d.players}.` : ''}</span></span>
+    ${d.score == null ? '<button id="btnDaily" class="primary">Сыграть</button>' : d.score === 'playing' ? '<span class="small muted">начат — продолжите в «Моих партиях»</span>' : `<b class="score">${d.score}</b>`}</div>
+    ${d.top.length ? `<ol class="daily-top small">${d.top.slice(0, 5).map(x => `<li>${esc(x.login)} — <b>${x.score}</b></li>`).join('')}</ol>` : ''}`;
+  $('btnWeekly').onclick = async () => { const x = await emit('playWeekly'); if (!x.ok) toast(x.error); };
+  if ($('btnDaily')) $('btnDaily').onclick = async () => { const x = await emit('playDaily'); if (!x.ok) toast(x.error); };
+}
 
 const loadRecords = () => api('/api/records').then(r => r.ok && renderRecords(r));
 
@@ -1001,7 +1015,7 @@ $('btnQuick').onclick = async () => {
 $('createForm').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
-  const r = await emit('createRoom', { name: f.name.value, maxPlayers: Number(f.maxPlayers.value), target: Number(f.target.value), chaos: f.chaos.checked });
+  const r = await emit('createRoom', { name: f.name.value, maxPlayers: Number(f.maxPlayers.value), target: Number(f.target.value), chaos: f.chaos.checked, house: [...f.querySelectorAll('[name=house]:checked')].map(x => x.value), teams: f.teams.checked, marathon: Number(f.marathon.value) || 0 });
   if (!r.ok) toast(r.error);
 };
 /** Фото → квадрат 192×192 по центру, WebP (или JPEG, если браузер не умеет WebP), не больше 60 КБ. */
@@ -1244,6 +1258,7 @@ function onRoom(room, reason) {
     renderLobby();
     loadSolo();
     loadCups();
+    loadChallenges();
     return;
   }
   if (!wasIn) app.chatSeen = room.chat.length;
@@ -1277,6 +1292,7 @@ function connect() {
     loadRecords();
     loadSolo();
     loadCups();
+    loadChallenges();
     loadPuzzleInfo();
     if (!app.room) show('scrLobby');
     const roomId = new URLSearchParams(location.search).get('room');
@@ -1395,3 +1411,12 @@ $('commentForm').onsubmit = async e => {
   });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('btnVoice').addEventListener(ev, stop);
 }
+
+// Ставка на себя перед партией.
+$('selfBetForm').onsubmit = async e => {
+  e.preventDefault();
+  const r = await emit('betSelf', { stake: Number(e.target.stake.value) });
+  if (!r.ok) return toast(r.error);
+  if (app.profile) app.profile.chips = r.chips;
+  toast(`Ставка принята. Осталось ${r.chips} фишек`);
+};

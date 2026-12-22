@@ -115,6 +115,10 @@
         </div>
         <h3 style="margin-top:1rem">Путь к Тысяче</h3>
         <div id="campaignList" class="campaign"></div>
+        <h3 style="margin-top:1rem">Испытания</h3>
+        <div class="challenge row"><span class="grow"><b>Победи создателя</b><br><span class="small muted">Дуэль до 1000 с ботом в стиле автора игры. Самый сильный соперник — легендарное достижение за победу.</span></span><button id="btnCreator" class="primary">Бросить вызов</button></div>
+        <div id="weeklyBox" class="challenge"></div>
+        <div id="dailyDealBox" class="challenge"></div>
       </div>
     </div>
     <div class="stack">
@@ -141,6 +145,16 @@
           <select name="target"><option value="1000" selected>1000 очков</option><option value="500">500 — быстрая</option></select>
         </label>
         <label class="row small" title="Каждый раунд — случайное правило: двойные очки, закрытый мост, тяжёлые джокеры…"><input type="checkbox" name="chaos"> Хаос: в каждом раунде своё особое правило</label>
+        <label class="row small"><input type="checkbox" name="teams"> Командная игра 2×2 (4 игрока: 1-й и 3-й против 2-го и 4-го, общий счёт)</label>
+        <label class="row small">Марафон <select name="marathon"><option value="">одна партия</option><option value="3">3 партии подряд</option><option value="5">5 партий подряд</option></select> <span class="muted">общий зачёт и пьедестал</span></label>
+        <details class="house small"><summary>Домашние правила — на всю партию</summary>
+          <label class="row"><input type="checkbox" name="house" value="open50"> Открытие от 50 очков</label>
+          <label class="row"><input type="checkbox" name="house" value="nobridge"> Без моста: брать только из колоды</label>
+          <label class="row"><input type="checkbox" name="house" value="freebridge"> Мост можно брать и до открытия</label>
+          <label class="row"><input type="checkbox" name="house" value="heavyjoker"> Джокер на руке в конце раунда — минус 60</label>
+          <label class="row"><input type="checkbox" name="house" value="bonus100"> За закрытие раунда +100 вместо +30</label>
+          <label class="row"><input type="checkbox" name="house" value="nominus"> Без минусов за карты на руке</label>
+        </details>
         <button class="primary">Создать стол</button>
       </form>
       <div class="quick">
@@ -161,6 +175,9 @@
     <div class="row"><input id="inviteLink" readonly><button id="btnCopy">Копировать</button></div>
     <div class="row wrap"><button id="btnInviteFriends" class="ghost">Позвать друзей</button><a id="btnShareTg" class="ghost button" target="_blank" rel="noopener">Отправить в Telegram</a></div>
     <ul id="waitMembers" class="members"></ul>
+    <form id="selfBetForm" class="row wrap small"><span>🎲 Поставить на свою победу:</span>
+      <select name="stake"><option>10</option><option selected>50</option><option>100</option><option>200</option><option>500</option></select>
+      <button class="ghost">Поставить</button><span class="muted">выигрыш — ставка × число игроков × 0,9</span></form>
     <div class="row wrap">
       <span id="botControls" class="row hidden">
         <select id="botLevel" aria-label="Уровень бота"></select>

@@ -19,6 +19,7 @@ import { chipsOf, reactionsOf, addChips } from './watch.js';
 import { friendIds } from './friends.js';
 import { notifyTg, siteUrl } from './notify.js';
 import * as S from './social.js';
+import * as SOLO from './solo.js';
 import * as K from './collect.js';
 import { myGames as gameHistory, replayFor, headToHead, yearSummary, chartsOf } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
@@ -375,6 +376,16 @@ app.post('/api/gift', socialCall((user, b) => {
 app.get('/api/gifts', api(async req => ({ gifts: S.giftsOf(needUser(req).id) })));
 app.get('/api/tree', api(async req => { needUser(req); return { tree: S.familyTree().map(u => ({ ...u, flair: flairOf(u.id) })) }; }));
 app.post('/api/inviter', socialCall((user, b) => ({ inviter: S.setInviter(user.id, String(b.login || '')) })));
+// Испытания в лобби: неделя (правила, награда, пройдено ли) и расклад дня (сыгран ли, таблица дня).
+app.get('/api/challenges', api(async req => {
+  const user = needUser(req);
+  const { day } = moscow();
+  const w = SOLO.weeklyOf(day);
+  return {
+    weekly: { title: w.title, desc: w.desc, prize: w.prize, done: unlocks.list(user.id).some(u => u.item === 'weekly:' + w.key) },
+    daily: { day, score: SOLO.dailyPlayed(user.id, day), ...SOLO.dailyBoard(day) },
+  };
+}));
 app.get('/api/charts', api(async req => ({ charts: chartsOf(needUser(req).id) })));
 app.get('/api/h2h', api(async req => ({ opponents: headToHead(needUser(req).id) })));
 // Профиль другого игрока: карточка, статистика, медали, талисманы и личный счёт против вас.

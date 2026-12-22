@@ -42,12 +42,21 @@ export const CHAOS = [
 ];
 export const TARGETS = [1000, 500];
 const mod = game => game.state?.mod || null;
-export const openMin = game => (mod(game) === 'open50' ? 50 : OPEN_MIN);
-export const canBridge = (game, seat) => mod(game) !== 'nobridge' && (game.state.opened[seat] || mod(game) === 'freebridge');
+/** Домашние правила стола: те же модификаторы, что в «Хаосе», но действуют всю партию. «Двойные очки» не берём — от них ничего не меняется. */
+export const HOUSE_RULES = CHAOS.filter(m => m.id !== 'double');
+export const cleanHouse = list => {
+  const ids = [...new Set((Array.isArray(list) ? list : []).map(String))].filter(id => HOUSE_RULES.some(m => m.id === id));
+  return ids.includes('nobridge') ? ids.filter(id => id !== 'freebridge') : ids;
+};
+/** Действует ли правило: модификатор раунда «Хаоса» или домашнее правило стола. */
+export const has = (game, id) => mod(game) === id || !!game.house?.includes(id);
+export const openMin = game => (has(game, 'open50') ? 50 : OPEN_MIN);
+export const canBridge = (game, seat) => !has(game, 'nobridge') && (game.state.opened[seat] || has(game, 'freebridge'));
 export const targetOf = game => game.target || TARGET;
 
 /** players: [{ id, name, bot? }]; target — до скольких очков (1000 или 500); chaos — режим «Хаос». */
-export function newGame(players, { rnd = Math.random, target = TARGET, chaos = false } = {}) {
+export function newGame(players, { rnd = Math.random, target = TARGET, chaos = false, house = [], teams = false } = {}) {
+  if (teams && players.length !== 4) fail('Командная игра — ровно 4 игрока');
   if (players.length < 2 || players.length > 8) fail('Нужно от 2 до 8 игроков');
   return {
     players: players.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, level: p.bot ? (p.level || 3) : null, out: false, total: 0, minTotal: 0 })),
@@ -58,7 +67,7 @@ export function newGame(players, { rnd = Math.random, target = TARGET, chaos = f
     finished: false,
     winners: null,
     target: TARGETS.includes(target) ? target : TARGET,
-    chaos: !!chaos,
+    chaos: !!chaos, house: cleanHouse(house), teams: teams ? [[0, 2], [1, 3]] : null,
     events: [],
     // Статистика партии для достижений.
     track: players.map(() => gameTrack()),
@@ -237,6 +246,8 @@ export function migrate(game) {
   game.events ??= [];
   game.target ??= TARGET;
   game.chaos ??= false;
+  game.house ??= [];
+  game.teams ??= null;
   const st = game.state;
   if (st) {
     st.undo ??= [];
@@ -325,7 +336,7 @@ export function takeBridge(game, playerId, index) {
   // Добор: из моста можно брать несколько раз за ход, если в этот ход карты уже брались из моста (не из колоды).
   const again = st && st.phase === 'play' && st.turnInfo.drew === 'bridge';
   const seat = turnOf(game, playerId, again ? 'play' : 'draw');
-  if (mod(game) === 'nobridge') fail('Хаос: в этом раунде мост закрыт');
+  if (has(game, 'nobridge')) fail(game.house?.includes('nobridge') ? 'За этим столом мост закрыт (домашнее правило)' : 'Хаос: в этом раунде мост закрыт');
   if (!canBridge(game, seat)) fail(`Брать из моста можно после открытия (${openMin(game)}+ очков на столе)`);
   if (!Number.isInteger(index) || index < 0 || index >= st.bridge.length) fail('Нет такой карты в мосте');
   return withUndo(game, () => doTakeBridge(game, seat, index));
@@ -527,13 +538,13 @@ function endRound(game, winner) {
       const own = m.slots.filter(s => s.by === seat);
       if (own.length) table += own.reduce((a, s) => a + rankValue(s.as, m.type === 'set' && m.slots[0].as === 1), 0);
     }
-    let hand = st.hands[seat].reduce((a, c) => a + (c.joker && st.mod === 'heavyjoker' ? 60 : handPenalty(c)), 0);
+    let hand = st.hands[seat].reduce((a, c) => a + (c.joker && has(game, 'heavyjoker') ? 60 : handPenalty(c)), 0);
     if (firstRound && table === 0) hand = 0; // в первом раунде без выкладок минуса нет
-    if (st.mod === 'nominus') hand = 0;
+    if (has(game, 'nominus')) hand = 0;
     let score = table - hand;
     let bonus = 0;
     if (seat === winner) {
-      bonus = st.mod === 'bonus100' ? 100 : WIN_BONUS;
+      bonus = has(game, 'bonus100') ? 100 : WIN_BONUS;
       score += bonus;
       if (kantrame) score *= KANTRAME_MULT;
     }
@@ -584,12 +595,25 @@ function endRound(game, winner) {
     handSizes: st.hands.map(h => h.length),
     opened: [...st.opened],
   });
-  if (game.players.some(p => p.total >= targetOf(game))) finishGame(game);
+  if (game.teams ? game.teams.some((_, t) => teamTotal(game, t) >= teamTarget(game)) : game.players.some(p => p.total >= targetOf(game))) finishGame(game);
   return st.roundResult;
 }
 
+/** Командная игра 2×2: места 1 и 3 против 2 и 4, очки команды — сумма двоих, цель — в полтора раза выше обычной. */
+export const teamTotal = (game, t) => game.teams[t].reduce((a, i) => a + game.players[i].total, 0);
+export const teamTarget = game => Math.round(targetOf(game) * 1.5);
+
 function finishGame(game) {
   if (game.finished) return;
+  if (game.teams) {
+    const tt = game.teams.map((_, t) => teamTotal(game, t));
+    const best = Math.max(...tt);
+    game.finished = true;
+    game.winners = game.teams.filter((_, t) => tt[t] === best).flat();
+    if (game.state) game.state.roundOver = true;
+    emit(game, { type: 'gameEnd', winners: game.winners });
+    return;
+  }
   const contenders = game.players.map((p, i) => i).filter(i => !game.players[i].out);
   const pool = contenders.length ? contenders : game.players.map((p, i) => i);
   const max = Math.max(...pool.map(i => game.players[i].total));
@@ -612,6 +636,8 @@ export function view(game, seat) {
     dealer: game.dealer,
     target: targetOf(game),
     chaos: game.chaos,
+    house: (game.house || []).map(id => HOUSE_RULES.find(m => m.id === id)).filter(Boolean),
+    teams: game.teams ? game.teams.map((seats, t) => ({ seats, total: teamTotal(game, t) })) : null, teamTarget: game.teams ? teamTarget(game) : null,
     finished: game.finished,
     winners: game.winners,
     rounds: game.rounds,

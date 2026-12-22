@@ -175,9 +175,9 @@ await check('вход/выход: неверный пароль, сессия, �
   assert.equal((await x.api('/api/me')).user, null);
 });
 
-await check('личный кабинет: профиль, статистика, 183 достижения, колоды/рубашки/столы', async () => {
+await check('личный кабинет: профиль, статистика, 184 достижения, колоды/рубашки/столы', async () => {
   const p = await A.api('/api/me');
-  assert.equal(p.achievements.length, 183);
+  assert.equal(p.achievements.length, 184);
   assert.ok(p.decks.some(d => d.id === 'russian') && p.decks.some(d => d.id === 'mine'));
   assert.equal(p.settings.deck, 'mine', 'колода игрока — по умолчанию');
   assert.ok(p.backs.length >= 50 && p.tables.length === 15);
@@ -518,6 +518,37 @@ await check('подарки друзьям и семейное древо', asyn
   assert.equal((await A.api('/api/inviter', { login: B.login })).ok, false, 'кольцо запрещено');
   const tree = (await A.api('/api/tree')).tree;
   assert.equal(tree.find(u => u.login === B.login).parent, tree.find(u => u.login === A.login).id);
+});
+
+await check('режимы: расклад дня, испытания, ставка на себя, домашние правила, команды, марафон', async () => {
+  const D = new Client('Режимы' + Math.floor(Math.random() * 1e4));
+  assert.ok((await D.api('/api/register', { login: D.login, password: 'secret9' })).ok);
+  await D.connect();
+  const ch = await D.api('/api/challenges');
+  assert.ok(ch.weekly.title && ch.daily.score === null, 'испытания видны');
+  const daily = await D.emit('playDaily');
+  assert.ok(daily.ok, 'расклад дня начат: ' + daily.error);
+  await D.emit('pauseGame');
+  assert.equal((await D.emit('playDaily')).ok, false, 'вторая попытка расклада дня — нельзя (партия уже идёт)');
+  const cr = await D.emit('playCreator');
+  assert.ok(cr.ok, 'вызов создателю: ' + cr.error);
+  await D.emit('pauseGame');
+  assert.ok((await D.emit('playWeekly')).ok, 'испытание недели');
+  await D.emit('pauseGame');
+  const room = await D.emit('createRoom', { name: 'Дом', maxPlayers: 4, house: ['open50', 'nobridge', 'freebridge'], teams: true, marathon: 3 });
+  assert.ok(room.ok);
+  const bet = await D.emit('betSelf', { stake: 50 });
+  assert.ok(bet.ok, 'ставка на себя: ' + bet.error);
+  assert.equal((await D.emit('betSelf', { stake: 50 })).ok, false, 'вторая ставка нельзя');
+  await D.emit('addBot', { level: 1 });
+  const st = await D.emit('startGame');
+  assert.equal(st.ok, false, 'команды — нужно 4 игрока');
+  await D.emit('addBot', { level: 1 }); await D.emit('addBot', { level: 1 });
+  assert.ok((await D.emit('startGame')).ok, 'команды 2×2 стартуют с четырьмя');
+  const v = D.room.game;
+  assert.ok(v.teams?.length === 2 && v.house.length === 2, 'команды и домашние правила в игре');
+  assert.ok(D.room.marathon?.games === 3, 'марафон');
+  await D.emit('pauseGame');
 });
 
 await check('день рождения: подарок раз в год и тортик на карточке', async () => {

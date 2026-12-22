@@ -222,7 +222,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
         ${p.opened ? '<span class="tag on">открыт</span>' : ''}
         ${p.bot ? `<span class="tag bot">${esc(level)}</span>` : ''}
         ${offline ? '<span class="tag off">не в сети</span>' : ''}${p.out ? '<span class="tag">выбыл</span>' : ''}
-        ${i === g.dealer ? '<span class="tag">сдаёт</span>' : ''}
+        ${i === g.dealer ? '<span class="tag">сдаёт</span>' : ''}${g.teams ? `<span class="tag team team-${g.teams.findIndex(t => t.seats.includes(i)) + 1}">команда ${g.teams.findIndex(t => t.seats.includes(i)) + 1}</span>` : ''}
         ${ui.room.chances ? `<span class="tag on" title="Шанс на победу в партии (оценка)">шанс ${Math.round((ui.room.chances[i] || 0) * 100)}%</span>` : ''}
       </div>
       <div class="seat-melds"></div>`;
@@ -626,10 +626,14 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
 
     $('gameTitle').textContent = ui.room.name;
     $('btnLeaveGame').classList.toggle('hidden', !ui.g.finished);
-    $('roundInfo').textContent = `Раунд ${ui.g.round} · до ${ui.g.target || 1000} · сдаёт ${ui.g.players[ui.g.dealer].name}`;
+    const teams = ui.g.teams ? ` · команды: ${ui.g.teams.map((t, k) => `${k + 1}) ${t.seats.map(i => ui.g.players[i].name).join(' + ')} — ${t.total}`).join(', ')} из ${ui.g.teamTarget}` : '';
+    const mar = ui.room.marathon ? ` · марафон: партия ${Math.min(ui.room.marathon.done + 1, ui.room.marathon.games)} из ${ui.room.marathon.games}` : '';
+    $('roundInfo').textContent = `Раунд ${ui.g.round} · до ${ui.g.target || 1000} · сдаёт ${ui.g.players[ui.g.dealer].name}${teams}${mar}`;
     const m = st().mod;
-    $('chaosBanner').classList.toggle('hidden', !m);
-    if (m) $('chaosBanner').innerHTML = `<b>Хаос: ${esc(m.name)}</b> — ${esc(m.desc)}`;
+    const house = ui.g.house || [];
+    $('chaosBanner').classList.toggle('hidden', !m && !house.length);
+    $('chaosBanner').innerHTML = [m ? `<b>Хаос: ${esc(m.name)}</b> — ${esc(m.desc)}` : '',
+      house.length ? `<b>Домашние правила:</b> ${house.map(h => esc(h.desc)).join('; ')}` : ''].filter(Boolean).join('<br>');
     renderSeats();
     renderCenter();
     if (ui.seat >= 0) {

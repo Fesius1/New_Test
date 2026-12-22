@@ -825,3 +825,9 @@ a.btn { display: inline-flex; align-items: center; padding: .5rem 1rem; border-r
 .voice-msg audio { height: 32px; max-width: 100%; vertical-align: middle; }
 .comment-log div { padding: 2px 0; }
 #commentForm { gap: .4rem; }
+.challenge { margin-top: .6rem; padding: .7rem .8rem; border-radius: 12px; border: 1px solid var(--brass-line, rgba(201, 161, 59, .3)); background: rgba(227, 179, 65, .06); gap: .7rem; align-items: center; }
+.challenge:empty { display: none; }
+details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } details.house .row { margin: .2rem 0; }
+.tag.team-1 { background: rgba(58, 95, 200, .35); color: #cfdcff; }
+.tag.team-2 { background: rgba(200, 60, 60, .35); color: #ffd6d6; }
+.daily-top { margin: .4rem 0 0 1.2rem; padding: 0; }

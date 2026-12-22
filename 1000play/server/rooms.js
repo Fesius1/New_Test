@@ -7,7 +7,8 @@ const ACH_BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 import { updateMedals } from './medals.js';
 import { updateRecords, records, RECORDS } from './daily.js';
 import { PERSONAS, personaById, personaFor, lineFor } from './bot/personas.js';
-import { CAMPAIGN, soloOf, soloResult } from './solo.js';
+import { CAMPAIGN, soloOf, soloResult, dealSeed, seededRnd, dailyPlayed, dailyStart, dailyRecord, weeklyOf } from './solo.js';
+import { moscow } from './achievements.js';
 import { frame, saveGame } from './history.js';
 import * as C from './compete.js';
 import * as W from './watch.js';
@@ -84,7 +85,7 @@ export function createRooms(io) {
   const lobby = () => [...rooms.values()].filter(r => !r.paused && !r.mode).map(r => ({
     id: r.id, name: r.name, maxPlayers: r.maxPlayers,
     players: r.members.map(m => m.name),
-    target: r.target || 1000, chaos: !!r.chaos, watchers: io.sockets.adapter.rooms.get('watch:' + r.id)?.size || 0,
+    target: r.target || 1000, chaos: !!r.chaos, house: (r.house || []).length, watchers: io.sockets.adapter.rooms.get('watch:' + r.id)?.size || 0,
     status: r.game ? (r.game.finished ? 'finished' : 'playing') : 'waiting',
   }));
 
@@ -92,7 +93,8 @@ export function createRooms(io) {
     const me = memberId(uidNum);
     const seat = room.game ? room.game.players.findIndex(p => p.id === me) : -1;
     return {
-      id: room.id, name: room.name, maxPlayers: room.maxPlayers, target: room.target || 1000, chaos: !!room.chaos,
+      id: room.id, name: room.name, maxPlayers: room.maxPlayers, target: room.target || 1000, chaos: !!room.chaos, house: room.house || [], teams: !!room.teams,
+      marathon: room.marathon ? { games: room.marathon.games, done: room.marathon.done, totals: room.marathon.totals } : null,
       hostId: room.hostId, manager: managerId(room) === me, me, style: room.style || null,
       hostName: room.members.find(m => m.id === room.hostId)?.name || null,
       members: room.members.map(m => ({ id: m.id, name: m.name, bot: m.bot, level: m.level, persona: m.persona, online: isOnline(m) })),
@@ -151,7 +153,10 @@ export function createRooms(io) {
 
   function drop(room) {
     clearTimeout(botTimers.get(room.id));
-    if (!room.game?.finished) W.refundBets(room);
+    if (!room.game?.finished) {
+      W.refundBets(room);
+      for (const [uidS, stake] of Object.entries(room.selfBets || {})) W.addChips(Number(uidS), stake);
+    }
     rooms.delete(room.id);
     roomStore.delete(room.id);
     for (const id of humans(room)) {
@@ -219,6 +224,17 @@ export function createRooms(io) {
     // Пока ход можно отменить, события (достижения, статистика) ждут — за отменённое ничего не засчитывается.
     if (E.canUndo(g)) return;
     nudgeTurn(room);
+    // Расклад дня: после первого (и единственного) раунда — результат в таблицу дня.
+    if (room.mode?.kind === 'daily' && g.state?.roundOver && !room.dailyDone) {
+      room.dailyDone = true;
+      const human = room.members.find(m => !m.bot);
+      const uidN = human && Number(human.id.slice(2));
+      const seat = g.players.findIndex(p => p.id === human?.id);
+      if (uidN && seat >= 0) {
+        const r = dailyRecord(uidN, room.mode.day, g.players[seat].total);
+        io.to('user:' + uidN).emit('notice', { text: `Расклад дня: ${r.score} очков — ${r.place}-е место из ${r.total}.` });
+      }
+    }
     const events = E.drainEvents(g);
     const unlocked = processEvents(g, events, seat => userIdOf(g, seat));
     unlocked.push(...witnesses(g, events, unlocked));
@@ -284,6 +300,27 @@ export function createRooms(io) {
         for (const a of s.unlocked) io.to('user:' + u).emit('unlocked', a.achievement);
       });
       for (const b of W.settleBets(room)) io.to('user:' + b.userId).emit('notice', { text: b.text });
+      // Ставки на себя: победа — ставка × число игроков × 0,9; проигрыш — ставка сгорает.
+      for (const [uidS, stake] of Object.entries(room.selfBets || {})) {
+        const uidN = Number(uidS), seat = g.players.findIndex(p => p.id === memberId(uidN));
+        const won = seat >= 0 && g.winners.includes(seat);
+        const pay = won ? Math.round(stake * g.players.length * 0.9) : 0;
+        if (pay) W.addChips(uidN, pay);
+        io.to('user:' + uidN).emit('notice', { text: won ? `Ставка на себя сыграла: +${pay} фишек!` : `Ставка на себя (${stake} фишек) не сыграла — в другой раз!` });
+      }
+      room.selfBets = {};
+      // Марафон: серия партий за одним столом, общий зачёт по сумме очков.
+      if (room.marathon && !room.marathon.counted?.includes(g.startedAt)) {
+        const mr = room.marathon;
+        mr.counted = [...(mr.counted || []), g.startedAt];
+        mr.done++;
+        for (const p of g.players) mr.totals[p.name] = (mr.totals[p.name] || 0) + p.total;
+        const table = Object.entries(mr.totals).sort((a, b) => b[1] - a[1]);
+        const line = table.map(([n, t], i) => `${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${n} — ${t}`).join(', ');
+        const over = mr.done >= mr.games;
+        room.chat.push({ name: '🏁 Марафон', text: over ? `Финиш! ${line}` : `После ${mr.done} из ${mr.games}: ${line}`, at: Date.now() });
+        if (over) for (const uidN of humans(room)) io.to('user:' + uidN).emit('notice', { text: `Марафон окончен! Победитель — ${table[0][0]} (${table[0][1]} очков).` });
+      }
       // Коллекции: золотые карты, путешествие, талисман, праздник.
       g.players.forEach((p, i) => {
         const u = userIdOf(g, i);
@@ -313,6 +350,12 @@ export function createRooms(io) {
         if (uidNum && seat >= 0) {
           const r = soloResult(uidNum, room.mode, g.winners.includes(seat));
           if (r.text) io.to('user:' + uidNum).emit('notice', { text: r.text });
+          if (room.mode.kind === 'weekly') {
+            const w = room.mode;
+            const first = g.winners.includes(seat) && unlocks.add(uidNum, 'weekly:' + w.key);
+            if (first) W.addChips(uidNum, w.prize);
+            io.to('user:' + uidNum).emit('notice', { text: g.winners.includes(seat) ? (first ? `Испытание недели «${w.title}» пройдено! +${w.prize} фишек.` : `Испытание «${w.title}» снова пройдено (награда — раз в неделю).`) : `Испытание «${w.title}» не далось. Попробуйте ещё раз!` });
+          }
           for (const a of r.unlocked) { forgetFlair(uidNum); io.to('user:' + uidNum).emit('unlocked', a); }
         }
       }
@@ -383,7 +426,7 @@ export function createRooms(io) {
 
   const compete = fn => { try { return fn(); } catch (e) { if (e instanceof C.CompeteError) fail(e.message); throw e; } };
 
-  function startSolo(user, mode, name, bots, target, chaos) {
+  function startSolo(user, mode, name, bots, target, chaos, { rnd, house } = {}) {
     if (roomOfUser(user.id)) fail('Сначала выйдите из-за текущего стола или отложите партию');
     const room = {
       id: uid(), name, hostId: memberId(user.id), maxPlayers: bots.length + 1,
@@ -393,10 +436,10 @@ export function createRooms(io) {
     for (const b of bots) room.members.push(newBot(room, b.level ?? personaById(b.persona).level, b.persona));
     rooms.set(room.id, room);
     active.set(user.id, room.id);
-    room.game = E.newGame(room.members, { target, chaos });
+    room.game = E.newGame(room.members, { target, chaos, house, ...(rnd ? { rnd } : {}) });
     room.game.startedAt = Date.now();
     room.replay = [];
-    E.startRound(room.game);
+    E.startRound(room.game, rnd);
     const greeter = room.game.players.findIndex(p => p.bot);
     botSay(room, greeter, 'greet', true);
     afterGameChange(room);
@@ -424,14 +467,15 @@ export function createRooms(io) {
 
   // ---------- действия игроков ----------
   const actions = {
-    createRoom(user, { name, maxPlayers, target, chaos } = {}) {
+    createRoom(user, { name, maxPlayers, target, chaos, house, teams, marathon } = {}) {
       if (roomOfUser(user.id)) fail('Вы уже за столом');
       const room = {
         id: uid(), name: cleanText(name, 24) || `Стол ${user.login}`,
         hostId: memberId(user.id), maxPlayers: Math.min(8, Math.max(2, Number(maxPlayers) || 4)),
         members: [{ id: memberId(user.id), name: user.login, bot: false }],
         game: null, chat: [], created: Date.now(), recorded: false,
-        target: E.TARGETS.includes(Number(target)) ? Number(target) : 1000, chaos: !!chaos, style: styleOf(user.id),
+        target: E.TARGETS.includes(Number(target)) ? Number(target) : 1000, chaos: !!chaos, style: styleOf(user.id), house: E.cleanHouse(house),
+        teams: !!teams, marathon: [3, 5].includes(Number(marathon)) ? { games: Number(marathon), done: 0, totals: {} } : null,
       };
       rooms.set(room.id, room);
       active.set(user.id, room.id);
@@ -524,11 +568,33 @@ export function createRooms(io) {
       return startSolo(user, { kind: 'ladder', level: s.ladder }, `Лестница · ступень ${s.ladder}`, [{ level: s.ladder }], 500, false);
     },
 
+    /** Расклад дня: одна и та же сдача у всех игроков дня, один раунд против Мастера. Одна попытка в день. */
+    playDaily(user) {
+      const { day } = moscow();
+      const was = dailyPlayed(user.id, day);
+      if (was === 'playing') fail('Расклад дня уже начат — продолжите его из «Моих партий»');
+      if (was != null) fail('Сегодняшний расклад вы уже сыграли — новый будет завтра');
+      if (roomOfUser(user.id)) fail('Сначала выйдите из-за текущего стола или отложите партию');
+      dailyStart(user.id, day);
+      return startSolo(user, { kind: 'daily', day }, `Расклад дня · ${day.slice(8)}.${day.slice(5, 7)}`, [{ level: 4 }], 1, false, { rnd: seededRnd(dealSeed(day)) });
+    },
+    /** Испытание недели: особые домашние правила, два бота, до 500. Награда — раз в неделю. */
+    playWeekly(user) {
+      const w = weeklyOf(moscow().day);
+      return startSolo(user, { kind: 'weekly', key: w.key, title: w.title, prize: w.prize }, `Испытание: ${w.title}`, [{ level: 3 }, { level: 3 }], 500, false, { house: w.house });
+    },
+
+    /** Испытание «Победи создателя»: дуэль до 1000 с персонажем-создателем. */
+    playCreator(user) {
+      return startSolo(user, { kind: 'creator' }, 'Испытание: Победи создателя', [{ persona: 'creator' }], 1000, false);
+    },
+
     startGame(user) {
       const room = managed(user);
       if (room.game && !room.game.finished) fail('Игра уже идёт');
       if (room.members.length < 2) fail('Нужно минимум 2 игрока');
-      room.game = E.newGame(room.members, { target: room.target || 1000, chaos: !!room.chaos });
+      if (room.teams && room.members.length !== 4) fail('Командная игра 2×2 — нужно ровно 4 игрока (люди или боты)');
+      room.game = E.newGame(room.members, { target: room.target || 1000, chaos: !!room.chaos, house: room.house || [], teams: !!room.teams });
       room.replay = []; room.replayKey = null;
       room.game.startedAt = Date.now();
       room.recorded = false;
@@ -540,6 +606,7 @@ export function createRooms(io) {
     nextRound(user) {
       const room = mine(user);
       const g = gameOf(room);
+      if (room.mode?.kind === 'daily') fail('Расклад дня — это один раунд. Результат уже в таблице дня');
       if (!g.state?.roundOver) fail('Раунд ещё идёт');
       E.startRound(g);
       afterGameChange(room);
@@ -652,6 +719,22 @@ export function createRooms(io) {
         fail('Друг не в сети и не привязал Telegram: отправьте ему ссылку на стол');
       }
       io.to('user:' + friendId).emit('invite', { from: user.login, roomId: room.id, roomName: room.name });
+    },
+
+    /** Ставка на собственную победу: до начала партии, 10–500 фишек, одна на игрока. */
+    betSelf(user, { stake } = {}) {
+      const room = mine(user);
+      if (room.game && !room.game.finished && (room.game.round > 1 || room.game.state?.turnInfo?.drew)) fail('Ставку на себя можно сделать только до начала партии');
+      const n = Math.floor(Number(stake));
+      if (!(n >= 10 && n <= 500)) fail('Ставка — от 10 до 500 фишек');
+      room.selfBets ||= {};
+      if (room.selfBets[user.id]) fail('Вы уже поставили на себя');
+      if (W.chipsOf(user.id) < n) fail('Не хватает фишек');
+      W.addChips(user.id, -n);
+      room.selfBets[user.id] = n;
+      room.chat.push({ name: '🎲', text: `${user.login} ставит ${n} фишек на свою победу`, at: Date.now() });
+      push(room);
+      return { chips: W.chipsOf(user.id) };
     },
 
     chat(user, { text } = {}) {

@@ -206,9 +206,9 @@ test('достижения: реестр и прогон партии ботов
   process.env.DATA_DIR = (await import('node:fs')).mkdtempSync(path.join(os.tmpdir(), '1000play-test-'));
   const { ACHIEVEMENTS, processEvents } = await import('../server/achievements.js');
   const { users, unlocks, stats } = await import('../server/db.js');
-  assert.equal(ACHIEVEMENTS.length, 183);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 183);
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 183);
+  assert.equal(ACHIEVEMENTS.length, 184);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 184);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.name)).size, 184);
   const u = users.create('Тестер', 'x');
   const g = E.newGame([{ id: 'u', name: 'U' }, { id: 'b', name: 'B', bot: true }]);
   while (!g.finished) {
@@ -773,4 +773,25 @@ test('золотые карты: игроков − 1 в колоде, не на
   assert.equal(st.gold.length, 0);
   assert.equal(st.goldTaken.length, 1);
   assert.ok(g.events.some(e => e.type === 'goldDraw'));
+});
+
+test('домашние правила: действуют всю партию, конфликтующие отбрасываются', () => {
+  assert.deepEqual(E.cleanHouse(['nobridge', 'freebridge', 'double', 'xxx', 'open50']), ['nobridge', 'open50']);
+  const g = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { house: ['open50', 'nobridge'] });
+  E.startRound(g);
+  assert.equal(E.openMin(g), 50);
+  assert.equal(E.canBridge(g, 0), false);
+  assert.equal(E.view(g, 0).house.length, 2);
+});
+
+test('командная игра 2×2: партнёры через место, победа команды по сумме', () => {
+  assert.throws(() => E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { teams: true }), /ровно 4/);
+  const g = E.newGame(['a', 'b', 'c', 'd'].map(id => ({ id, name: id })), { teams: true, target: 500 });
+  assert.deepEqual(g.teams, [[0, 2], [1, 3]]);
+  E.startRound(g);
+  g.players[0].total = 400; g.players[2].total = 380; g.players[1].total = 499; g.players[3].total = 0;
+  assert.equal(E.teamTarget(g), 750);
+  assert.equal(E.teamTotal(g, 0), 780);
+  const v = E.view(g, 0);
+  assert.equal(v.teams[0].total, 780);
 });
