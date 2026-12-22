@@ -48,7 +48,12 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     return r;
   }
 
-  const draw = () => act('draw').then(r => r.ok && play('card'));
+  // Отклик сразу, не дожидаясь сервера (из далёких стран ответ идёт ~0,2–0,3 с): звук и движение — мгновенно.
+  const draw = () => {
+    play('card');
+    $('deck').classList.add('pending');
+    return act('draw').finally(() => $('deck').classList.remove('pending'));
+  };
   const takeBridge = index => act('takeBridge', { index }).then(r => r.ok && play('deal'));
 
   async function discard(id) {
@@ -58,8 +63,12 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       removeFromStaging([id]);
       if (ui.staging.length && readyToMeld() && !(await submitStaging())) return;
     }
+    play('card');
+    const el = document.querySelector(`#hand .card[data-id="${CSS.escape(id)}"]`);
+    el?.classList.add('leaving');
     const r = await act('discard', { cardId: id });
-    if (r.ok) { ui.selected.delete(id); play('card'); }
+    if (r.ok) ui.selected.delete(id);
+    else el?.classList.remove('leaving');
   }
 
   /** Черновики готовы стать публичными: все допустимы и (если ещё не открыт) набирают на открытие. */

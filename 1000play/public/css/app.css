@@ -945,3 +945,7 @@ details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } de
   .me-head .status { flex: 1 1 100%; text-align: left; } /* подсказка хода — своей строкой, кнопки ниже */
   .me-head .hand-tools { margin-left: 0; width: 100%; justify-content: flex-end; }
 }
+
+/* Мгновенный отклик до ответа сервера */
+.hand .card.leaving { transform: translateY(-40px) scale(.92); opacity: .35; transition: transform .18s var(--ease), opacity .18s; pointer-events: none; }
+#deck.pending { transform: translateY(-6px) scale(.97); transition: transform .12s var(--ease); }
