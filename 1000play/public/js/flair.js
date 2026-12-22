@@ -37,7 +37,7 @@ export function showcaseHtml(f) {
 }
 
 /** Заглушка, пока зверь не нарисован: эмодзи на цветном круге (Пума — чёрная, Клаус — золотистый). */
-const PET_EMOJI = { puma: ['🐕', '#2b2b2b'], klaus: ['🦮', '#c8902e'], fox: ['🦊', '#1e6b4a'], bear: ['🐻', '#6b1e1e'], cat: ['🐱', '#1f3f8f'], owl: ['🦉', '#1b2a4a'], panda: ['🐼', '#1e6b4a'], hedgehog: ['🦔', '#8a6a1e'] };
+const PET_EMOJI = { puma: ['🐕', '#2b2b2b'], klaus: ['🦮', '#c8902e'], snake: ['🐍', '#1e6b4a'], fox: ['🦊', '#1e6b4a'], bear: ['🐻', '#6b1e1e'], cat: ['🐱', '#1f3f8f'], owl: ['🦉', '#1b2a4a'], panda: ['🐼', '#1e6b4a'], hedgehog: ['🦔', '#8a6a1e'] };
 export const petFallback = id => {
   const [e, bg] = PET_EMOJI[id] || ['🐾', '#333'];
   return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${bg}"/><text x="50" y="66" font-size="58" text-anchor="middle">${e}</text></svg>`);

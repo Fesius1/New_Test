@@ -306,6 +306,21 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     spot.classList.add('on');
   }
 
+  /** Сколько места реально есть под мост: ширина обёртки без отступов и без панелей игроков, которые на неё налезают. */
+  function bridgeRoom(wrap) {
+    const cs = getComputedStyle(wrap);
+    const r = wrap.getBoundingClientRect();
+    let left = r.left + parseFloat(cs.paddingLeft), right = r.right - parseFloat(cs.paddingRight);
+    const mid = (r.left + r.right) / 2;
+    for (const el of document.querySelectorAll('#scrGame .seat, #scrGame .me-head, #scrGame .deck-wrap, #closedPile')) {
+      const q = el.getBoundingClientRect();
+      if (!q.width || q.bottom <= r.top + 4 || q.top >= r.bottom - 4 || q.right <= left || q.left >= right) continue;
+      if (q.left <= left + 2 && q.right >= right - 2) continue; // целиком сверху/снизу — не мешает по ширине
+      if ((q.left + q.right) / 2 < mid) left = Math.max(left, q.right + 6); else right = Math.min(right, q.left - 6);
+    }
+    return Math.max(0, right - left);
+  }
+
   function renderCenter() {
     const s = st();
     const deck = $('deck');
@@ -325,8 +340,8 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     box.replaceChildren();
     const cw = parseFloat(getComputedStyle(box).getPropertyValue('--bw')) || 60;
     const step = cw * 0.62;
-    const width = box.parentElement.clientWidth - 8;
-    const cols = Math.max(3, Math.floor((width - cw) / step) + 1);
+    const width = bridgeRoom(box.parentElement) - Math.ceil(cw * 0.15); // запас, чтобы последняя карта ряда не уходила под панели
+    const cols = Math.max(2, Math.floor((width - cw) / step) + 1);
     box.style.setProperty('--cols', cols);
     const canTake = myTurn() && s.canBridge && (s.phase === 'draw' || s.bridgeAgain);
     box.classList.toggle('can', canTake);
@@ -716,6 +731,14 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     discard([...ui.selected][0]);
   });
   let resizeFrame = 0;
+  let lastWrapW = 0;
+  if (window.ResizeObserver) new ResizeObserver(([e]) => {
+    const w = Math.round(e.contentRect.width);
+    if (Math.abs(w - lastWrapW) < 4) return;
+    lastWrapW = w;
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(render);
+  }).observe($('bridge').parentElement);
   window.addEventListener('resize', () => {
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(render);

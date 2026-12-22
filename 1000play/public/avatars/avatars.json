@@ -118,5 +118,13 @@
  {
   "id": "wolf",
   "file": "wolf.webp"
+ },
+ {
+  "id": "klaus",
+  "file": "klaus.webp"
+ },
+ {
+  "id": "puma",
+  "file": "puma.webp"
  }
 ]

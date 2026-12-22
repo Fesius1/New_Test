@@ -130,7 +130,7 @@ const PROGRESS = {
 /** Как открыть закрытый стол, рубашку или аватарку: условие и, где можно, сколько уже сделано. */
 function howToUnlock(item) {
   const p = app.profile;
-  if (item.mascot) return `<b>${esc(item.name)}</b> — рубашка талисмана. Откроется, когда ваш талисман «${esc({ fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус' }[item.mascot] || item.mascot)}» дорастёт до 30-го уровня.`;
+  if (item.mascot) return `<b>${esc(item.name)}</b> — рубашка талисмана. Откроется, когда ваш талисман «${esc({ fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей' }[item.mascot] || item.mascot)}» дорастёт до 30-го уровня.`;
   if (item.region) return `<b>${esc(item.name)}</b> — региональная рубашка. Откроется сама, когда вы зайдёте в игру из этой страны${item.region === '*' ? ' (любой, кроме вашей обычной)' : ''}.`;
   const a = p.achievements.find(x => x.id === item.achievement);
   if (!a) return 'Пока не открыто.';
@@ -327,7 +327,7 @@ const modals = {
     const r = await api('/api/player/' + encodeURIComponent(login));
     if (!r.ok) return toast(r.error || 'Профиль не открылся');
     const p = r.player, s = p.stats, f = p.flair;
-    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус' };
+    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей' };
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
     const hours = Math.round(s.play_seconds / 3600);
     openModal(`${playerCardHtml(p.login, f)}
@@ -458,7 +458,7 @@ const modals = {
   },
 
   petLevels(m) {
-    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус' };
+    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей' };
     const cells = Array.from({ length: MS.MAX_LEVEL }, (_, i) => {
       const L = i + 1;
       const st = MS.stageOf(L), tier = MS.tierOf(L);
@@ -886,7 +886,7 @@ async function renderCollect() {
   if (!box) return;
   const c = await api('/api/collect');
   if (!c.ok) return;
-  const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус' };
+  const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей' };
   const m = c.mascot;
   const owned = Object.keys(c.album).length;
   const t = c.travel;
