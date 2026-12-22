@@ -420,15 +420,11 @@ export function createRooms(io) {
 
   // ---------- подснять колоду перед сдачей ----------
   const CUT_WAIT = 30e3;
-  /** Кто подснимает: живой игрок справа от следующего сдающего (это сдававший прошлый раунд); бот — ближайший живой. */
-  function cutterSeat(g) {
+  /** Кто подснимает: тот, кто сдаёт следующий раунд (следующий по кругу после прошлого сдающего). */
+  function nextDealer(g) {
     const n = g.players.length;
-    for (let k = 0; k < n; k++) {
-      const i = ((g.dealer - k) % n + n) % n;
-      const p = g.players[i];
-      if (p && !p.bot && !p.out) return i;
-    }
-    return -1;
+    for (let k = 1; k <= n; k++) { const i = (g.dealer + k) % n; if (!g.players[i].out) return i; }
+    return g.dealer;
   }
   function doCut(room, n) {
     const g = room.game;
@@ -698,10 +694,10 @@ export function createRooms(io) {
       if (room.mode?.kind === 'daily') fail('Расклад дня — это один раунд. Результат уже в таблице дня');
       if (!g.state?.roundOver) fail('Раунд ещё идёт');
       if (room.cut) return; // уже ждём, пока подснимут колоду
-      const seat = cutterSeat(g);
-      if (seat < 0) { E.startRound(g); afterGameChange(room); push(room); return; }
-      // Перед сдачей живой игрок подснимает колоду (колесо фортуны 1–107). Не крутит 30 секунд — подснимаем за него.
+      // Колоду тасует сервер, подснимает сдающий: человек крутит колесо фортуны (1–107), бот подснимает сразу.
+      const seat = nextDealer(g);
       room.cut = { seat, until: Date.now() + CUT_WAIT };
+      if (g.players[seat].bot) { doCut(room); return; }
       push(room);
     },
 
