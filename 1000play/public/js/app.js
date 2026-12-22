@@ -80,6 +80,16 @@ const emit = (event, payload = {}) => new Promise(resolve => {
 });
 
 // ---------- профиль и оформление ----------
+/** Крупный режим и атмосфера стола (снег, дождь, камин). «По сезону»: зимой (дек.–фев.) снег, иначе без эффектов. */
+function applyLook(s = {}) {
+  document.documentElement.classList.toggle('big', !!s.bigMode);
+  let kind = s.ambience || 'auto';
+  if (kind === 'auto') kind = [11, 0, 1].includes(new Date().getMonth()) ? 'snow' : 'none';
+  let el = $('ambience');
+  if (!el) { el = document.createElement('div'); el.id = 'ambience'; el.setAttribute('aria-hidden', 'true'); $('scrGame').prepend(el); }
+  el.className = 'amb-' + kind;
+}
+
 function setProfile(p) {
   app.profile = p;
   setCatalog({ decks: p.decks, backs: p.backs, tables: p.tables });
@@ -95,6 +105,7 @@ function setProfile(p) {
   renderDaily(p.calendar);
   app.art = p.art;
   setArt(p.art);
+  applyLook(p.settings);
   $('btnHint').classList.toggle('hidden', p.hints === false);
   renderEvent(p.event);
   $('quickLevel').innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === (Number(localStorage.getItem('botLevel')) || 3) ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
@@ -183,6 +194,7 @@ async function saveSettings(patch) {
   app.profile.settings = r.settings;
   app.styleKey = null;
   if (app.room) applyRoomStyle(app.room); else applySettings(r.settings);
+  applyLook(r.settings);
   setSound(r.settings.sound);
   setSoundPack(r.settings.soundPack);
   setEffect(r.settings.effect);
@@ -240,6 +252,7 @@ const modals = {
         <div><b>${s.round_wins ?? 0}</b>раундов закрыто</div><div><b>${s.kantrame ?? 0}</b>кантраме</div>
         <div><b>${s.points ?? 0}</b>очков всего</div><div><b>${s.best_game ?? '—'}</b>лучшая партия</div>
       </div>
+      <div id="chartsBox" class="charts"></div>
       <div id="competeBox" class="compete"></div>
       <div id="collectBox" class="collect"></div>
       <div class="row wrap" style="margin:.2rem 0 1rem"><button id="btnYear">Итоги ${new Date().getFullYear()} года</button></div>
@@ -251,6 +264,7 @@ const modals = {
     $('btnYear').onclick = () => modals.year(new Date().getFullYear());
     renderCompete();
     renderCollect();
+    api('/api/charts').then(r => r.ok && renderCharts($('chartsBox'), r.charts));
     api('/api/h2h').then(r => {
       const list = (r.opponents || []).slice(0, 10);
       $('h2hList').innerHTML = list.length ? list.map(o => `<div class="h2h-row"><span class="grow">${esc(o.login)}</span><b class="score">${o.wins} : ${o.losses}</b><span class="small muted">${o.games} ${plural(o.games, 'партия', 'партии', 'партий')}</span></div>`).join('')
@@ -492,6 +506,11 @@ const modals = {
         <button id="soundTry" class="ghost">Послушать</button></div>
       <h3 style="margin-top:1rem">Анимация побед</h3>
       <div id="fxList" class="row wrap"></div>
+      <h3 style="margin-top:1rem">Удобство</h3>
+      <label class="row"><input type="checkbox" id="bigMode" ${p.settings.bigMode ? 'checked' : ''}> Крупный режим — большие карты, кнопки и текст</label>
+      <label class="row"><input type="checkbox" id="gestures" ${p.settings.gestures !== false ? 'checked' : ''}> Жесты: смахнуть карту вверх — в мост, двойной тап — в комбинацию</label>
+      <label class="row">Атмосфера за столом
+        <select id="ambience">${[['auto', 'По сезону (зимой снег)'], ['none', 'Без эффектов'], ['snow', 'Снег'], ['rain', 'Дождь за окном'], ['fire', 'Отблески камина']].map(([v, t]) => `<option value="${v}" ${(p.settings.ambience || 'auto') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Готово</button></div>`);
     const deckList = $('deckList');
     for (const d of p.decks) {
@@ -536,6 +555,9 @@ const modals = {
       backList.appendChild(item);
     }
     $('soundToggle').onchange = e => saveSettings({ sound: e.target.checked });
+    $('bigMode').onchange = e => saveSettings({ bigMode: e.target.checked });
+    $('gestures').onchange = e => saveSettings({ gestures: e.target.checked });
+    $('ambience').onchange = e => saveSettings({ ambience: e.target.value });
     if ($('ownStyle')) $('ownStyle').onchange = async e => { await saveSettings({ ownStyle: e.target.checked }); applyRoomStyle(app.room); if (app.room?.game) table.update(app.room); };
     $('soundPack').onchange = e => saveSettings({ soundPack: e.target.value }).then(() => play('win'));
     $('soundTry').onclick = () => play('win');
@@ -701,6 +723,38 @@ $('btnPause').onclick = async () => (await ask('Отложить партию? �
 
 // ---------- награда дня и рекорды дня ----------
 /** Профиль: талисман, путешествие, альбом золотых карт. */
+/** Графики профиля: партии и победы по месяцам, очки последних партий. Простой SVG, без библиотек. */
+function renderCharts(box, c) {
+  if (!box || !c) return;
+  const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const m = c.months.slice(-12);
+  if (!m.length) { box.innerHTML = ''; return; }
+  const W = 560, H = 150, pad = 22, bw = Math.min(34, (W - pad * 2) / m.length - 8);
+  const max = Math.max(...m.map(x => x.games), 1);
+  const bars = m.map((x, i) => {
+    const xPos = pad + i * ((W - pad * 2) / m.length) + 4;
+    const hg = (x.games / max) * (H - 40), hw = (x.wins / max) * (H - 40);
+    const rate = Math.round((100 * x.wins) / x.games);
+    return `<g><title>${MONTHS[Number(x.month.slice(5)) - 1]} ${x.month.slice(0, 4)}: ${x.games} партий, ${x.wins} побед (${rate} %)</title>
+      <rect x="${xPos}" y="${H - 20 - hg}" width="${bw}" height="${hg}" rx="3" class="ch-games"/>
+      <rect x="${xPos}" y="${H - 20 - hw}" width="${bw}" height="${hw}" rx="3" class="ch-wins"/>
+      <text x="${xPos + bw / 2}" y="${H - 6}" class="ch-lbl">${MONTHS[Number(x.month.slice(5)) - 1]}</text>
+      <text x="${xPos + bw / 2}" y="${H - 24 - hg}" class="ch-val">${rate}%</text></g>`;
+  }).join('');
+  const L = c.last, lmax = Math.max(...L.map(x => x.total), 1000), lmin = Math.min(...L.map(x => x.total), 0);
+  const px = i => pad + (i * (W - pad * 2)) / Math.max(1, L.length - 1), py = v => 10 + ((lmax - v) / (lmax - lmin || 1)) * (H - 40);
+  const line = L.map((x, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)} ${py(x.total).toFixed(1)}`).join(' ');
+  const dots = L.map((x, i) => `<circle cx="${px(i).toFixed(1)}" cy="${py(x.total).toFixed(1)}" r="${x.won ? 4 : 2.5}" class="${x.won ? 'ch-win' : 'ch-dot'}"><title>${new Date(x.at).toLocaleDateString('ru-RU')}: ${x.total} очков${x.won ? ', победа' : ''}</title></circle>`).join('');
+  box.innerHTML = `<h3>Статистика по месяцам</h3>
+    <svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Партии и победы по месяцам">${bars}</svg>
+    <p class="small muted"><i class="lg lg-games"></i> партии · <i class="lg lg-wins"></i> победы · над столбцом — доля побед</p>
+    ${L.length > 1 ? `<h3>Очки в последних ${L.length} партиях</h3>
+    <svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Очки в последних партиях">
+      <line x1="${pad}" x2="${W - pad}" y1="${py(1000)}" y2="${py(1000)}" class="ch-goal"/><text x="${W - pad}" y="${py(1000) - 4}" class="ch-lbl" text-anchor="end">1000</text>
+      <path d="${line}" class="ch-line"/>${dots}</svg>
+    <p class="small muted">крупная точка — победа</p>` : ''}`;
+}
+
 async function renderCollect() {
   const box = $('collectBox');
   if (!box) return;
@@ -1037,7 +1091,7 @@ $('chatForm').onsubmit = async e => {
 };
 
 // ---------- игра ----------
-const table = createTable({ emit, toast, openModal, levels: () => app.profile?.botLevels || [], album: () => app.profile?.album || {} });
+const table = createTable({ emit, toast, openModal, levels: () => app.profile?.botLevels || [], album: () => app.profile?.album || {}, gestures: () => app.profile?.settings?.gestures !== false });
 
 const LEFT_MESSAGES = {
   paused: 'Партия отложена — продолжить можно из «Моих партий»',

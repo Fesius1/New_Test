@@ -766,3 +766,42 @@ body.snow::after { content: ''; position: fixed; inset: 0; pointer-events: none;
 .tg-create .row { gap: .5rem; }
 .tg-create input { flex: 1; min-width: 0; }
 #forgotRow { margin-top: .2rem; }
+
+/* ---------- Крупный режим: всё крупнее для тех, кому мелко ---------- */
+html.big { font-size: 118%; }
+html.big :root, html.big { --cw-hand: clamp(84px, 9.2vw, 150px); --cw-meld: clamp(60px, 5.6vw, 96px); }
+html.big button, html.big select, html.big input { font-size: 1.05rem; padding: .7rem 1rem; }
+html.big .hand-tools button { padding: .5rem .8rem; font-size: 1rem; }
+html.big .seat-score { font-size: 1.5rem; }
+html.big .status { font-size: 1.1rem; }
+@media (max-width: 600px) { html.big { --cw-hand: clamp(78px, 22vw, 110px); } }
+
+/* ---------- Атмосфера стола: снег, дождь за окном, отблески камина ---------- */
+#ambience { position: absolute; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+.amb-snow { background-image:
+    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, .95) 0 2.5px, transparent 3.5px), radial-gradient(circle at 70% 10%, rgba(255, 255, 255, .85) 0 3.5px, transparent 4.5px),
+    radial-gradient(circle at 40% 80%, rgba(255, 255, 255, .8) 0 2px, transparent 3px), radial-gradient(circle at 85% 55%, rgba(255, 255, 255, .9) 0 3px, transparent 4px),
+    radial-gradient(circle at 10% 65%, rgba(255, 255, 255, .75) 0 1.8px, transparent 2.8px), radial-gradient(circle at 55% 45%, rgba(255, 255, 255, .7) 0 2.4px, transparent 3.4px);
+  background-size: 320px 320px, 420px 420px, 380px 380px, 460px 460px, 300px 300px, 500px 500px; animation: amb-snow 22s linear infinite; opacity: .75; }
+@keyframes amb-snow { to { background-position: 40px 320px, -60px 420px, 30px 380px, -40px 460px, 20px 300px, -30px 500px; } }
+.amb-rain { background-image: repeating-linear-gradient(105deg, transparent 0 18px, rgba(200, 225, 255, .10) 18px 19px, transparent 19px 46px);
+  background-size: 200% 200%; animation: amb-rain .7s linear infinite; opacity: .7; }
+.amb-rain::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(20, 35, 55, .25), transparent 40%); }
+@keyframes amb-rain { to { background-position: -46px 120px; } }
+.amb-fire { background: radial-gradient(ellipse 60% 45% at 0% 100%, rgba(255, 140, 40, .22), transparent 70%), radial-gradient(ellipse 45% 35% at 100% 100%, rgba(255, 110, 30, .14), transparent 70%);
+  animation: amb-fire 2.8s ease-in-out infinite alternate; }
+@keyframes amb-fire { 0% { opacity: .65; } 35% { opacity: 1; } 60% { opacity: .75; } 100% { opacity: .95; } }
+@media (prefers-reduced-motion: reduce) { #ambience { animation: none !important; } }
+/* Графики в профиле */
+.charts h3 { margin-top: 1rem; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .ch-games { fill: rgba(240, 214, 138, .22); }
+.chart .ch-wins { fill: #d8b45a; }
+.chart .ch-lbl { fill: var(--muted, #b8b09a); font-size: 10px; text-anchor: middle; }
+.chart .ch-val { fill: #f0d68a; font-size: 9.5px; text-anchor: middle; }
+.chart .ch-line { fill: none; stroke: #d8b45a; stroke-width: 2; }
+.chart .ch-dot { fill: #b8b09a; }
+.chart .ch-win { fill: #f0d68a; stroke: #6b4c0f; stroke-width: 1; }
+.chart .ch-goal { stroke: rgba(240, 214, 138, .35); stroke-dasharray: 4 4; }
+.lg { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
+.lg-games { background: rgba(240, 214, 138, .35); } .lg-wins { background: #d8b45a; }

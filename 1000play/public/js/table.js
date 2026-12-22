@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id);
 /** Ключ карты в альбоме золотых карт: «S1» … «C13», джокеры «JB»/«JR». */
 export const albumKey = c => (c.joker ? (c.color === 'red' ? 'JR' : 'JB') : c.suit + c.rank);
 
-export function createTable({ emit, toast, openModal, levels, album = () => ({}) }) {
+export function createTable({ emit, toast, openModal, levels, album = () => ({}), gestures = () => true }) {
   /** Золотая карта этой раздачи: взята из колоды, светится везде — в руке, на мосту и в выкладках. */
   const isGold = c => (st()?.goldTaken || []).includes(c.id);
   const ui = {
@@ -102,7 +102,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
 
   function startPress(e, ids, source) {
     if (e.button > 0) return;
-    drag = { ids, source, x: e.clientX, y: e.clientY, active: false, ghost: null, target: null, el: e.currentTarget };
+    drag = { ids, source, x: e.clientX, y: e.clientY, t0: Date.now(), active: false, ghost: null, target: null, el: e.currentTarget };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
 
@@ -144,13 +144,24 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     document.querySelectorAll('.dragging').forEach(n => n.classList.remove('dragging'));
     if (!d.active) return onTap(d);
     const t = dropTargetAt(e.clientX, e.clientY);
+    // Жест: быстро смахнуть одну карту вверх — сбросить её в мост.
+    const flick = gestures() && d.source === 'hand' && d.ids.length === 1 && d.y - e.clientY > 70 && Date.now() - d.t0 < 450;
+    if (flick && (!t || t.kind === 'hand') && myTurn() && st().phase === 'play') return discard(d.ids[0]);
     if (t) onDrop(d, t);
     else render();
   }
+  let lastTap = { id: null, t: 0 };
 
   function onTap(d) {
     const [id] = d.ids;
     if (d.source === 'stage') { removeFromStaging([id]); render(); return; }
+    // Жест: двойной тап по карте — выбранные карты (вместе с этой) уходят в новую комбинацию.
+    if (gestures() && d.source === 'hand' && lastTap.id === id && Date.now() - lastTap.t < 380) {
+      lastTap = { id: null, t: 0 };
+      ui.selected.add(id);
+      return stage([...ui.selected], null);
+    }
+    lastTap = { id, t: Date.now() };
     if (ui.selected.has(id)) ui.selected.delete(id); else ui.selected.add(id);
     render();
   }
@@ -456,6 +467,20 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     }
   }
 
+  /** Раздача: карты прилетают к игроку из колоды одна за другой. */
+  function animateDeal(box) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const from = $('deck')?.getBoundingClientRect();
+    if (!from) return;
+    [...box.children].forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      el.animate([
+        { transform: `translate(${from.left - r.left}px, ${from.top - r.top}px) rotate(-12deg) scale(.7)`, opacity: 0 },
+        { transform: 'translate(0, 0) rotate(0) scale(1)', opacity: 1 },
+      ], { duration: 420, delay: i * 55, easing: 'cubic-bezier(.2, .8, .25, 1)', fill: 'backwards' });
+    });
+  }
+
   /** Рука помещается в ширину экрана целиком: нахлёст карт считается из ширины, без прокрутки вбок. */
   function fitHand() {
     const box = $('hand');
@@ -486,6 +511,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       box.appendChild(el);
     }
     fitHand();
+    if (ui.dealAnim) { ui.dealAnim = false; animateDeal(box); }
     const sel = [...ui.selected];
     const canPlay = myTurn() && st().phase === 'play';
     $('btnNewGroup').disabled = sel.length === 0;
@@ -629,7 +655,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       if (s) {
         const turnKey = `${ui.g.round}:${s.turn}:${s.roundOver}`;
         const ids = new Set(myHand().map(c => c.id));
-        if (prevRound !== ui.g.round) { ui.staging = []; ui.selected.clear(); ui.newIds = new Set(); play('deal'); }
+        if (prevRound !== ui.g.round) { ui.staging = []; ui.selected.clear(); ui.newIds = new Set(); play('deal'); ui.dealAnim = true; }
         else {
           if (prevTurn !== turnKey && myTurn()) play('turn');
           const added = [...ids].filter(id => !ui.lastHandIds?.has(id));

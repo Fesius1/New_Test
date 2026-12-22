@@ -132,3 +132,18 @@ export function yearSummary(userId, year) {
     busiestMonth: rows.length ? months.indexOf(Math.max(...months)) : null,
   };
 }
+
+/** Данные для графиков профиля: по месяцам за последний год и очки последних 30 партий. */
+const qCharts = db.prepare('SELECT finished_at, won, total, kantrame, best_round FROM user_games WHERE user_id = ? AND finished_at >= ? ORDER BY finished_at');
+export function chartsOf(userId) {
+  const rows = qCharts.all(userId, Date.now() - 365 * 864e5);
+  const months = new Map();
+  for (const r of rows) {
+    const d = new Date(r.finished_at);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const m = months.get(key) || { month: key, games: 0, wins: 0, kantrame: 0 };
+    m.games++; m.wins += r.won ? 1 : 0; m.kantrame += r.kantrame;
+    months.set(key, m);
+  }
+  return { months: [...months.values()], last: rows.slice(-30).map(r => ({ at: r.finished_at, total: r.total, won: !!r.won, best: r.best_round })) };
+}

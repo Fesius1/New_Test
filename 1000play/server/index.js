@@ -17,7 +17,7 @@ import { calendar, claim, records } from './daily.js';
 import * as C from './compete.js';
 import { chipsOf, reactionsOf } from './watch.js';
 import * as K from './collect.js';
-import { myGames as gameHistory, replayFor, headToHead, yearSummary } from './history.js';
+import { myGames as gameHistory, replayFor, headToHead, yearSummary, chartsOf } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
 import { BOT_LEVELS } from './bot/index.js';
 import { verifyInitData, startBot, sendTelegram } from './telegram.js';
@@ -242,8 +242,14 @@ app.post('/api/settings', api(async req => {
   const user = needUser(req);
   const p = profile(user);
   const s = { ...p.settings };
-  const { deck, back, table, sound, showcase, subtitle, soundPack, effect, wreath, ownStyle } = req.body || {};
+  const { deck, back, table, sound, showcase, subtitle, soundPack, effect, wreath, ownStyle, bigMode, ambience, gestures } = req.body || {};
   if (ownStyle !== undefined) s.ownStyle = !!ownStyle;
+  if (bigMode !== undefined) s.bigMode = !!bigMode;
+  if (gestures !== undefined) s.gestures = !!gestures;
+  if (ambience !== undefined) {
+    if (!['auto', 'none', 'snow', 'rain', 'fire'].includes(ambience)) throw new auth.AuthError('Нет такой атмосферы');
+    s.ambience = ambience;
+  }
   if (deck !== undefined) {
     if (!DECKS.includes(deck)) throw new auth.AuthError('Нет такой колоды');
     s.deck = deck;
@@ -331,6 +337,8 @@ app.post('/api/puzzle', api(async req => {
   try { return { puzzle: K.answerPuzzle(user.id, String(req.body?.card ?? '')) }; } catch (e) { throw new auth.AuthError(e.message); }
 }));
 app.get('/api/history', api(async req => ({ games: gameHistory(needUser(req).id, 30) })));
+// Графики статистики: партии и победы по месяцам (за год), очки последних 30 партий.
+app.get('/api/charts', api(async req => ({ charts: chartsOf(needUser(req).id) })));
 app.get('/api/h2h', api(async req => ({ opponents: headToHead(needUser(req).id) })));
 // Профиль другого игрока: карточка, статистика, медали, талисманы и личный счёт против вас.
 app.get('/api/player/:login', api(async req => {
