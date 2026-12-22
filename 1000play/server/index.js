@@ -55,6 +55,8 @@ const jsonSmall = express.json({ limit: '20kb' }), jsonPhoto = express.json({ li
 app.use((req, res, next) => (req.path === '/api/avatar/photo' ? jsonPhoto : jsonSmall)(req, res, next));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  // Браузер запоминает: этот сайт — только по HTTPS (год), подменить на http по дороге нельзя.
+  if (req.secure || req.get('x-forwarded-proto') === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   res.setHeader('Referrer-Policy', 'same-origin');
   // Встраивание разрешено только веб-версиям Telegram (Mini App открывается там во фрейме).
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://telegram.org; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'self' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org");
