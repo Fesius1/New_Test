@@ -213,7 +213,8 @@ button.danger { color: var(--danger); }
 
 /* Моё место */
 .me {
-  position: relative; z-index: 1; flex: 1 0 auto; display: flex; flex-direction: column; gap: .35rem;
+  /* Своя зона прижата к низу экрана; свободное место — посередине, между столом и ею. */
+  position: relative; z-index: 1; flex: 0 0 auto; margin-top: auto; display: flex; flex-direction: column; gap: .35rem;
   padding: .55rem .9rem calc(.6rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--brass-line); background: linear-gradient(rgba(3, 14, 9, .25), rgba(3, 14, 9, .6));
   transition: border-color .5s var(--ease);
@@ -884,7 +885,7 @@ details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } de
 .me { gap: .25rem; padding-top: .4rem; }
 .me-head .hand-tools { margin-left: auto; }
 .me-head .status { flex: 1 1 auto; text-align: right; }
-.me-table { display: flex; gap: .7rem 1rem; flex-wrap: wrap; align-items: flex-end; min-height: 0; max-height: calc(var(--cw-meld) * var(--card-aspect, 1.452) * 1.5 + 1.6rem); overflow-y: auto; }
+.me-table { display: flex; gap: .7rem 1rem; flex-wrap: wrap; align-items: flex-end; min-height: 0; } /* без ограничения высоты: все свои выкладки, черновики и кнопки видны всегда */
 .me-table:has(> .my-melds.empty):has(> .staging:empty) { display: none; }
 .me-table .my-melds { max-height: none; padding-top: .7rem; flex: 0 1 auto; }
 .me-table .staging { flex: 0 1 auto; }
@@ -897,7 +898,7 @@ details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } de
   .me-head .status { order: 2; flex: 1 1 0; min-width: 0; text-align: left; font-size: .8rem; line-height: 1.2; }
   .me-head .hand-tools { order: 3; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; gap: .2rem; }
   .me-head .hand-tools button { padding: .25rem .45rem; font-size: .78rem; white-space: nowrap; }
-  .me-table { --cw-meld: 34px; max-height: calc(34px * 1.452 * 1.4 + 1.4rem); }
+  .me-table { --cw-meld: 34px; }
   .seats-top .seat { min-height: 4.2rem; }
 }
 
@@ -925,3 +926,22 @@ details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } de
 .cut-num { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 1.9rem; color: #fff4d6; font-variant-numeric: tabular-nums; }
 .cut-num.done { color: var(--brass); text-shadow: 0 0 14px rgba(240, 196, 92, .7); }
 .cut-actions { justify-content: center; gap: .8rem; flex-wrap: wrap; }
+
+/* Своя зона всегда видна целиком (выкладки, черновики, кнопки, рука); не хватает места — сжимается и прокручивается стол с мостом. */
+.arena { overflow-y: auto; overscroll-behavior: contain; }
+.me { flex-shrink: 0; }
+@media (max-width: 600px) {
+  #myInfo .subtitle, #myInfo .showcase { display: none; }
+  #myInfo .acard-m { --w: 28px; }
+  #myInfo .player-m .pet-s { width: 30px; height: 30px; }
+  .me-head { gap: .2rem .5rem; }
+  .me .status { font-size: .82rem; line-height: 1.2; }
+  .stage-actions .muted:last-child { display: none; } /* длинная подсказка про черновики — только на больших экранах */
+  .stage-actions button { padding: .3rem .6rem; font-size: .82rem; }
+  .stage-group { padding: .25rem; }
+  .stage-group .row { font-size: .78rem; }
+}
+@media (max-width: 600px) {
+  .me-head .status { flex: 1 1 100%; text-align: left; } /* подсказка хода — своей строкой, кнопки ниже */
+  .me-head .hand-tools { margin-left: 0; width: 100%; justify-content: flex-end; }
+}
