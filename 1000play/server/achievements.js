@@ -221,10 +221,12 @@ export const ACHIEVEMENTS = [
 
 const BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 
+// Форматтер создаётся один раз: его создание дорогое, а moscow() зовётся на каждом ходу.
+const MSK = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short',
+});
 export const moscow = (date = new Date()) => {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short',
-  }).formatToParts(date).map(p => [p.type, p.value]));
+  const parts = Object.fromEntries(MSK.formatToParts(date).map(p => [p.type, p.value]));
   return {
     day: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour),
     month: Number(parts.month), date: Number(parts.day), weekend: parts.weekday === 'Sat' || parts.weekday === 'Sun',

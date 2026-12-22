@@ -1,7 +1,7 @@
 // Столы: лобби, рассадка, боты, игровые действия, панель God Eye.
 import crypto from 'node:crypto';
 import * as E from './engine.js';
-import { botStep, BOT_LEVELS, DEFAULT_LEVEL, discardScores } from './bot/index.js';
+import { botStep, BOT_LEVELS, DEFAULT_LEVEL, coachCheck } from './bot/index.js';
 import { processEvents, ACHIEVEMENTS } from './achievements.js';
 const ACH_BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 import { updateMedals } from './medals.js';
@@ -145,11 +145,23 @@ export function createRooms(io) {
       if (!room.paused && active.get(id) === room.id) io.to('user:' + id).emit('room', payload(room, id));
       else sendMyGames(id);
     }
-    io.to('god').emit('god:room', godView(room));
-    if (room.game) io.to('watch:' + room.id).emit('watch', watchPayload(room));
-    roomStore.save(room);
+    // Для «Ока бога» и зрителей собираем данные, только если кто-то смотрит.
+    if (listeners('god')) io.to('god').emit('god:room', godView(room));
+    if (room.game && listeners('watch:' + room.id)) io.to('watch:' + room.id).emit('watch', watchPayload(room));
+    dirty.add(room);
     scheduleBot(room);
   }
+
+  const listeners = name => io.sockets.adapter.rooms.get(name)?.size > 0;
+  // Стол сохраняется в базу не на каждом ходу, а раз в 1,5 секунды (и при остановке сервера) — это заметно дешевле.
+  const dirty = new Set();
+  const flushRooms = () => {
+    for (const room of dirty) if (rooms.get(room.id) === room) { try { roomStore.save(room); } catch (e) { console.error('[save]', e.message); } }
+    dirty.clear();
+  };
+  setInterval(flushRooms, 1500).unref();
+  for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { flushRooms(); process.exit(0); });
+  process.once('beforeExit', flushRooms);
 
   function drop(room) {
     clearTimeout(botTimers.get(room.id));
@@ -158,6 +170,7 @@ export function createRooms(io) {
       for (const [uidS, stake] of Object.entries(room.selfBets || {})) W.addChips(Number(uidS), stake);
     }
     rooms.delete(room.id);
+    dirty.delete(room);
     roomStore.delete(room.id);
     for (const id of humans(room)) {
       if (active.get(id) === room.id) { active.delete(id); io.to('user:' + id).emit('room', null, 'deleted'); }
@@ -214,11 +227,10 @@ export function createRooms(io) {
       if (usersDb.settings(usersDb.byId(user.id) || {}).coach === false) return;
       const seat = g.players.findIndex(p => p.id === memberIdStr);
       if (seat < 0 || g.state?.phase !== 'play') return;
-      const scores = discardScores(g, seat);
-      if (scores.length < 2) return;
-      const mine = scores.find(x => x.card.id === cardId);
-      const best = scores[0];
-      if (!mine || best.card.id === cardId) return;
+      const r = coachCheck(g, seat, cardId);
+      if (!r) return;
+      const { mine, best } = r;
+      if (best.card.id === cardId) return;
       const loss = best.s - mine.s;
       if (loss < 4) return; // мелкие расхождения — дело вкуса
       g.coach ||= {};
@@ -691,7 +703,13 @@ export function createRooms(io) {
     meld: (user, { groups } = {}) => play(user, (g, id) => E.meld(g, id, groups)),
     addToMeld: (user, { meldId, low, high } = {}) => play(user, (g, id) => E.addToMeld(g, id, meldId, { low, high })),
     swapJoker: (user, { meldId, jokerId, cardId } = {}) => play(user, (g, id) => E.swapJoker(g, id, meldId, jokerId, cardId)),
-    discard: (user, { cardId } = {}) => play(user, (g, id) => { coachNote(g, id, cardId, user); return E.discard(g, id, cardId); }),
+    discard: (user, { cardId } = {}) => play(user, (g, id) => {
+      // Тренер смотрит позицию до сброса, но считает уже после ответа игроку — ход не тормозит.
+      const snap = g.state?.phase === 'play' ? structuredClone({ players: g.players, state: g.state, round: g.round }) : null;
+      const r = E.discard(g, id, cardId);
+      if (snap) setImmediate(() => { snap.coach = g.coach; coachNote(snap, id, cardId, user); g.coach = snap.coach; });
+      return r;
+    }),
     undo: (user) => play(user, (g, id) => E.undo(g, id)),
 
     /** Отложить партию: все возвращаются в лобби, стол сохраняется целиком до продолжения. */

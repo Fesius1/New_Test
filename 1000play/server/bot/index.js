@@ -8,7 +8,7 @@ import { styleOf } from './personas.js';
 //                   видит верхнюю карту колоды и руки соперников (об этом честно сказано в интерфейсе).
 import fs from 'node:fs';
 import * as E from '../engine.js';
-import { planExtension, canSwapJoker, handPenalty, rankValue } from '../../shared/rules.js';
+import { planExtension, canSwapJoker, handPenalty, rankValue, cyc } from '../../shared/rules.js';
 import { bestMelds, potential, visibleCounts, fitsTable } from '../../shared/analysis.js';
 
 export const BOT_LEVELS = [
@@ -289,13 +289,26 @@ function unseenPool(seen, st, seat) {
 
 /** Ожидаемая оценка руки после следующего добора из колоды (точное матожидание по невидимым картам). */
 function expectedAfterDraw(rest, ctx, pool) {
+  // Карта, которая ни с чем в руке не связана (другой номинал и не ближе 2 по масти), не меняет ни комбинаций,
+  // ни потенциала — только добавляет свой штраф. Для неё оценка считается формулой, без перебора (тот же результат).
+  const ranks = new Set();
+  const near = new Set();
+  for (const c of rest) {
+    if (c.joker) continue;
+    ranks.add(c.rank);
+    for (let d = -2; d <= 2; d++) near.add(c.suit + cyc(c.rank + d));
+  }
+  const base = evaluate(rest, ctx);
   let total = 0;
   let weight = 0;
   for (const { card, weight: w } of pool) {
-    total += w * evaluate([...rest, card], ctx);
+    const related = card.joker || ranks.has(card.rank) || near.has(card.suit + card.rank);
+    const v = related ? evaluate([...rest, card], ctx)
+      : base - ctx.w.risk * ctx.risk * (ctx.opened && fitsTable(card, ctx.melds) ? 0 : handPenalty(card));
+    total += w * v;
     weight += w;
   }
-  return weight ? total / weight : evaluate(rest, ctx);
+  return weight ? total / weight : base;
 }
 
 /** Насколько карта нужна соперникам — по тому, что они открыто брали из моста. */
@@ -426,6 +439,26 @@ export { bestMelds };
  * Оценка каждого возможного сброса с точки зрения игрока (без подглядывания в чужие руки) —
  * для «задачи дня». Возвращает [{ card, s }] от лучшего к худшему.
  */
+/**
+ * Для бота-тренера: насколько сброс cardId хуже лучшего. Точная оценка — только для сыгранной карты
+ * и трёх лучших по быстрой прикидке (без перебора следующего добора): в 3–4 раза дешевле полного discardScores.
+ */
+export function coachCheck(game, seat, cardId) {
+  const st = game.state;
+  const hand = st.hands[seat];
+  const w = TRAINED[game.players.filter(x => !x.out).length <= 2 ? 'duel' : 'table'];
+  const ctx = { w, opened: st.opened[seat], melds: st.melds, seen: visibleCounts(st, seat), risk: endRisk(game, seat) };
+  const options = hand.filter(card => !(card.joker && hand.some(c => !c.joker)));
+  if (options.length < 2) return null;
+  const extra = card => w.danger * discardDanger(card, ctx) + w.danger * 0.5 * opponentNeed(card, st, seat);
+  const rough = options.map(card => ({ card, s: evaluate(hand.filter(c => c !== card), ctx) - extra(card) })).sort((a, b) => b.s - a.s);
+  const pick = [...new Set([...rough.slice(0, 3).map(x => x.card), ...options.filter(c => c.id === cardId)])];
+  const pool = unseenPool(ctx.seen, st, seat);
+  const exact = pick.map(card => ({ card, s: expectedAfterDraw(hand.filter(c => c !== card), ctx, pool) - extra(card) })).sort((a, b) => b.s - a.s);
+  const mine = exact.find(x => x.card.id === cardId);
+  return mine ? { best: exact[0], mine } : null;
+}
+
 export function discardScores(game, seat) {
   const st = game.state;
   const hand = st.hands[seat];
