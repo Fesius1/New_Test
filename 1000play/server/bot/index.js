@@ -459,10 +459,11 @@ export function coachCheck(game, seat, cardId) {
   return mine ? { best: exact[0], mine } : null;
 }
 
-export function discardScores(game, seat) {
+export function discardScores(game, seat, override = null) {
   const st = game.state;
   const hand = st.hands[seat];
-  const w = TRAINED[game.players.filter(x => !x.out).length <= 2 ? 'duel' : 'table'];
+  const base = TRAINED[game.players.filter(x => !x.out).length <= 2 ? 'duel' : 'table'];
+  const w = override ? { ...base, ...override } : base; // override — веса, которые подбирает обучение «Создателя»
   const ctx = { w, opened: st.opened[seat], melds: st.melds, seen: visibleCounts(st, seat), risk: endRisk(game, seat) };
   const pool = unseenPool(ctx.seen, st, seat);
   const out = [];

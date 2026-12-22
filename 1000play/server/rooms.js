@@ -21,6 +21,7 @@ import { resetAvatar } from './avatars.js';
 import { roomStore, history, users as usersDb, stats as statsDb } from './db.js';
 const statsOf = id => statsDb.get(id);
 import { isAdmin, resetPassword } from './auth.js';
+import { recordMove, noteGame } from './bot/learn.js';
 import { config } from './config.js';
 
 const BOT_NAMES = ['Анна', 'Борис', 'Вера', 'Глеб', 'Дарья', 'Егор', 'Жанна', 'Захар', 'Ирина', 'Кирилл', 'Лена', 'Марк'];
@@ -324,6 +325,7 @@ export function createRooms(io) {
     if (g.finished && !room.recorded) {
       room.recorded = true;
       room.lastReplay = saveGame(room, seat => userIdOf(g, seat));
+      for (let i = 0; i < g.players.length; i++) { const u = userIdOf(g, i) && usersDb.byId(userIdOf(g, i)); if (u && isAdmin(u)) noteGame(u.id); }
       // Эло, лиги, сезон, кубок.
       const tell = (userId, text) => io.to('user:' + userId).emit('notice', { text });
       const live = g.players.map((p, i) => ({ userId: userIdOf(g, i), level: p.level, total: p.total, out: p.out })).filter(p => !p.out);
@@ -707,7 +709,10 @@ export function createRooms(io) {
       // Тренер смотрит позицию до сброса, но считает уже после ответа игроку — ход не тормозит.
       const snap = g.state?.phase === 'play' ? structuredClone({ players: g.players, state: g.state, round: g.round }) : null;
       const r = E.discard(g, id, cardId);
-      if (snap) setImmediate(() => { snap.coach = g.coach; coachNote(snap, id, cardId, user); g.coach = snap.coach; });
+      if (snap) setImmediate(() => {
+        snap.coach = g.coach; coachNote(snap, id, cardId, user); g.coach = snap.coach;
+        if (isAdmin(user)) recordMove(snap, snap.players.findIndex(p => p.id === id), cardId); // «Создатель» учится на ходах автора
+      });
       return r;
     }),
     undo: (user) => play(user, (g, id) => E.undo(g, id)),

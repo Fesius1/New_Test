@@ -137,6 +137,8 @@ export const STYLES = {
   vitya: { wild: 0.1, note: 'отвлекается на чай' },
 };
 export const styleOf = personaId => STYLES[personaId] || null;
+/** Выученный стиль (обучение «Создателя» на партиях автора) заменяет заданный вручную. */
+export const setLearnedStyle = (personaId, style) => { if (style?.w) STYLES[personaId] = { ...STYLES[personaId], ...style }; };
 
 /**
  * «Тень» игрока: бот, который подражает его манере по статистике.

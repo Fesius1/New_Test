@@ -13,6 +13,7 @@ import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
 import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
 import { applyQueenAvatars, applyCustomAvatars } from './special.js';
+import { learnInfo } from './bot/learn.js';
 import { flairOf, cleanShowcase, cleanSubtitle, cleanWreath, forgetFlair, WREATHS, applyTitleGrants, specialTitlesOf } from './flair.js';
 import { calendar, claim, records } from './daily.js';
 import * as C from './compete.js';
@@ -399,6 +400,7 @@ app.get('/api/challenges', api(async req => {
   return {
     weekly: { title: w.title, desc: w.desc, prize: w.prize, done: unlocks.list(user.id).some(u => u.item === 'weekly:' + w.key) },
     daily: { day, score: SOLO.dailyPlayed(user.id, day), ...SOLO.dailyBoard(day) },
+    creator: learnInfo(),
   };
 }));
 // Учебник пройден — 100 фишек один раз.

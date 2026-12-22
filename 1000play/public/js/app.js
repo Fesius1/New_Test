@@ -1109,6 +1109,10 @@ async function loadChallenges() {
   $('dailyDealBox').innerHTML = `<div class="row"><span class="grow"><b>Расклад дня</b><br><span class="small muted">Одна и та же сдача у всех — один раунд против Мастера. Кто наберёт больше?${d.players ? ` Сыграли: ${d.players}.` : ''}</span></span>
     ${d.score == null ? '<button id="btnDaily" class="primary">Сыграть</button>' : d.score === 'playing' ? '<span class="small muted">начат — продолжите в «Моих партиях»</span>' : `<b class="score">${d.score}</b>`}</div>
     ${d.top.length ? `<ol class="daily-top small">${d.top.slice(0, 5).map(x => `<li>${esc(x.login)} — <b>${x.score}</b></li>`).join('')}</ol>` : ''}`;
+  const cl = r.creator;
+  if (cl && $('creatorLearn')) $('creatorLearn').textContent = cl.agree != null
+    ? `Учится на партиях автора: угадывает его сброс в ${Math.round(cl.agree * 100)} % случаев. Следующее обучение — через ${cl.nextIn} ${cl.nextIn === 1 ? 'партию' : cl.nextIn < 5 ? 'партии' : 'партий'} автора.`
+    : `Учится на партиях автора: запомнено ходов — ${cl.moves}, первое обучение через ${cl.nextIn} ${cl.nextIn === 1 ? 'партию' : cl.nextIn < 5 ? 'партии' : 'партий'} автора.`;
   $('btnWeekly').onclick = async () => { const x = await emit('playWeekly'); if (!x.ok) toast(x.error); };
   if ($('btnDaily')) $('btnDaily').onclick = async () => { const x = await emit('playDaily'); if (!x.ok) toast(x.error); };
 }
