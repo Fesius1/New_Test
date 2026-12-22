@@ -1321,13 +1321,22 @@ $('btnReact').onclick = () => {
 function showReaction(m) {
   const target = m.seat >= 0 && app.room?.game?.you === m.seat ? $('mySeat') : document.querySelector(`.seat[data-seat="${m.seat}"]`) || $('arena');
   const r = target.getBoundingClientRect();
+  // Реакция размером с аватар игрока и 5 секунд бегает по рамке его панели.
+  const ava = target.querySelector('.acard, .ava, .avatar, img');
+  const size = Math.max(56, Math.min(ava?.getBoundingClientRect().height || 72, 140, r.height, r.width / 2));
   const el = document.createElement('div');
-  el.className = 'reaction';
+  el.className = 'reaction big';
+  el.style.setProperty('--rs', `${size}px`);
   el.innerHTML = `<span class="e">${m.e}</span><small>${esc(m.from)}</small>`;
-  el.style.left = `${r.left + r.width / 2}px`;
-  el.style.top = `${r.top + Math.min(r.height / 2, 60)}px`;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 2600);
+  const x0 = r.left + size / 2, x1 = r.right - size / 2, y0 = r.top + size / 2, y1 = r.bottom - size / 2;
+  const at = (x, y) => ({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` });
+  const lap = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+  const frames = [...lap, ...lap, at(x0, y0)];
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate([at((x0 + x1) / 2, (y0 + y1) / 2), at((x0 + x1) / 2, (y0 + y1) / 2)], { duration: 5000 });
+  else el.animate(frames, { duration: 5000, easing: 'linear' });
+  el.animate([{ opacity: 0 }, { opacity: 1, offset: .05 }, { opacity: 1, offset: .92 }, { opacity: 0 }], { duration: 5000, fill: 'forwards' });
+  setTimeout(() => el.remove(), 5000);
 }
 
 /** За чужим столом — оформление хозяина (колода, рубашка, сукно), если игрок не выбрал «всегда своё». */

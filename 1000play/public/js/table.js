@@ -52,12 +52,20 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
 
   async function discard(id) {
     // Черновые комбинации выкладываются сами перед сбросом — отдельной кнопки не нужно.
+    // Маленькие (меньше нужного на открытие) или недоделанные черновики не мешают сбросу: остаются скрытыми у вас.
     if (ui.staging.length) {
       removeFromStaging([id]);
-      if (ui.staging.length && !(await submitStaging())) return;
+      if (ui.staging.length && readyToMeld() && !(await submitStaging())) return;
     }
     const r = await act('discard', { cardId: id });
     if (r.ok) { ui.selected.delete(id); play('card'); }
+  }
+
+  /** Черновики готовы стать публичными: все допустимы и (если ещё не открыт) набирают на открытие. */
+  function readyToMeld() {
+    const groups = ui.staging.map(stagedChoice);
+    if (groups.some(g => !g)) return false;
+    return me().opened || groups.reduce((a, g) => a + g.value, 0) >= openMin();
   }
 
   async function submitStaging() {
@@ -174,7 +182,8 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     lastTap = { id, t: Date.now() };
     if (ui.selected.has(id)) { ui.selected.delete(id); return render(); }
     // В свой ход карта, которая продолжает черновую комбинацию, сразу уходит в неё.
-    const canPlayNow = myTurn() && st().phase === 'play';
+    // Черновики можно собирать и перекладывать и в чужой ход — на стол они попадут в конце вашего хода.
+    const canPlayNow = !st().roundOver && !ui.g.finished;
     const card = cardById(id);
     const gi = canPlayNow && d.source === 'hand' && !ui.selected.size ? ui.staging.findIndex(g => fitsGroup(g, card)) : -1;
     if (gi >= 0) return stage([id], gi);
@@ -186,6 +195,10 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
 
   function onDrop(d, t) {
     const [kind, arg, arg2] = t.kind.split(':');
+    if (!['hand', 'stage', 'stage-new'].includes(kind) && !(myTurn() && st().phase === 'play')) {
+      toast('Это можно в свой ход. Сейчас можно собирать свои черновые комбинации');
+      return render();
+    }
     switch (kind) {
       case 'hand': if (d.source === 'stage') removeFromStaging(d.ids); render(); return;
       case 'stage-new': return stage(d.ids, null);
@@ -494,7 +507,9 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       }
       const auto = document.createElement('span');
       auto.className = 'muted small';
-      auto.textContent = 'выложится само при сбросе; до этого можно перекладывать карты и менять ⇄';
+      auto.textContent = readyToMeld()
+        ? 'видно только вам · выложится само, когда вы сбросите карту'
+        : `видно только вам · останется скрытым, пока не будет ${me().opened ? 'допустимой комбинации' : `${openMin()}+ очков`}; собирать можно и в чужой ход`;
       actions.appendChild(auto);
       box.appendChild(actions);
     }
@@ -649,6 +664,12 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     });
   }
 
+  // Черновики живут в браузере (их видите только вы) и переживают перезагрузку страницы в пределах раунда.
+  const stageKey = () => `staging:${ui.room?.id}:${ui.g?.round}`;
+  function loadStaging() {
+    try { const v = JSON.parse(localStorage.getItem(stageKey()) || '[]'); return Array.isArray(v) ? v.filter(g => Array.isArray(g?.ids)) : []; } catch { return []; }
+  }
+
   function render() {
     if (!ui.g || !st()) return;
     // Убираем выбранные/отложенные карты, которых больше нет в руке.
@@ -656,6 +677,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     for (const id of [...ui.selected]) if (!ids.has(id)) ui.selected.delete(id);
     ui.staging.forEach(g => { g.ids = g.ids.filter(id => ids.has(id)); });
     ui.staging = ui.staging.filter(g => g.ids.length);
+    try { localStorage.setItem(stageKey(), JSON.stringify(ui.staging)); } catch {}
 
     $('gameTitle').textContent = ui.room.name;
     $('btnLeaveGame').classList.toggle('hidden', !ui.g.finished);
@@ -681,9 +703,11 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
 
   // Нажатие вместо перетаскивания: выбрали карты в руке — нажмите на выкладку (свою или соперника), черновик или мост.
   document.addEventListener('click', e => {
-    if (!ui.g || !ui.selected.size || !myTurn() || st().phase !== 'play') return;
+    if (!ui.g || !ui.selected.size || !st() || st().roundOver) return;
     const zone = e.target.closest('#scrGame [data-drop]');
     if (!zone || zone.closest('#hand') || zone.dataset.drop === 'hand') return;
+    const draftZone = /^stage/.test(zone.dataset.drop);
+    if (!draftZone && (!myTurn() || st().phase !== 'play')) return;
     e.preventDefault(); e.stopPropagation();
     const r = zone.getBoundingClientRect();
     onDrop({ ids: [...ui.selected], source: 'hand' }, { el: zone, kind: zone.dataset.drop, side: e.clientX < r.left + r.width / 2 ? 'low' : 'high' });
@@ -763,7 +787,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       if (s) {
         const turnKey = `${ui.g.round}:${s.turn}:${s.roundOver}`;
         const ids = new Set(myHand().map(c => c.id));
-        if (prevRound !== ui.g.round) { ui.staging = []; ui.selected.clear(); ui.newIds = new Set(); play('deal'); ui.dealAnim = true; }
+        if (prevRound !== ui.g.round) { ui.staging = loadStaging(); ui.selected.clear(); ui.newIds = new Set(); play('deal'); ui.dealAnim = true; }
         else {
           if (prevTurn !== turnKey && myTurn()) play('turn');
           const added = [...ids].filter(id => !ui.lastHandIds?.has(id));
