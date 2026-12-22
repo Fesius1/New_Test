@@ -86,7 +86,7 @@ export function travelCheck(userId) {
 // ---------- талисманы: 30 уровней (shared/mascot.js), открываются по одному ----------
 // У каждого зверя свои очки. Растёт только тот, кто сейчас «с вами за столом» (выбран в профиле).
 // Первый — на выбор; следующий открывается, когда открытый дорастает до UNLOCK_LEVEL.
-export const MASCOTS = ['fox', 'bear', 'cat', 'owl', 'panda', 'hedgehog'];
+export const MASCOTS = ['fox', 'bear', 'cat', 'owl', 'panda', 'hedgehog', 'puma', 'klaus']; // Пума и Клаус — собаки создателя игры
 export const UNLOCK_LEVEL = 10;
 const qm = {
   mine: db.prepare('SELECT animal, points, since FROM mascots WHERE user_id = ? ORDER BY since'),

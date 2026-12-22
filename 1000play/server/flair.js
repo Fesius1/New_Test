@@ -50,7 +50,7 @@ export function flairOf(userId) {
     ...lv,
     games: Number(stats.get(userId)?.games) || 0, // для оценки «сколько партий до звания» по личному темпу
     // Титул под ником: выбранное достижение или звание по уровню.
-    subtitle: chosen === 'creator' && isAdmin(user) ? 'Создатель Тысячи' : has.has(chosen) ? BY_ID.get(chosen).name : lv.title,
+    subtitle: chosen === 'creator' && isAdmin(user) ? 'Создатель Тысячи' : String(chosen).startsWith('title:') && SPECIAL_TITLES[chosen.slice(6)] && unlocks.list(userId).some(x => x.item === chosen) ? SPECIAL_TITLES[chosen.slice(6)] : has.has(chosen) ? BY_ID.get(chosen).name : lv.title,
     medals: medals.map(m => ({ place: m.place, name: m.name })),
     // Венок над карточкой: выбранный из открытых, по умолчанию самый почётный; 'none' — без венка.
     wreath: pick === 'none' ? null : wreaths.includes(pick) ? pick : wreaths[0] || null,
@@ -78,9 +78,24 @@ export function wreathsFor({ creator, medals = [], league, level }) {
 }
 export const cleanWreath = (userId, id) => (id === 'none' ? 'none' : (flairOf(userId)?.wreaths || []).includes(id) ? id : null);
 
+/** Особые титулы — выдаёт создатель (unlocks: 'title:<id>'). */
+export const SPECIAL_TITLES = { beastmaster: 'Повелитель зверей' };
+/** Кому какой особый титул выдан (применяется при запуске сервера, повторно ничего не делает). */
+export const TITLE_GRANTS = [{ login: 'edelmannnn', title: 'beastmaster' }];
+export function applyTitleGrants() {
+  for (const g of TITLE_GRANTS) {
+    const u = users.byLogin(g.login);
+    if (!u || !unlocks.add(u.id, 'title:' + g.title)) continue;
+    users.saveSettings(u.id, { ...users.settings(u), subtitle: 'title:' + g.title }); // сразу под ником
+    forgetFlair(u.id);
+  }
+}
+export const specialTitlesOf = userId => unlocks.list(userId).filter(x => x.item.startsWith('title:') && SPECIAL_TITLES[x.item.slice(6)]).map(x => ({ id: x.item, name: SPECIAL_TITLES[x.item.slice(6)] }));
+
 /** Титул под ником: 'rank' (звание), 'creator' (только автору) или id полученного достижения. */
 export function cleanSubtitle(user, id) {
   if (id === 'rank' || (id === 'creator' && isAdmin(user))) return id;
+  if (id.startsWith('title:')) return specialTitlesOf(user.id).some(t => t.id === id) ? id : null;
   return BY_ID.has(id) && unlocks.list(user.id).some(u => u.item === 'ach:' + id) ? id : null;
 }
 

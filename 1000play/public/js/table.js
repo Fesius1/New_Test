@@ -422,7 +422,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
   function renderStaging() {
     const box = $('staging');
     box.replaceChildren();
-    if (!ui.staging.length && !(myTurn() && st().phase === 'play')) return;
+    if (!ui.staging.length) return;
     let total = 0;
     let allOk = ui.staging.length > 0;
     ui.staging.forEach((group, gi) => {
@@ -454,12 +454,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       el.append(row, info);
       box.appendChild(el);
     });
-    const add = document.createElement('div');
-    add.className = 'stage-new';
-    add.dataset.drop = 'stage-new';
-    add.title = 'Перетащите сюда карты для новой комбинации';
-    add.textContent = '+';
-    box.appendChild(add);
+
     if (ui.staging.length) {
       const actions = document.createElement('div');
       actions.className = 'stage-actions';
@@ -668,6 +663,16 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     requestAnimationFrame(moveSpot);
     renderResult();
   }
+
+  // Нажатие вместо перетаскивания: выбрали карты в руке — нажмите на выкладку (свою или соперника), черновик или мост.
+  document.addEventListener('click', e => {
+    if (!ui.g || !ui.selected.size || !myTurn() || st().phase !== 'play') return;
+    const zone = e.target.closest('#scrGame [data-drop]');
+    if (!zone || zone.closest('#hand') || zone.dataset.drop === 'hand') return;
+    e.preventDefault(); e.stopPropagation();
+    const r = zone.getBoundingClientRect();
+    onDrop({ ids: [...ui.selected], source: 'hand' }, { el: zone, kind: zone.dataset.drop, side: e.clientX < r.left + r.width / 2 ? 'low' : 'high' });
+  }, true);
 
   // ---------- кнопки ----------
   $('deck').onclick = () => myTurn() && st().phase === 'draw' && draw();

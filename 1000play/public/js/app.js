@@ -5,7 +5,7 @@ import { EFFECTS, setEffect, celebrate } from './effects.js';
 import { createTable, esc, albumKey } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
-import { playerHtml, playerCardHtml, setArt, petHtml, rankSrc } from './flair.js';
+import { playerHtml, playerCardHtml, setArt, petHtml, rankSrc, petImgError } from './flair.js';
 import { TITLES, REFS, xpFor, MAX_LEVEL } from '/shared/levels.js';
 import * as MS from '/shared/mascot.js';
 import { mountReplay } from './replay.js';
@@ -108,7 +108,8 @@ function setProfile(p) {
   setArt(p.art);
   applyLook(p.settings);
   // После 10 партий подсказка платная (20 фишек), создателю — всегда бесплатно.
-  $('btnHint').textContent = p.hints === false ? 'Подсказка · 20 фишек' : 'Подсказка';
+  $('btnHint').textContent = p.hints === false ? 'Подсказка · 20' : 'Подсказка';
+  $('btnHint').title = p.hints === false ? 'Подсказка стоит 20 фишек' : 'Разложить лучшие комбинации из руки';
   $('btnHint').dataset.paid = p.hints === false ? '1' : '';
   renderEvent(p.flair?.bday ? { id: 'bday', name: `С днём рождения, ${p.user.login}!`, text: 'Подарок — 500 фишек, тортик уже на вашей карточке. Сыграйте праздничную партию!' } : p.event);
   $('quickLevel').innerHTML = (p.botLevels || []).map(l => `<option value="${l.level}" ${l.level === (Number(localStorage.getItem('botLevel')) || 3) ? 'selected' : ''}>${l.level}. ${esc(l.name)}</option>`).join('');
@@ -234,6 +235,7 @@ const modals = {
       <label class="row small" style="gap:.5rem;margin:-.4rem 0 1rem">Титул под ником
         <select id="subtitleSel"><option value="rank">Звание: ${esc(p.flair?.title || '')}</option>
         ${p.user.creator ? `<option value="creator" ${p.settings.subtitle === 'creator' ? 'selected' : ''}>Создатель Тысячи</option>` : ''}
+        ${(p.specialTitles || []).map(t => `<option value="${t.id}" ${p.settings.subtitle === t.id ? 'selected' : ''}>✦ ${esc(t.name)}</option>`).join('')}
         ${p.achievements.filter(a => a.unlocked).map(a => `<option value="${a.id}" ${p.settings.subtitle === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
       <label class="row small" style="gap:.5rem;margin:-.4rem 0 1rem">День рождения
         <select id="bdDay"><option value="">—</option>${Array.from({ length: 31 }, (_, i) => `<option ${p.settings.birthday?.slice(3) === String(i + 1).padStart(2, '0') ? 'selected' : ''}>${String(i + 1).padStart(2, '0')}</option>`).join('')}</select>
@@ -324,7 +326,7 @@ const modals = {
     const r = await api('/api/player/' + encodeURIComponent(login));
     if (!r.ok) return toast(r.error || 'Профиль не открылся');
     const p = r.player, s = p.stats, f = p.flair;
-    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж' };
+    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус' };
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
     const hours = Math.round(s.play_seconds / 3600);
     openModal(`${playerCardHtml(p.login, f)}
@@ -455,7 +457,7 @@ const modals = {
   },
 
   petLevels(m) {
-    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж' };
+    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус' };
     const cells = Array.from({ length: MS.MAX_LEVEL }, (_, i) => {
       const L = i + 1;
       const st = MS.stageOf(L), tier = MS.tierOf(L);
@@ -883,7 +885,7 @@ async function renderCollect() {
   if (!box) return;
   const c = await api('/api/collect');
   if (!c.ok) return;
-  const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж' };
+  const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус' };
   const m = c.mascot;
   const owned = Object.keys(c.album).length;
   const t = c.travel;
@@ -895,7 +897,7 @@ async function renderCollect() {
       const canNew = !x.owned && c.pets.free > 0;
       return `<button class="ghost pet-pick${m?.id === x.id ? ' on' : ''}${x.owned || canNew ? '' : ' locked'}" data-mascot="${x.id}"
         title="${AN[x.id]}${x.owned ? ` · уровень ${x.level}` : canNew ? ' — взять с собой' : ' — пока закрыт'}">
-        ${x.owned ? petHtml(x, 'm') : `<img src="/avatars/${x.id}.webp" alt="">`}<span>${AN[x.id]}${x.owned ? ` · ${x.level}` : canNew ? ' · новый' : ' 🔒'}</span></button>`;
+        ${x.owned ? petHtml(x, 'm') : `<img src="/avatars/${x.id}.webp" alt="" ${petImgError(x.id)}>`}<span>${AN[x.id]}${x.owned ? ` · ${x.level}` : canNew ? ' · новый' : ' 🔒'}</span></button>`;
     }).join('')}</div>
     ${m ? `<div class="mascot-now">${petHtml(m, 'l')}<div class="grow"><b>${AN[m.id]} · уровень ${m.level} из ${MS.MAX_LEVEL}</b>
         <div class="small muted">${esc(m.stageName)} · оправа: ${esc(m.tierName)}</div>

@@ -233,17 +233,16 @@
     <div id="seatsRight" class="seats seats-right"></div>
   </main>
   <div class="me" id="mySeat">
-    <div class="me-head"><span id="myInfo" class="me-info"></span><div id="status" class="status"></div></div>
-    <div id="myMelds" class="seat-melds my-melds"></div>
-    <div id="staging" class="staging"></div>
+    <div class="me-head"><span id="myInfo" class="me-info"></span><div id="status" class="status"></div>
     <div class="hand-tools">
-      <span class="grow"></span>
       <button class="ghost" id="sortToggle" title="Порядок карт в руке"></button>
       <button class="ghost" id="btnHint" title="Разложить лучшие комбинации из руки">Подсказка</button>
       <button class="ghost hidden" id="btnUndo" title="Отменить последнее действие (Ctrl+Z). Взятие из колоды не отменяется">↶ Отменить</button>
       <button id="btnNewGroup" class="hidden">В комбинацию</button>
       <button id="btnDiscard" title="Или клавиша Enter">Сбросить</button>
-    </div>
+    </div></div>
+    <!-- Свои выкладки и черновики — в одну строку, высота по содержимому -->
+    <div class="me-table"><div id="myMelds" class="seat-melds my-melds"></div><div id="staging" class="staging"></div></div>
     <div id="hand" class="hand" data-drop="hand"></div>
   </div>
 </section>

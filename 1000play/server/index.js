@@ -12,7 +12,7 @@ import { initGeo, countryOf, regionUnlock } from './geo.js';
 import { ACHIEVEMENTS, checkPassive, moscow } from './achievements.js';
 import { createRooms } from './rooms.js';
 import { updateMedals, medalBoard, myMedals, notices } from './medals.js';
-import { flairOf, cleanShowcase, cleanSubtitle, cleanWreath, forgetFlair, WREATHS } from './flair.js';
+import { flairOf, cleanShowcase, cleanSubtitle, cleanWreath, forgetFlair, WREATHS, applyTitleGrants, specialTitlesOf } from './flair.js';
 import { calendar, claim, records } from './daily.js';
 import * as C from './compete.js';
 import { chipsOf, reactionsOf, addChips } from './watch.js';
@@ -121,7 +121,7 @@ function profile(user) {
     art: ART,
     avatars: gallery(user.id),
     avatar: avatarOf(user),
-    flair: flairOf(user.id), wreathNames: WREATHS,
+    flair: flairOf(user.id), wreathNames: WREATHS, specialTitles: specialTitlesOf(user.id),
     // Подсказка «лучшие комбинации» — только для новичков (первые 10 партий); создателю — всегда.
     hints: auth.isAdmin(user) || (Number(stats.get(user.id)?.games) || 0) < HINT_GAMES,
     notices: notices.unseen(user.id),
@@ -468,4 +468,5 @@ updateMedals();
 C.awardLastSeason();
 setInterval(() => C.awardLastSeason(), 3600e3).unref();
 server.listen(config.port, () => console.log(`1000play слушает :${config.port}`));
+applyTitleGrants();
 startBot({ token: config.telegramToken, url: config.publicUrl });

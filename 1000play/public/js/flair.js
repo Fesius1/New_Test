@@ -36,12 +36,20 @@ export function showcaseHtml(f) {
     : `<span class="sdot r-${a.rarity}" title="${esc(a.name)} (${RAR[a.rarity]})"></span>`)).join('')}</span>`;
 }
 
+/** Заглушка, пока зверь не нарисован: эмодзи на цветном круге (Пума — чёрная, Клаус — золотистый). */
+const PET_EMOJI = { puma: ['🐕', '#2b2b2b'], klaus: ['🦮', '#c8902e'], fox: ['🦊', '#1e6b4a'], bear: ['🐻', '#6b1e1e'], cat: ['🐱', '#1f3f8f'], owl: ['🦉', '#1b2a4a'], panda: ['🐼', '#1e6b4a'], hedgehog: ['🦔', '#8a6a1e'] };
+export const petFallback = id => {
+  const [e, bg] = PET_EMOJI[id] || ['🐾', '#333'];
+  return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${bg}"/><text x="50" y="66" font-size="58" text-anchor="middle">${e}</text></svg>`);
+};
+export const petImgError = id => `onerror="this.onerror=null;this.src='${petFallback(id)}'"`;
+
 /** Талисман: картинка ступени в оправе уровня со звёздами. size: 's' (у имени) или 'l' (профиль, галерея уровней). */
 export function petHtml(m, size = 's', locked = false) {
   const src = artFor(m.id, m.level, mascots);
   const stars = '★'.repeat(m.stars);
   return `<span class="pet pet-${size} tier-${m.tier}${locked ? ' locked' : ''}" title="Талисман · уровень ${m.level} · ${esc(m.stageName)} · ${esc(m.tierName)}">
-    <img src="${esc(src)}" alt=""><b class="pet-lvl">${m.level}</b>${size === 'l' ? `<i class="pet-stars">${stars}</i>` : ''}</span>`;
+    <img src="${esc(src)}" alt="" ${petImgError(m.id)}><b class="pet-lvl">${m.level}</b>${size === 'l' ? `<i class="pet-stars">${stars}</i>` : ''}</span>`;
 }
 
 /** Звание раскрывается по нажатию: путь всех 30 уровней. */
