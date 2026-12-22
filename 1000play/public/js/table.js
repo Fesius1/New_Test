@@ -331,7 +331,9 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       if (q.left <= left + 2 && q.right >= right - 2) continue; // целиком сверху/снизу — не мешает по ширине
       if ((q.left + q.right) / 2 < mid) left = Math.max(left, q.right + 6); else right = Math.min(right, q.left - 6);
     }
-    return Math.max(0, right - left);
+    // Не дальше краёв экрана.
+    left = Math.max(left, 0); right = Math.min(right, document.documentElement.clientWidth);
+    return { left, right, width: Math.max(0, right - left) };
   }
 
   function renderCenter() {
@@ -353,8 +355,9 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     box.replaceChildren();
     const cw = parseFloat(getComputedStyle(box).getPropertyValue('--bw')) || 60;
     const step = cw * 0.62;
-    const width = bridgeRoom(box.parentElement) - Math.ceil(cw * 0.15); // запас, чтобы последняя карта ряда не уходила под панели
-    const cols = Math.max(2, Math.floor((width - cw) / step) + 1);
+    const room = bridgeRoom(box.parentElement);
+    const width = room.width - Math.ceil(cw * 0.15); // запас, чтобы последняя карта ряда не уходила под панели
+    let cols = Math.max(2, Math.floor((width - cw) / step) + 1);
     box.style.setProperty('--cols', cols);
     const canTake = myTurn() && s.canBridge && (s.phase === 'draw' || s.bridgeAgain);
     box.classList.toggle('can', canTake);
@@ -364,10 +367,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       const row = Math.floor(i / cols);
       const k = i % cols;
       const leftward = row % 2 === 0;
-      el.style.gridRow = row + 1;
-      el.style.gridColumn = leftward ? cols - k : k + 1;
-      // Индекс карты в левом верхнем углу должен оставаться виден: в рядах «влево» сверху лежит более ранняя карта.
-      el.style.zIndex = row * 100 + (leftward ? 99 - k : k);
+      el.dataset.bi = i;
       el.title = label(c);
       if (i === s.bridge.length - 1) el.classList.add('last');
       if (canTake) el.onclick = async () => {
@@ -377,6 +377,26 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       };
       box.appendChild(el);
     });
+    const place = n => {
+      box.style.setProperty('--cols', n);
+      for (const el of box.children) {
+        const i = +el.dataset.bi, row = Math.floor(i / n), k = i % n, leftward = row % 2 === 0;
+        el.style.gridRow = row + 1;
+        el.style.gridColumn = leftward ? n - k : k + 1;
+        // Индекс карты в левом верхнем углу должен оставаться виден: в рядах «влево» сверху лежит более ранняя карта.
+        el.style.zIndex = row * 100 + (leftward ? 99 - k : k);
+      }
+    };
+    place(cols);
+    // Проверка по факту: левый край любой карты моста должен быть виден (не за краем экрана и не под панелью слева).
+    // Если заходит — переносим на новый ряд раньше.
+    const leftBound = room.left;
+    for (let guard = 0; guard < 12 && cols > 2 && box.children.length > 1; guard++) {
+      const minLeft = Math.min(...[...box.children].map(el => el.getBoundingClientRect().left));
+      if (minLeft >= leftBound - 1) break;
+      cols = Math.max(2, cols - Math.max(1, Math.ceil((leftBound - minLeft) / step)));
+      place(cols);
+    }
 
     // Закрытые сеты: общая стопка рубашкой вверх рядом с колодой. Новый закрытый сет «штампуется» сверху.
     const closed = s.melds.filter(m => m.closed);
