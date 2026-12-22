@@ -233,6 +233,12 @@ export function createRooms(io) {
     }
     if (rec.beaten.length) io.to('lobby').emit('records', records());
     // Живые медали: пересчёт после раунда, когда меняются счётчики.
+    // Комментарии зрителей — игрокам в чат после раунда.
+    if (room.comments?.length && events.some(e => e.type === 'roundEnd' || e.type === 'gameEnd')) {
+      for (const c of room.comments) room.chat.push({ name: `👁 ${c.name}`, text: c.text, at: Date.now() });
+      room.chat = room.chat.slice(-100);
+      room.comments = [];
+    }
     if (events.some(e => e.type === 'roundEnd' || e.type === 'gameEnd')) {
       for (const n of updateMedals()) { forgetFlair(n.userId); io.to('user:' + n.userId).emit('notice', n); }
     }
@@ -765,6 +771,16 @@ export function createRooms(io) {
       pushLobby();
       return { chips: W.chipsOf(user.id) };
     }));
+    // Комментарий зрителя: игрокам он придёт в чат после конца раунда (чтобы не подсказывать), зрителям — сразу.
+    let commentedAt = 0;
+    socket.on('comment', wrap(({ text } = {}) => {
+      const room = rooms.get(watching) || fail('Вы не смотрите партию');
+      if (Date.now() - commentedAt < 3000) fail('Не так часто');
+      const t = cleanText(text, 200) || fail('Пустой комментарий');
+      commentedAt = Date.now();
+      room.comments = [...(room.comments || []), { name: user.login, text: t }].slice(-20);
+      io.to('watch:' + room.id).emit('comment', { from: user.login, text: t });
+    }));
     socket.on('unwatch', wrap(() => { if (watching) socket.leave('watch:' + watching); watching = null; pushLobby(); }));
     socket.on('bet', wrap(({ seat, stake } = {}) => {
       const room = rooms.get(watching) || fail('Вы не смотрите партию');
@@ -772,6 +788,18 @@ export function createRooms(io) {
       try { r = W.placeBet(room, user, Number(seat), stake); } catch (e) { if (e instanceof W.BetError) fail(e.message); throw e; }
       push(room);
       return r;
+    }));
+    // Голосовое сообщение за столом: до 10 секунд, не хранится — сразу всем за столом и зрителям.
+    let voicedAt = 0;
+    socket.on('voice', wrap(({ data, mime } = {}) => {
+      const room = roomOfUser(user.id) || fail('Вы не за столом');
+      if (Date.now() - voicedAt < 4000) fail('Не так часто');
+      if (typeof data !== 'string' || data.length > 160_000 || !/^[A-Za-z0-9+/=]+$/.test(data)) fail('Слишком длинное сообщение — до 10 секунд');
+      const type = /^audio\/(webm|ogg|mp4|mpeg|aac)(;.*)?$/.test(String(mime)) ? String(mime).slice(0, 40) : 'audio/webm';
+      voicedAt = Date.now();
+      const msg = { from: user.login, data, mime: type, at: Date.now() };
+      for (const uidN of humans(room)) io.to('user:' + uidN).emit('voice', msg);
+      io.to('watch:' + room.id).emit('voice', msg);
     }));
     // Реакции: игроки и зрители, не чаще раза в полторы секунды.
     let reactedAt = 0;

@@ -337,8 +337,46 @@ const modals = {
       </div>
       ${p.medals.length ? `<h3>Живые медали</h3><div class="medals">${p.medals.map(m => `<div class="medal ${MEDAL_CLASS[m.place]}">${medalIcon(m.id, m.place)} <b>${esc(m.name)}</b> <span class="small muted">${m.value} ${esc(m.unit)}</span></div>`).join('')}</div>` : ''}
       ${p.pets.length ? `<h3>Талисманы</h3><div class="mascots">${p.pets.map(x => `<span class="pet-pick${f?.mascot?.id === x.id ? ' on' : ''}" data-pet="${x.id}" data-pet-level="${x.level}" role="button">${petHtml(x, 'm')}<span>${AN[x.id]} · ${x.level}</span></span>`).join('')}</div>` : ''}
+      ${p.login !== app.profile?.user.login ? `<details class="gift-box"><summary>🎁 Подарить фишки</summary>
+        <div class="row wrap"><select id="giftChips">${[10, 50, 100, 200, 500].map(n => `<option>${n}</option>`).join('')}</select>
+        <input id="giftText" maxlength="140" placeholder="Пожелание (необязательно)" class="grow"><button id="giftSend" class="primary">Подарить</button></div>
+        <p class="small muted">Только друзьям; у вас ${app.profile?.chips ?? '?'} фишек, в сутки — до 1000.</p></details>` : ''}
       <p class="small muted">Играет с ${new Date(p.since).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
       <div class="row" style="justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'player');
+    if ($('giftSend')) $('giftSend').onclick = async () => {
+      const g = await api('/api/gift', { to: p.login, chips: Number($('giftChips').value), text: $('giftText').value });
+      if (!g.ok) return toast(g.error);
+      if (app.profile) app.profile.chips = g.chips;
+      toast(`Подарок отправлен! У вас осталось ${g.chips} фишек`);
+      closeModal();
+    };
+  },
+
+  /** Семейное древо: кто кого пригласил. Корни — те, кого никто не звал. */
+  async tree() {
+    const r = await api('/api/tree');
+    if (!r.ok) return toast(r.error);
+    const kids = new Map();
+    for (const u of r.tree) kids.set(u.parent ?? 0, [...(kids.get(u.parent ?? 0) || []), u]);
+    const ids = new Set(r.tree.map(u => u.id));
+    // Если пригласивший удалён — считаем корнем.
+    for (const u of r.tree) if (u.parent && !ids.has(u.parent)) kids.set(0, [...(kids.get(0) || []), u]);
+    const branch = (pid, depth) => (kids.get(pid) || []).map(u => `<li>${playerHtml(u.login, u.flair, 's')}
+      ${(kids.get(u.id) || []).length ? `<span class="small muted"> · пригласил(а): ${(kids.get(u.id) || []).length}</span><ul>${branch(u.id, depth + 1)}</ul>` : ''}</li>`).join('');
+    const me = r.tree.find(u => u.login === app.profile?.user.login);
+    const inviter = me?.parent ? r.tree.find(u => u.id === me.parent)?.login : '';
+    openModal(`<h2>Семейное древо</h2>
+      <p class="small muted">Кто кого привёл в «Тысячу Благого». Новички, пришедшие по вашей ссылке на стол, попадают к вам сами.</p>
+      <ul class="tree">${branch(0, 0)}</ul>
+      <label class="row small" style="margin-top:1rem;gap:.5rem">Меня пригласил(а)
+        <input id="inviterIn" list="treeLogins" value="${esc(inviter || '')}" placeholder="логин" maxlength="20"><datalist id="treeLogins">${r.tree.filter(u => u.login !== app.profile?.user.login).map(u => `<option value="${esc(u.login)}">`).join('')}</datalist>
+        <button id="inviterSave" class="ghost">Сохранить</button></label>
+      <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'tree');
+    $('inviterSave').onclick = async () => {
+      const x = await api('/api/inviter', { login: $('inviterIn').value.trim() });
+      if (!x.ok) return toast(x.error);
+      modals.tree();
+    };
   },
 
   /** Путь званий: все 30 уровней с нашивками, отсылками и опытом; текущий подсвечен. */
@@ -605,7 +643,8 @@ document.querySelectorAll('.tab').forEach(t => {
 $('authForm').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
-  const r = await api(authMode === 'login' ? '/api/login' : '/api/register', { login: f.login.value, password: f.password.value, initData: tg?.initData });
+  const ref = new URLSearchParams(location.search).get('ref') || undefined;
+  const r = await api(authMode === 'login' ? '/api/login' : '/api/register', { login: f.login.value, password: f.password.value, initData: tg?.initData, ref });
   if (!r.ok) return toast(r.error);
   if (r.token) app.token = r.token;
   setProfile(r);
@@ -990,7 +1029,7 @@ function renderFriends() {
   const inc = list.filter(f => f.status === 'incoming'), fr = list.filter(f => f.status === 'friend'), out = list.filter(f => f.status === 'outgoing');
   fr.sort((a, b) => b.online - a.online);
   openModal(`<h2>Друзья</h2>
-    <div class="row"><input id="friendLogin" placeholder="Логин друга" maxlength="40"><button id="friendAdd" class="primary">Добавить</button></div>
+    <div class="row"><input id="friendLogin" placeholder="Логин друга" maxlength="40"><button id="friendAdd" class="primary">Добавить</button><button id="openTree" class="ghost">Семейное древо</button></div>
     ${inc.length ? `<h3>Заявки</h3>${inc.map(f => row(f, `<button data-f="accept" data-id="${f.id}" class="primary">Принять</button><button data-f="remove" data-id="${f.id}" class="ghost">Отклонить</button>`)).join('')}` : ''}
     <h3>Друзья (${fr.length})</h3>
     ${fr.length ? fr.map(f => row(f, `${app.h2h?.get(f.id) ? `<b class="score" title="Личные встречи: ваши победы : его победы">${app.h2h.get(f.id).wins} : ${app.h2h.get(f.id).losses}</b>` : ''}
@@ -1009,6 +1048,7 @@ function renderFriends() {
     toast(r.ok ? (r.status === 'friend' ? `${r.login} теперь в друзьях` : `Заявка отправлена: ${r.login}`) : r.error);
   };
   $('friendAdd').onclick = add;
+  $('openTree').onclick = () => modals.tree();
   $('friendLogin').onkeydown = e => { if (e.key === 'Enter') add(); };
   $('modalBody').querySelectorAll('[data-f]').forEach(b => {
     b.onclick = async () => {
@@ -1044,7 +1084,7 @@ async function joinRoom(roomId) {
 // ---------- ожидание ----------
 function renderWait(room) {
   $('waitTitle').textContent = room.name;
-  $('inviteLink').value = `${location.origin}/?room=${room.id}`;
+  $('inviteLink').value = `${location.origin}/?room=${room.id}&ref=${encodeURIComponent(app.profile?.user.login || '')}`;
   $('btnShareTg').href = `https://t.me/share/url?url=${encodeURIComponent($('inviteLink').value)}&text=${encodeURIComponent('Садись со мной за «Тысячу Благого»!')}`;
   // Внутри Telegram ссылку «поделиться» надо открывать средствами самого Telegram.
   $('btnShareTg').onclick = e => { if (tg?.openTelegramLink) { e.preventDefault(); tg.openTelegramLink($('btnShareTg').href); } };
@@ -1081,11 +1121,16 @@ $('btnLeave').onclick = () => emit('leaveRoom').then(r => !r.ok && toast(r.error
 // ---------- чат ----------
 function renderChat(room) {
   const log = $('chatLog');
-  log.innerHTML = room.chat.map(m => `<div><b>${esc(m.name)}:</b> ${esc(m.text)}</div>`).join('');
+  // Текст и голосовые вперемешку, по времени.
+  const items = [...room.chat.map(m => ({ ...m, kind: 'text' })), ...(app.voices || []).filter(v => v.roomId === room.id).map(v => ({ ...v, kind: 'voice' }))]
+    .sort((a, b) => (a.at || 0) - (b.at || 0));
+  log.innerHTML = items.map(m => (m.kind === 'voice'
+    ? `<div class="voice-msg"><b>${esc(m.from)}:</b> <audio controls preload="none" src="data:${esc(m.mime)};base64,${m.data}"></audio></div>`
+    : `<div><b>${esc(m.name)}:</b> ${esc(m.text)}</div>`)).join('');
   log.scrollTop = log.scrollHeight;
   const open = !$('chat').classList.contains('hidden');
-  if (open) app.chatSeen = room.chat.length;
-  const unread = room.chat.length - app.chatSeen;
+  if (open) app.chatSeen = room.chat.length + (app.voices || []).filter(v => v.roomId === room.id).length;
+  const unread = room.chat.length + (app.voices || []).filter(v => v.roomId === room.id).length - app.chatSeen;
   $('chatBadge').textContent = unread;
   $('chatBadge').classList.toggle('hidden', unread <= 0);
 }
@@ -1262,6 +1307,19 @@ function connect() {
     play('unlock');
     if (await ask(`${inv.from} зовёт вас за стол «${inv.roomName}». Присоединиться?`, { ok: 'Присоединиться' })) joinRoom(inv.roomId);
   });
+  // Голосовое за столом: в чат и короткое уведомление.
+  socket.on('voice', v => {
+    const roomId = app.room?.id || app.watching?.id;
+    app.voices = [...(app.voices || []), { ...v, roomId }].slice(-12);
+    if (v.from !== app.profile?.user.login) toast(`🎤 ${v.from}: голосовое — откройте чат`);
+    if (app.room) renderChat(app.room);
+  });
+  // Комментарии зрителей видны другим зрителям сразу.
+  socket.on('comment', c => {
+    const log = $('commentLog');
+    log.insertAdjacentHTML('beforeend', `<div><b>${esc(c.from)}:</b> ${esc(c.text)}</div>`);
+    while (log.children.length > 6) log.firstElementChild.remove();
+  });
   socket.on('unlocked', a => {
     play('unlock');
     notice(`<b>Достижение получено:</b> ${esc(a.name)}<div class="small muted">${esc(a.desc)}</div>`);
@@ -1297,3 +1355,43 @@ document.addEventListener('click', e => {
   const p = e.target.closest('[data-pet]');
   if (p) { e.stopPropagation(); modals.petLevels({ id: p.dataset.pet, level: Number(p.dataset.petLevel) }); }
 }, true);
+
+// Комментарий зрителя.
+$('commentForm').onsubmit = async e => {
+  e.preventDefault();
+  const t = e.target.text.value.trim();
+  if (!t) return;
+  const r = await emit('comment', { text: t });
+  if (!r.ok) return toast(r.error);
+  e.target.text.value = '';
+};
+
+// Голосовое: удерживать кнопку — запись (до 10 секунд), отпустить — отправить.
+{
+  let rec = null, chunks = [], timer = null, startedAt = 0;
+  const stop = () => { if (rec && rec.state === 'recording') rec.stop(); clearTimeout(timer); $('btnVoice').classList.remove('rec'); };
+  $('btnVoice').addEventListener('pointerdown', async e => {
+    e.preventDefault();
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Запись голоса здесь не поддерживается');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported?.(m)) || '';
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+      chunks = [];
+      rec.ondataavailable = ev => chunks.push(ev.data);
+      rec.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        if (Date.now() - startedAt < 600) return toast('Удерживайте кнопку, пока говорите');
+        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+        const data = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+        const r = await emit('voice', { data, mime: blob.type });
+        if (!r.ok) toast(r.error);
+      };
+      rec.start();
+      startedAt = Date.now();
+      $('btnVoice').classList.add('rec');
+      timer = setTimeout(stop, 10_000);
+    } catch { toast('Нет доступа к микрофону'); }
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('btnVoice').addEventListener(ev, stop);
+}

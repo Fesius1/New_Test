@@ -18,6 +18,7 @@ import * as C from './compete.js';
 import { chipsOf, reactionsOf, addChips } from './watch.js';
 import { friendIds } from './friends.js';
 import { notifyTg, siteUrl } from './notify.js';
+import * as S from './social.js';
 import * as K from './collect.js';
 import { myGames as gameHistory, replayFor, headToHead, yearSummary, chartsOf } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
@@ -146,6 +147,8 @@ function telegramLink(req, user, token) {
 app.post('/api/register', api(async (req, res) => {
   auth.rateLimit(req.ip);
   const { user, token } = await auth.register(req.body?.login, req.body?.password);
+  // Пришёл по ссылке на стол — хозяин стола становится тем, кто пригласил (для семейного древа).
+  if (req.body?.ref) { try { S.setInviter(user.id, String(req.body.ref)); } catch { /* неверная ссылка — не важно */ } }
   setSession(res, token);
   touchRegion(user, req.ip);
   return { ...profile(users.byId(user.id)), ...telegramLink(req, user, token) };
@@ -359,6 +362,19 @@ app.post('/api/puzzle', api(async req => {
 }));
 app.get('/api/history', api(async req => ({ games: gameHistory(needUser(req).id, 30) })));
 // Графики статистики: партии и победы по месяцам (за год), очки последних 30 партий.
+// Подарки друзьям и семейное древо.
+const socialCall = fn => api(async req => { try { return await fn(needUser(req), req.body || {}); } catch (e) { if (e instanceof S.SocialError) throw new auth.AuthError(e.message); throw e; } });
+app.post('/api/gift', socialCall((user, b) => {
+  const to = users.byLogin(String(b.to || '')) || (() => { throw new S.SocialError('Такого игрока нет'); })();
+  const g = S.sendGift(user.id, to.id, b.chips, b.text);
+  const text = `${user.login} дарит вам ${g.chips} фишек${g.text ? `: «${g.text}»` : ''}`;
+  io.to('user:' + to.id).emit('notice', { text: '🎁 ' + text });
+  notifyTg(to.id, 'gift:' + user.id, `🎁 ${text}. ${siteUrl()}`, 1);
+  return { chips: chipsOf(user.id) };
+}));
+app.get('/api/gifts', api(async req => ({ gifts: S.giftsOf(needUser(req).id) })));
+app.get('/api/tree', api(async req => { needUser(req); return { tree: S.familyTree().map(u => ({ ...u, flair: flairOf(u.id) })) }; }));
+app.post('/api/inviter', socialCall((user, b) => ({ inviter: S.setInviter(user.id, String(b.login || '')) })));
 app.get('/api/charts', api(async req => ({ charts: chartsOf(needUser(req).id) })));
 app.get('/api/h2h', api(async req => ({ opponents: headToHead(needUser(req).id) })));
 // Профиль другого игрока: карточка, статистика, медали, талисманы и личный счёт против вас.

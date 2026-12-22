@@ -554,6 +554,7 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
     const html = `${head}${r?.kantrame ? '<p><b>КАНТРАМЕ!</b> Очки победителя удвоены.</p>' : ''}
       <table class="grid"><tr><th>Игрок</th><th>Стол</th><th>Рука</th><th>Бонус</th><th>Раунд</th><th>Всего</th></tr>${rows}</table>
       <div class="row" style="margin-top:1rem;justify-content:flex-end">
+        ${g.finished ? '<button class="ghost" data-act="photo" data-keep="1">📸 Фото партии</button>' : ''}
         ${ui.seat < 0 ? '' : g.finished ? `${ui.room.manager ? '<button class="primary" data-act="again">Новая партия</button>' : ''}<button data-act="lobby">В лобби</button>` : '<button class="primary" data-act="next">Следующий раунд</button>'}
         <button data-act="close">${g.finished ? 'Остаться у стола' : 'Закрыть'}</button></div>`;
     play(g.finished ? 'win' : 'meld');
@@ -565,6 +566,53 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       next: () => act('nextRound'),
       lobby: () => act('leaveRoom'),
       again: () => act('startGame'),
+      photo: () => showPhoto(g),
+    });
+  }
+
+  /** Фото-момент: картинка с итогом партии для семейного чата. */
+  function photoCanvas(g) {
+    const W = 1080, H = 1350, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const bg = x.createRadialGradient(W / 2, H * 0.35, 80, W / 2, H / 2, H * 0.8);
+    bg.addColorStop(0, '#1f6b43'); bg.addColorStop(1, '#0a2a1a');
+    x.fillStyle = bg; x.fillRect(0, 0, W, H);
+    x.strokeStyle = '#d8b45a'; x.lineWidth = 6; x.strokeRect(36, 36, W - 72, H - 72);
+    x.lineWidth = 2; x.strokeRect(52, 52, W - 104, H - 104);
+    const font = (w, s) => `${w} ${s}px "Golos Text", system-ui, sans-serif`;
+    x.textAlign = 'center';
+    x.fillStyle = '#d8b45a'; x.font = font(800, 64); x.fillText('Тысяча Благого', W / 2, 150);
+    x.fillStyle = '#efe5cc'; x.font = font(500, 36); x.fillText(ui.room.name, W / 2, 210);
+    x.fillStyle = '#b8b09a'; x.font = font(400, 30);
+    x.fillText(`${new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })} · раундов: ${g.round}`, W / 2, 256);
+    const win = g.winners.map(i => g.players[i].name).join(', ');
+    x.font = font(400, 120); x.fillText('🏆', W / 2, 420);
+    x.fillStyle = '#ffe08a'; x.font = font(800, 64); x.fillText(win, W / 2, 520);
+    x.fillStyle = '#efe5cc'; x.font = font(500, 34); x.fillText(g.winners.length > 1 ? 'делят победу' : 'побеждает в партии', W / 2, 570);
+    const order = g.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.total - a.p.total);
+    order.forEach(({ p, i }, k) => {
+      const y = 680 + k * 86;
+      x.fillStyle = k % 2 ? 'rgba(255,255,255,.04)' : 'rgba(216,180,90,.10)';
+      x.fillRect(150, y - 56, W - 300, 76);
+      x.textAlign = 'left'; x.fillStyle = g.winners.includes(i) ? '#ffe08a' : '#efe5cc'; x.font = font(700, 40);
+      x.fillText(`${k + 1}. ${p.name}${p.bot ? ' (бот)' : ''}`, 180, y);
+      x.textAlign = 'right'; x.font = font(800, 44); x.fillText(String(p.total), W - 180, y);
+    });
+    x.textAlign = 'center'; x.fillStyle = '#b8b09a'; x.font = font(400, 28); x.fillText('play1000.ru', W / 2, H - 90);
+    return c;
+  }
+  function showPhoto(g) {
+    const c = photoCanvas(g);
+    const url = c.toDataURL('image/png');
+    openModal(`<h2>Фото партии</h2><img src="${url}" alt="Итог партии" class="photo-moment">
+      <p class="small muted">На телефоне — долгое нажатие на картинку, чтобы сохранить.</p>
+      <div class="row" style="justify-content:flex-end"><button class="primary" data-act="share" data-keep="1">Поделиться</button><a class="btn ghost" download="tysyacha-${Date.now()}.png" href="${url}">Скачать</a><button data-act="close">Закрыть</button></div>`, {
+      share: () => c.toBlob(async blob => {
+        const file = new File([blob], 'tysyacha.png', { type: 'image/png' });
+        if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: 'Наша партия в «Тысячу Благого»' }); } catch { /* отменили */ } }
+        else toast('Здесь «поделиться» недоступно — сохраните картинку и отправьте её в чат');
+      }),
     });
   }
 

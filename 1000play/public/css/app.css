@@ -808,3 +808,20 @@ html.big .status { font-size: 1.1rem; }
 .ac-bday { position: absolute; z-index: 3; right: calc(var(--w) * -.25); bottom: calc(var(--w) * -.15); font-size: calc(var(--w) * .42 + 6px); line-height: 1; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
 .bday-banner { margin: .6rem auto; max-width: 1100px; padding: .7rem 1rem; border-radius: 12px; text-align: center; font-weight: 700;
   background: linear-gradient(90deg, rgba(227, 179, 65, .25), rgba(230, 120, 160, .25)); border: 1px solid rgba(227, 179, 65, .6); }
+/* Подарки и семейное древо */
+.gift-box { margin: .8rem 0; padding: .6rem .8rem; border: 1px solid var(--brass-line, rgba(201, 161, 59, .3)); border-radius: 10px; }
+.gift-box summary { cursor: pointer; font-weight: 700; }
+.gift-box .row { gap: .5rem; margin-top: .5rem; }
+.tree, .tree ul { list-style: none; margin: 0; padding-left: 1.2rem; }
+.tree { padding-left: 0; }
+.tree li { position: relative; padding: .3rem 0 .3rem .9rem; }
+.tree ul li::before { content: ''; position: absolute; left: 0; top: 0; bottom: 50%; width: .8rem; border-left: 2px solid rgba(201, 161, 59, .45); border-bottom: 2px solid rgba(201, 161, 59, .45); border-bottom-left-radius: 6px; }
+.photo-moment { display: block; width: 100%; max-width: 420px; margin: .4rem auto; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+a.btn { display: inline-flex; align-items: center; padding: .5rem 1rem; border-radius: 10px; border: 1px solid var(--brass-line, rgba(201, 161, 59, .3)); color: inherit; text-decoration: none; }
+/* Голосовые и комментарии зрителей */
+.voice-btn { flex: none; font-size: 1.1rem; padding: .35rem .6rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+.voice-btn.rec { background: #b3261e; color: #fff; animation: rec-pulse 1s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { box-shadow: 0 0 0 6px rgba(179, 38, 30, .35); } }
+.voice-msg audio { height: 32px; max-width: 100%; vertical-align: middle; }
+.comment-log div { padding: 2px 0; }
+#commentForm { gap: .4rem; }

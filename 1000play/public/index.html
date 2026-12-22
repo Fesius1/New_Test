@@ -195,6 +195,8 @@
     <form id="betForm" class="row wrap"><span class="small muted">Ставка на победителя:</span>
       <select name="seat" aria-label="На кого"></select><input name="stake" type="number" min="10" step="10" value="50" aria-label="Фишек"><button class="primary">Поставить</button></form>
     <div id="betList" class="small muted"></div>
+    <form id="commentForm" class="row"><input name="text" maxlength="200" placeholder="Комментарий — игроки увидят его после раунда" autocomplete="off" class="grow"><button class="ghost">Отправить</button></form>
+    <div id="commentLog" class="small comment-log"></div>
   </div>
   <div id="spot" class="spot" aria-hidden="true"></div>
   <main id="arena" class="arena">
@@ -232,7 +234,7 @@
 <aside id="chat" class="chat hidden">
   <div class="row"><b>Чат</b><span class="grow"></span><button class="ghost" id="chatClose">✕</button></div>
   <div id="chatLog" class="chat-log"></div>
-  <form id="chatForm" class="row"><input id="chatText" maxlength="300" placeholder="Сообщение" autocomplete="off"><button>➤</button></form>
+  <form id="chatForm" class="row"><button type="button" id="btnVoice" class="ghost voice-btn" title="Удерживайте, чтобы записать голосовое (до 10 секунд)" aria-label="Голосовое сообщение">🎤</button><input id="chatText" maxlength="300" placeholder="Сообщение" autocomplete="off"><button>➤</button></form>
 </aside>
 <div id="toast" class="toast hidden" role="status"></div>
 <div id="notice" class="notice hidden" role="status"></div>

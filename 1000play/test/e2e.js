@@ -504,6 +504,22 @@ await check('Telegram: регистрация в один тап и «забыл
   assert.ok(!bad.ok && /устарел/.test(bad.error), 'без запроса кода сменить пароль нельзя');
 });
 
+await check('подарки друзьям и семейное древо', async () => {
+  const before = (await B.api('/api/me')).chips;
+  const g = await A.api('/api/gift', { to: B.login, chips: 50, text: 'С праздником!' });
+  if ((await A.emit('friends')).friends.some(f => f.login === B.login && f.status === 'friend')) {
+    assert.ok(g.ok, 'подарок другу: ' + g.error);
+    assert.equal((await B.api('/api/me')).chips, before + 50);
+    assert.equal((await B.api('/api/gifts')).gifts[0].text, 'С праздником!');
+  } else assert.equal(g.ok, false, 'не другу — нельзя');
+  assert.equal((await A.api('/api/gift', { to: A.login, chips: 50 })).ok, false, 'себе нельзя');
+  assert.equal((await A.api('/api/gift', { to: B.login, chips: 5000 })).ok, false, 'слишком много');
+  assert.ok((await B.api('/api/inviter', { login: A.login })).ok, 'Б пришёл по приглашению А');
+  assert.equal((await A.api('/api/inviter', { login: B.login })).ok, false, 'кольцо запрещено');
+  const tree = (await A.api('/api/tree')).tree;
+  assert.equal(tree.find(u => u.login === B.login).parent, tree.find(u => u.login === A.login).id);
+});
+
 await check('день рождения: подарок раз в год и тортик на карточке', async () => {
   const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(5, 10); // по Москве
   assert.ok((await A.api('/api/settings', { birthday: today })).ok);
