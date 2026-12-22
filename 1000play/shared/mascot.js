@@ -21,6 +21,15 @@ export const STAGES = [
   { id: 'teen', name: 'Подросток' }, { id: 'student', name: 'Студент' }, { id: 'adult', name: 'Взрослый' },
   { id: 'master', name: 'Мастер' }, { id: 'magister', name: 'Магистр' }, { id: 'king', name: 'Король' }, { id: 'legend', name: 'Легенда' },
 ];
+/** Своё название у каждого из 30 уровней (картинки — docs/mascot-levels-brief.md). */
+export const LEVEL_NAMES = [
+  'Малыш', 'Шалунишка', 'Карточный кроха', 'Карапуз', 'Строитель кубиков', 'Знаменосец',
+  'Первоклашка', 'Отличник', 'Грамотей', 'Подросток', 'Меломан', 'Фокусник',
+  'Студент', 'Книжник', 'Выпускник', 'Взрослый', 'Пунктуальный', 'Франт',
+  'Мастер', 'Знаток', 'Банкир', 'Магистр', 'Звездочёт', 'Чародей',
+  'Король', 'Владыка', 'Государь', 'Легенда', 'Сияющий', 'Легенда Тысячи',
+];
+export const levelName = level => LEVEL_NAMES[Math.max(1, Math.min(LEVEL_NAMES.length, level)) - 1];
 export const stageOf = level => STAGES[Math.min(STAGES.length - 1, Math.floor((level - 1) / 3))];
 
 /** Оправа меняется каждые 5 уровней, внутри — от 1 до 5 звёзд. */

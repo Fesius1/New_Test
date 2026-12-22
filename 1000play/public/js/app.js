@@ -479,14 +479,14 @@ const modals = {
     const cells = Array.from({ length: MS.MAX_LEVEL }, (_, i) => {
       const L = i + 1;
       const st = MS.stageOf(L), tier = MS.tierOf(L);
-      const pet = { id: m.id, level: L, stage: st.id, stageName: st.name, tier: tier.id, tierName: tier.name, stars: MS.starsOf(L) };
+      const pet = { id: m.id, level: L, stage: st.id, stageName: MS.levelName(L), tier: tier.id, tierName: tier.name, stars: MS.starsOf(L) };
       const pts = MS.pointsFor(L);
       return `<div class="pet-cell${L === m.level ? ' cur' : ''}">${petHtml(pet, 'l', L > m.level)}
-        <span><b>${L}</b> · ${esc(st.name)}<br>${L === 1 ? 'с начала' : `${pts} оч. ≈ ${Math.max(1, Math.round(pts / 23))} п.`}</span></div>`;
+        <span><b>${L}</b> · ${esc(MS.levelName(L))}<br>${L === 1 ? 'с начала' : `${pts} оч. ≈ ${Math.max(1, Math.round(pts / 23))} п.`}</span></div>`;
     }).join('');
     openModal(`<h2>${AN[m.id]}: все уровни</h2>
       <p class="small muted">Очки талисмана: партия +10, победа +10, закрытый раунд +2. Каждый следующий уровень требует в 1,2 раза больше, чем предыдущий.
-      Облик меняется каждые 3 уровня, оправа — каждые 5 (бронза, серебро, золото, изумруд, рубин, на 30-м бриллиант), звёзды — на каждом уровне.</p>
+      У каждого уровня своё название и облик, оправа меняется каждые 5 уровней (бронза, серебро, золото, изумруд, рубин, на 30-м бриллиант), звёзды — на каждом уровне.</p>
       <div class="pet-grid">${cells}</div>
       <div class="row" style="margin-top:1.4rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'pets');
   },

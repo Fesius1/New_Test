@@ -97,7 +97,7 @@ const settingsOf = user => { try { return JSON.parse(user.settings || '{}'); } c
 const describe = (id, points) => {
   const lv = M.mascotLevel(points);
   const st = M.stageOf(lv.level), tier = M.tierOf(lv.level);
-  return { id, ...lv, stage: st.id, stageName: st.name, tier: tier.id, tierName: tier.name, stars: M.starsOf(lv.level) };
+  return { id, ...lv, stage: st.id, stageName: M.levelName(lv.level), tier: tier.id, tierName: tier.name, stars: M.starsOf(lv.level) };
 };
 /** Открытые талисманы игрока. Раньше талисман был один и рос от общей статистики — его прогресс переносится. */
 function ownedRows(user) {
@@ -153,8 +153,8 @@ export function mascotGain(user, pts) {
     if (unlocks.add(user.id, 'mascotback:' + active)) notes.push('Талисман стал Легендой! Открыта его рубашка — выберите её в «Оформлении».');
   }
   if (m.level > was) {
-    const changed = M.stageOf(was).id !== m.stage ? ` Новый облик: «${m.stageName}»!` : M.tierOf(was).id !== m.tier ? ` Новая оправа: ${m.tierName}!` : '';
-    notes.push(`Талисман вырос до ${m.level}-го уровня.${changed}`);
+    const tier = M.tierOf(was).id !== m.tier ? ` Новая оправа: ${m.tierName}!` : '';
+    notes.push(`Талисман вырос до ${m.level}-го уровня — теперь он «${m.stageName}».${tier}`);
   }
   return { notes, unlocked };
 }
