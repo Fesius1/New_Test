@@ -2,7 +2,8 @@
 // Делается один раз при запуске сервера (unlocks: 'avatar:queen_hearts'); исходное фото сохраняется рядом (.orig).
 import fs from 'node:fs';
 import path from 'node:path';
-import sharp from 'sharp';
+// sharp есть только при разработке (в образе игры его нет) — подгружается по требованию.
+const loadSharp = () => import('sharp').then(m => m.default, () => null);
 import crypto from 'node:crypto';
 import { users, unlocks, db } from './db.js';
 import { AVATAR_DIR } from './avatars.js';
@@ -28,6 +29,8 @@ function frameSvg(withFace) {
 }
 
 async function makeQueen(user) {
+  const sharp = await loadSharp();
+  if (!sharp) return;
   const v = user.avatar || '';
   const ext = v.startsWith('p:') ? v.split(':')[1] : null;
   const photo = ext && path.join(AVATAR_DIR, `${user.id}.${ext}`);
