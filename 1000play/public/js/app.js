@@ -1360,6 +1360,51 @@ function showReaction(m) {
   setTimeout(() => el.remove(), 5000);
 }
 
+/**
+ * Новое достижение: значок вырастает на весь экран, держится и, уменьшаясь, улетает в вашу аватарку
+ * (за столом — карточка у вашего имени, в лобби — кнопка «Профиль»). Несколько подряд — по очереди.
+ */
+const achQueue = [];
+window.__flyAchievement = a => flyAchievement(a); // для проверки анимации
+function flyAchievement(a) {
+  achQueue.push(a);
+  if (achQueue.length === 1) nextAch();
+}
+function nextAch() {
+  const a = achQueue[0];
+  if (!a) return;
+  const done = () => { achQueue.shift(); setTimeout(nextAch, 150); };
+  const el = document.createElement('div');
+  el.className = 'ach-fly';
+  el.innerHTML = `<img src="/badges/${esc(a.id)}.webp" alt=""><b>${esc(a.name)}</b>`;
+  const img = el.querySelector('img');
+  img.onerror = () => img.replaceWith(Object.assign(document.createElement('span'), { className: 'ach-fly-icon', textContent: '🏆' }));
+  document.body.appendChild(el);
+  const visible = x => x && x.getClientRects().length && x.getBoundingClientRect().width > 0;
+  const target = [document.querySelector('#myInfo .acard'), document.querySelector('#scrLobby:not(.hidden) [data-open="profile"]'), document.querySelector('.screen:not(.hidden) [data-open="profile"]')].find(visible);
+  const r = target?.getBoundingClientRect();
+  const vw = innerWidth, vh = innerHeight;
+  const size = Math.min(vw, vh) * 0.88;
+  const to = r ? `translate(${r.left + r.width / 2 - vw / 2}px, ${r.top + r.height / 2 - vh / 2}px) scale(${Math.max(0.06, Math.min(r.width, r.height) / size)})` : 'translate(0, -45vh) scale(.05)';
+  el.style.setProperty('--sz', `${size}px`);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setTimeout(() => { el.remove(); done(); }, 1600); return; }
+  const dim = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'ach-dim' }));
+  dim.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.6 }, { opacity: 0, offset: 0.85 }, { opacity: 0 }], { duration: 3200, fill: 'forwards' }).onfinish = () => dim.remove();
+  const anim = el.animate([
+    { transform: 'scale(.2)', opacity: 0 },
+    { transform: 'scale(1.06)', opacity: 1, offset: 0.18 },
+    { transform: 'scale(1)', opacity: 1, offset: 0.26 },
+    { transform: 'scale(1)', opacity: 1, offset: 0.62 },
+    { transform: to, opacity: 0.9, offset: 0.97 },
+    { transform: to, opacity: 0 },
+  ], { duration: 3200, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' });
+  anim.onfinish = () => {
+    el.remove();
+    if (target) { target.classList.add('ach-hit'); setTimeout(() => target.classList.remove('ach-hit'), 700); }
+    done();
+  };
+}
+
 /** За чужим столом — оформление хозяина (колода, рубашка, сукно), если игрок не выбрал «всегда своё». */
 function applyRoomStyle(room, joined = false) {
   const mine = app.profile?.settings || {};
@@ -1472,6 +1517,7 @@ function connect() {
   });
   socket.on('unlocked', a => {
     play('unlock');
+    flyAchievement(a);
     notice(`<b>Достижение получено:</b> ${esc(a.name)}<div class="small muted">${esc(a.desc)}</div>`);
   });
 }

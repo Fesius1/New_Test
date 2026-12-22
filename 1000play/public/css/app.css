@@ -899,3 +899,13 @@ details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } de
   .me-table { --cw-meld: 34px; max-height: calc(34px * 1.452 * 1.4 + 1.4rem); }
   .seats-top .seat { min-height: 4.2rem; }
 }
+
+/* Новое достижение: значок на весь экран, затем улетает в аватарку */
+.ach-fly { position: fixed; left: 50%; top: 50%; width: var(--sz); height: var(--sz); margin: calc(var(--sz) / -2) 0 0 calc(var(--sz) / -2); z-index: 120; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; transform-origin: center; }
+.ach-fly img { width: 82%; height: 82%; object-fit: contain; filter: drop-shadow(0 0 40px rgba(240, 196, 92, .65)) drop-shadow(0 12px 30px rgba(0, 0, 0, .55)); }
+.ach-fly .ach-fly-icon { font-size: calc(var(--sz) * .55); line-height: 1; filter: drop-shadow(0 0 40px rgba(240, 196, 92, .65)); }
+.ach-fly b { font-size: clamp(1.1rem, 4vmin, 2rem); color: #fff4d6; text-align: center; text-shadow: 0 2px 10px rgba(0, 0, 0, .8); }
+.ach-dim { position: fixed; inset: 0; z-index: 119; pointer-events: none; background: radial-gradient(circle at center, rgba(40, 28, 0, .55), rgba(0, 0, 0, .72)); opacity: 0; }
+.ach-hit { animation: ach-hit .7s var(--ease); }
+@keyframes ach-hit { 0% { transform: scale(1); filter: brightness(1); } 35% { transform: scale(1.18); filter: brightness(1.6) drop-shadow(0 0 12px #f0c45c); } 100% { transform: scale(1); filter: brightness(1); } }
