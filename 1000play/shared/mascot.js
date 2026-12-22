@@ -33,6 +33,9 @@ export const starsOf = level => (level >= MAX_LEVEL ? 5 : ((level - 1) % 5) + 1)
 
 /** Картинка ступени: если нужная ещё не нарисована — ближайшая нарисованная ступень ниже (или аватарка зверя). */
 export function artFor(animal, level, available) {
+  // Своя картинка на каждый уровень: <зверь>-01 … <зверь>-30; пока не нарисована — картинка ступени.
+  const own = `${animal}-${String(level).padStart(2, '0')}`;
+  if (available.has(own)) return `/mascots/${own}.webp`;
   const idx = STAGES.indexOf(stageOf(level));
   for (let i = idx; i >= 0; i--) if (available.has(`${animal}-${STAGES[i].id}`)) return `/mascots/${animal}-${STAGES[i].id}.webp`;
   for (let i = idx + 1; i < STAGES.length; i++) if (available.has(`${animal}-${STAGES[i].id}`)) return `/mascots/${animal}-${STAGES[i].id}.webp`;

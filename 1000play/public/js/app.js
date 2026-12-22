@@ -5,7 +5,7 @@ import { EFFECTS, setEffect, celebrate } from './effects.js';
 import { createTable, esc, albumKey } from './table.js';
 import { pickBanner } from './banners.js';
 import { ask } from './dialog.js';
-import { playerHtml, playerCardHtml, setArt, petHtml, rankSrc, petImgError } from './flair.js';
+import { playerHtml, playerCardHtml, setArt, petHtml, rankSrc, petImgError, sadPet } from './flair.js';
 import { TITLES, REFS, xpFor, MAX_LEVEL } from '/shared/levels.js';
 import * as MS from '/shared/mascot.js';
 import { mountReplay } from './replay.js';
@@ -91,8 +91,25 @@ function applyLook(s = {}) {
   el.className = 'amb-' + kind;
 }
 
+/** Экран потери связи / обновления: вместо джокера грустит питомец игрока (запоминается для следующей загрузки). */
+function useSadPet() {
+  const m = app.profile?.flair?.mascot;
+  if (!m) return;
+  const s = sadPet(m);
+  try { localStorage.setItem('sadPet', JSON.stringify(s)); } catch {}
+  showSadPet(s);
+}
+function showSadPet(s) {
+  const img = $('loading').querySelector('img');
+  img.src = s.src;
+  $('loading').classList.toggle('sadpet-dim', !s.own);
+  $('loading').classList.add('sadpet');
+}
+try { const s = JSON.parse(localStorage.getItem('sadPet') || 'null'); if (s?.src) showSadPet(s); } catch {}
+
 function setProfile(p) {
   app.profile = p;
+  queueMicrotask(useSadPet);
   setCatalog({ decks: p.decks, backs: p.backs, tables: p.tables });
   applySettings(p.settings);
   setSound(p.settings.sound);
@@ -130,7 +147,7 @@ const PROGRESS = {
 /** Как открыть закрытый стол, рубашку или аватарку: условие и, где можно, сколько уже сделано. */
 function howToUnlock(item) {
   const p = app.profile;
-  if (item.mascot) return `<b>${esc(item.name)}</b> — рубашка талисмана. Откроется, когда ваш талисман «${esc({ fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей' }[item.mascot] || item.mascot)}» дорастёт до 30-го уровня.`;
+  if (item.mascot) return `<b>${esc(item.name)}</b> — рубашка талисмана. Откроется, когда ваш талисман «${esc({ fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей', roach: 'Таракан' }[item.mascot] || item.mascot)}» дорастёт до 30-го уровня.`;
   if (item.region) return `<b>${esc(item.name)}</b> — региональная рубашка. Откроется сама, когда вы зайдёте в игру из этой страны${item.region === '*' ? ' (любой, кроме вашей обычной)' : ''}.`;
   const a = p.achievements.find(x => x.id === item.achievement);
   if (!a) return 'Пока не открыто.';
@@ -327,7 +344,7 @@ const modals = {
     const r = await api('/api/player/' + encodeURIComponent(login));
     if (!r.ok) return toast(r.error || 'Профиль не открылся');
     const p = r.player, s = p.stats, f = p.flair;
-    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей' };
+    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей', roach: 'Таракан' };
     const rate = s.games ? Math.round((100 * s.wins) / s.games) : 0;
     const hours = Math.round(s.play_seconds / 3600);
     openModal(`${playerCardHtml(p.login, f)}
@@ -458,7 +475,7 @@ const modals = {
   },
 
   petLevels(m) {
-    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей' };
+    const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей', roach: 'Таракан' };
     const cells = Array.from({ length: MS.MAX_LEVEL }, (_, i) => {
       const L = i + 1;
       const st = MS.stageOf(L), tier = MS.tierOf(L);
@@ -886,7 +903,7 @@ async function renderCollect() {
   if (!box) return;
   const c = await api('/api/collect');
   if (!c.ok) return;
-  const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей' };
+  const AN = { fox: 'Лиса', bear: 'Медведь', cat: 'Кот', owl: 'Сова', panda: 'Панда', hedgehog: 'Ёж', puma: 'Пума', klaus: 'Клаус', snake: 'Змей', roach: 'Таракан' };
   const m = c.mascot;
   const owned = Object.keys(c.album).length;
   const t = c.travel;
@@ -1409,6 +1426,7 @@ function connect() {
   });
   socket.on('disconnect', reason => {
     if (reason === 'io client disconnect') return;
+    useSadPet();
     $('loadingText').textContent = 'Связь потеряна, переподключаемся…';
     $('loading').classList.remove('hidden');
   });

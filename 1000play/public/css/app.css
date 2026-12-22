@@ -82,6 +82,13 @@ button.danger { color: var(--danger); }
 
 .loading { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 1rem; align-items: center; justify-content: center; z-index: 50; background: var(--felt-dark); }
 .loading img { width: 110px; border-radius: 8px; animation: sway 1.6s ease-in-out infinite; }
+.loading { --tear: 0; }
+.loading.sadpet img { width: 150px; height: 150px; object-fit: cover; border-radius: 50%; box-shadow: 0 0 0 4px var(--brass-line), 0 10px 30px rgba(0, 0, 0, .5); animation: sad-sway 3.2s ease-in-out infinite; }
+.loading.sadpet-dim img { filter: grayscale(.55) brightness(.8) saturate(.7); }
+.loading.sadpet-dim::before { content: '💧'; position: absolute; left: calc(50% + 18px); top: calc(50% - 70px); font-size: 1.6rem; animation: tear 2.4s ease-in infinite; pointer-events: none; }
+@keyframes sad-sway { 0%, 100% { transform: rotate(-4deg) translateY(2px); } 50% { transform: rotate(3deg) translateY(6px); } }
+@keyframes tear { 0% { opacity: 0; transform: translateY(0) scale(.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(70px) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .loading.sadpet img, .loading.sadpet-dim::before { animation: none; } }
 @keyframes sway { 50% { transform: rotate(6deg) scale(1.04); } }
 
 /* Лобби */

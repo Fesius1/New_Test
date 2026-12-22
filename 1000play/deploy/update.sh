@@ -30,8 +30,9 @@ docker tag 1000play:candidate 1000play:live
 cp "$SRC/1000play/deploy/compose.yml" "$SRC/1000play/deploy/Caddyfile" "$ROOT/"
 "${COMPOSE[@]}" up -d
 
-# Игра должна стать «healthy» (проверка /healthz внутри контейнера).
-for _ in $(seq 1 18); do
+# Игра должна стать «healthy» (проверка /healthz внутри контейнера). Ждём до 3 минут: при запуске раз в месяц
+# скачивается база стран, а проверка здоровья в первый раз срабатывает только через 30 секунд.
+for _ in $(seq 1 36); do
   sleep 5
   [ "$(docker inspect -f '{{.State.Health.Status}}' 1000play-game-1 2>/dev/null)" = healthy ] && break
 done
@@ -39,7 +40,7 @@ if [ "$(docker inspect -f '{{.State.Health.Status}}' 1000play-game-1 2>/dev/null
   docker logs --tail 50 1000play-game-1 > /tmp/1000play-failed-start.log 2>&1 || true
   docker tag 1000play:previous 1000play:live
   "${COMPOSE[@]}" up -d
-  fail "игра не поднялась за 90 с (см. /tmp/1000play-failed-start.log), возвращена предыдущая версия"
+  fail "игра не поднялась за 3 минуты (см. /tmp/1000play-failed-start.log), возвращена предыдущая версия"
 fi
 
 # Скрипт обновления обновляет и сам себя.

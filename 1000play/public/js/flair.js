@@ -37,7 +37,7 @@ export function showcaseHtml(f) {
 }
 
 /** Заглушка, пока зверь не нарисован: эмодзи на цветном круге (Пума — чёрная, Клаус — золотистый). */
-const PET_EMOJI = { puma: ['🐕', '#2b2b2b'], klaus: ['🦮', '#c8902e'], snake: ['🐍', '#1e6b4a'], fox: ['🦊', '#1e6b4a'], bear: ['🐻', '#6b1e1e'], cat: ['🐱', '#1f3f8f'], owl: ['🦉', '#1b2a4a'], panda: ['🐼', '#1e6b4a'], hedgehog: ['🦔', '#8a6a1e'] };
+const PET_EMOJI = { puma: ['🐕', '#2b2b2b'], klaus: ['🦮', '#c8902e'], snake: ['🐍', '#1e6b4a'], roach: ['🪳', '#5a3a1e'], fox: ['🦊', '#1e6b4a'], bear: ['🐻', '#6b1e1e'], cat: ['🐱', '#1f3f8f'], owl: ['🦉', '#1b2a4a'], panda: ['🐼', '#1e6b4a'], hedgehog: ['🦔', '#8a6a1e'] };
 export const petFallback = id => {
   const [e, bg] = PET_EMOJI[id] || ['🐾', '#333'];
   return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${bg}"/><text x="50" y="66" font-size="58" text-anchor="middle">${e}</text></svg>`);
@@ -51,6 +51,9 @@ export function petHtml(m, size = 's', locked = false) {
   return `<span class="pet pet-${size} tier-${m.tier}${locked ? ' locked' : ''}" title="Талисман · уровень ${m.level} · ${esc(m.stageName)} · ${esc(m.tierName)}">
     <img src="${esc(src)}" alt="" ${petImgError(m.id)}><b class="pet-lvl">${m.level}</b>${size === 'l' ? `<i class="pet-stars">${stars}</i>` : ''}</span>`;
 }
+
+/** Грустный питомец для экрана «связь потеряна»: своя грустная картинка (<зверь>-sad) или текущая — с грустной подачей. */
+export const sadPet = m => (mascots.has(`${m.id}-sad`) ? { src: `/mascots/${m.id}-sad.webp`, own: true } : { src: artFor(m.id, m.level, mascots), own: false });
 
 /** Звание раскрывается по нажатию: путь всех 30 уровней. */
 const rankData = f => `role="button" data-rank="${f.level}" data-xp="${f.xp ?? ''}" data-games="${f.games ?? ''}"`;

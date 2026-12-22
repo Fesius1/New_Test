@@ -62,7 +62,9 @@ export async function applyQueenAvatars(forget = () => {}) {
   for (const login of QUEEN_GRANTS) {
     const u = users.byLogin(login);
     if (!u || unlocks.list(u.id).some(x => x.item === 'avatar:queen_hearts')) continue;
-    try { await makeQueen(u); unlocks.add(u.id, 'avatar:queen_hearts'); forget(u.id); }
+    // Отметка — до работы с картинкой: если что-то упадёт, повторять при каждом запуске не будем.
+    unlocks.add(u.id, 'avatar:queen_hearts');
+    try { await makeQueen(u); forget(u.id); }
     catch (e) { console.error('Аватарка «Червовая дама» не сделана:', e.message); }
   }
 }
@@ -77,6 +79,7 @@ export async function applyCustomAvatars(forget = () => {}) {
     const buf = fs.readFileSync(src);
     const key = 'avatar:custom:' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 10);
     if (unlocks.list(u.id).some(x => x.item === key)) continue;
+    unlocks.add(u.id, key);
     try {
       const v = u.avatar || '';
       if (v.startsWith('p:')) { const ext = v.split(':')[1]; const own = path.join(AVATAR_DIR, `${u.id}.${ext}`); const keep = path.join(AVATAR_DIR, `${u.id}.orig.${ext}`); if (fs.existsSync(own) && !fs.existsSync(keep)) fs.copyFileSync(own, keep); }

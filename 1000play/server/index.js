@@ -470,6 +470,9 @@ updateMedals();
 C.awardLastSeason();
 setInterval(() => C.awardLastSeason(), 3600e3).unref();
 server.listen(config.port, () => console.log(`1000play слушает :${config.port}`));
-applyTitleGrants();
-applyQueenAvatars(forgetFlair).then(() => applyCustomAvatars(forgetFlair));
+// Подарки от создателя — уже после запуска: ни одна ошибка тут не должна помешать игре подняться.
+setTimeout(() => {
+  try { applyTitleGrants(); } catch (e) { console.error('Титулы:', e); }
+  applyQueenAvatars(forgetFlair).then(() => applyCustomAvatars(forgetFlair)).catch(e => console.error('Аватарки:', e));
+}, 3000).unref?.();
 startBot({ token: config.telegramToken, url: config.publicUrl });
