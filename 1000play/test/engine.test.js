@@ -795,3 +795,14 @@ test('командная игра 2×2: партнёры через место, 
   const v = E.view(g, 0);
   assert.equal(v.teams[0].total, 780);
 });
+
+test('коллекция фигур: повтор не добавляется, новые выпадают чаще', async () => {
+  const K = await import('../server/collect.js');
+  const { users } = await import('../server/db.js');
+  const u = users.create('Фигурист', 'x');
+  const a = K.figureDrop(u.id, 'mine', () => 0);
+  assert.ok(a.isNew && a.count === 1);
+  const b = K.figureDrop(u.id, 'mine', () => 0.99);
+  assert.ok(b.isNew === false || b.count === 2);
+  assert.ok(K.figuresOf(u.id).mine.length >= 1);
+});

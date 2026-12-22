@@ -1,6 +1,6 @@
 // Импорт колоды из папки с картинками вида AS.png, 10H.png, JC.png… (+ джокеры и рубашка) в public/decks/<id>.
 //   node tools/import-deck.js <папка> <id> "<Название>" [--joker-black Joker2.png] [--joker-red Joker1.png]
-//        [--swap 7H:8H] [--back card-back.png --back-id mine --back-name "Моя рубашка"] [--ranks ru]
+//        [--swap 7H:8H] [--back card-back.png --back-id mine --back-name "Моя рубашка"] [--ranks ru] [--season 12,1,2]
 // Пропорции карт берутся из картинок (deck.json → aspect), картинки сжимаются в WebP под размеры экрана.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,7 +44,9 @@ for (const [k, f] of [['JOKER_BLACK', opt['joker-black'] || 'JOKER_BLACK.png'], 
   faces[k] = `${k}.webp`;
 }
 const ranks = opt.ranks === 'ru' ? { 1: 'Т', 11: 'В', 12: 'Д', 13: 'К' } : undefined;
-fs.writeFileSync(path.join(out, 'deck.json'), JSON.stringify({ name, attribution: opt.attribution || 'Колода игрока', aspect, ...(ranks ? { ranks } : {}), faces }, null, 1));
+// --season 12,1,2 — сезонная колода: выбрать можно только в эти месяцы.
+const season = opt.season ? opt.season.split(',').map(Number).filter(m => m >= 1 && m <= 12) : null;
+fs.writeFileSync(path.join(out, 'deck.json'), JSON.stringify({ name, attribution: opt.attribution || 'Колода игрока', aspect, ...(ranks ? { ranks } : {}), ...(season?.length ? { season } : {}), faces }, null, 1));
 console.log(`Колода ${id}: 54 карты, ${Math.round(total / 1024)} КБ, пропорция ${aspect}`);
 
 if (opt.back) {

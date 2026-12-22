@@ -252,3 +252,27 @@ export function eventCheck(userId) {
   if (e) give(userId, e.achievement, unlocked);
   return unlocked;
 }
+
+// ---------- коллекция фигур: валеты, дамы и короли всех колод ----------
+db.exec(`CREATE TABLE IF NOT EXISTS figures (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  deck    TEXT NOT NULL,
+  card    TEXT NOT NULL,          -- S11 … C13
+  at      INTEGER NOT NULL,
+  PRIMARY KEY (user_id, deck, card)
+)`);
+const qf = {
+  add: db.prepare('INSERT OR IGNORE INTO figures (user_id, deck, card, at) VALUES (?, ?, ?, ?)'),
+  mine: db.prepare('SELECT deck, card FROM figures WHERE user_id = ?'),
+};
+export const FIGURE_KEYS = ['S', 'H', 'D', 'C'].flatMap(s => [11, 12, 13].map(r => s + r));
+/** После партии: одна фигура колоды, которой игрок играл; новые выпадают чаще повторов. Повтор не добавляется. */
+export function figureDrop(userId, deck, rnd = Math.random) {
+  const have = new Set(qf.mine.all(userId).filter(r => r.deck === deck).map(r => r.card));
+  const fresh = FIGURE_KEYS.filter(k => !have.has(k));
+  const pool = fresh.length && rnd() < 0.75 ? fresh : FIGURE_KEYS;
+  const card = pool[Math.floor(rnd() * pool.length)];
+  const isNew = qf.add.run(userId, deck, card, Date.now()).changes > 0;
+  return { deck, card, isNew, count: have.size + (isNew ? 1 : 0) };
+}
+export const figuresOf = userId => qf.mine.all(userId).reduce((a, r) => { (a[r.deck] ||= []).push(r.card); return a; }, {});

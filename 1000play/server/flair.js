@@ -10,6 +10,7 @@ import { avatarOf } from './avatars.js';
 import { leagueOf } from './compete.js';
 import { mascotOf } from './collect.js';
 import { moscow } from './achievements.js';
+import { dayStreak } from './history.js';
 
 const BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 const RANK = { legendary: 0, epic: 1, rare: 2, common: 3 };
@@ -35,6 +36,7 @@ export function flairOf(userId) {
   }
   const lv = levelOf(xpOf(stats.get(userId), own.map(o => BY_ID.get(o.id).rarity)));
   const chosen = users.settings(user).subtitle;
+  const streak = dayStreak(userId);
   const medals = myMedals(userId);
   const league = user.elo_games > 0 ? leagueOf(user.elo).id : null;
   const wreaths = wreathsFor({ creator: isAdmin(user), medals, league, level: lv.level });
@@ -55,6 +57,8 @@ export function flairOf(userId) {
     wreaths,
     // День рождения сегодня — на карточке тортик (дата хранится без года).
     bday: users.settings(user).birthday === moscow().day.slice(5),
+    // Серия дней игры подряд и рамка карточки за неё: 7 дней — бронза, 30 — серебро, 100 — золото.
+    streak, frame: streak >= 100 ? 'gold' : streak >= 30 ? 'silver' : streak >= 7 ? 'bronze' : null,
     show: show.map(id => { const a = BY_ID.get(id); return { id, name: a.name, rarity: a.rarity, badge: BADGES.has(id) }; }),
   };
   cache.set(userId, { at: Date.now(), value });

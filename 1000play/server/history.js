@@ -147,3 +147,35 @@ export function chartsOf(userId) {
   }
   return { months: [...months.values()], last: rows.slice(-30).map(r => ({ at: r.finished_at, total: r.total, won: !!r.won, best: r.best_round })) };
 }
+
+// ---------- серия дней игры и музей рекордов ----------
+const qDays = db.prepare('SELECT DISTINCT date(finished_at / 1000 + 10800, \'unixepoch\') AS d FROM user_games WHERE user_id = ? AND finished_at > ? ORDER BY d DESC');
+/** Серия дней подряд с хотя бы одной партией (по Москве). Сегодня ещё не играл — серия считается со вчера. */
+export function dayStreak(userId, now = Date.now()) {
+  const days = new Set(qDays.all(userId, now - 400 * 864e5).map(r => r.d));
+  const day = t => new Date(t + 3 * 3600e3).toISOString().slice(0, 10);
+  let t = now, n = 0;
+  if (!days.has(day(t))) t -= 864e5;
+  while (days.has(day(t))) { n++; t -= 864e5; }
+  return n;
+}
+const qMuseum = {
+  bestRound: db.prepare('SELECT u.login, g.best_round AS v, g.finished_at AS at FROM user_games g JOIN users u ON u.id = g.user_id WHERE g.best_round > 0 ORDER BY g.best_round DESC, g.finished_at LIMIT 3'),
+  bestGame: db.prepare('SELECT u.login, g.total AS v, g.finished_at AS at FROM user_games g JOIN users u ON u.id = g.user_id ORDER BY g.total DESC, g.finished_at LIMIT 3'),
+  kantrame: db.prepare('SELECT u.login, g.kantrame AS v, g.finished_at AS at FROM user_games g JOIN users u ON u.id = g.user_id WHERE g.kantrame > 0 ORDER BY g.kantrame DESC, g.finished_at LIMIT 3'),
+  fastest: db.prepare('SELECT u.login, g.rounds AS v, g.finished_at AS at FROM user_games g JOIN users u ON u.id = g.user_id WHERE g.won = 1 AND g.target = 1000 ORDER BY g.rounds, g.finished_at LIMIT 3'),
+  longest: db.prepare('SELECT u.login, g.rounds AS v, g.finished_at AS at FROM user_games g JOIN users u ON u.id = g.user_id ORDER BY g.rounds DESC, g.finished_at LIMIT 3'),
+  streak: db.prepare('SELECT u.login, s.best_streak AS v FROM stats s JOIN users u ON u.id = s.user_id WHERE s.best_streak > 0 ORDER BY s.best_streak DESC LIMIT 3'),
+  bridge: db.prepare('SELECT u.login, s.bridge_takes AS v FROM stats s JOIN users u ON u.id = s.user_id WHERE s.bridge_takes > 0 ORDER BY s.bridge_takes DESC LIMIT 3'),
+  games: db.prepare('SELECT u.login, s.games AS v FROM stats s JOIN users u ON u.id = s.user_id WHERE s.games > 0 ORDER BY s.games DESC LIMIT 3'),
+};
+/** Музей рекордов всех времён: по три лучших в каждой витрине. */
+export function museum() {
+  const H = [
+    ['bestRound', 'Лучший раунд', 'очков за раунд'], ['bestGame', 'Лучшая партия', 'очков за партию'],
+    ['kantrame', 'Больше всего кантраме за партию', 'кантраме'], ['fastest', 'Самая быстрая победа до 1000', 'раундов'],
+    ['longest', 'Самая длинная партия', 'раундов'], ['streak', 'Самая длинная серия побед', 'побед подряд'],
+    ['bridge', 'Хозяин моста', 'взятий из моста'], ['games', 'Завсегдатай', 'партий'],
+  ];
+  return H.map(([k, name, unit]) => ({ id: k, name, unit, top: qMuseum[k].all() }));
+}

@@ -252,6 +252,7 @@ const modals = {
           title="${esc(a.name)}${a.unlocked ? '' : ' — откроется за достижение «' + esc(p.achievements.find(x => x.id === a.achievement)?.name || '?') + '»'}">${a.file ? `<img src="/avatars/${esc(a.file)}" alt="">` : esc(a.emoji)}</button>`).join('')}</div>
       </details>
       ${medals ? `<h3>Живые медали</h3><div class="medals">${medals}</div>` : ''}
+      ${masteryHtml(s, p.flair)}
       <div class="banner tone-${banner.tone}"><b>${esc(banner.title)}</b><p>${esc(banner.text)}</p>
         ${s.games ? `<span class="small muted">Побед: ${rate} % (${s.wins} из ${s.games})</span>` : ''}</div>
       <div class="stats">
@@ -411,6 +412,17 @@ const modals = {
     });
   },
 
+  /** Музей рекордов всех времён. */
+  async museum() {
+    const r = await api('/api/museum');
+    if (!r.ok) return toast(r.error);
+    const P = ['🥇', '🥈', '🥉'];
+    openModal(`<h2>🏛 Музей рекордов</h2><p class="small muted">Лучшие достижения за всё время игры — не переходят, как живые медали, а остаются в истории.</p>
+      <div class="noms">${r.museum.map(h => `<div class="nom"><b>${esc(h.name)}</b><span class="small muted">${esc(h.unit)}</span>
+        ${h.top.length ? h.top.map((x, i) => `<div class="museum-row">${P[i]} ${esc(x.login)} <b>${x.v}</b>${x.at ? `<span class="small muted"> · ${new Date(x.at).toLocaleDateString('ru-RU')}</span>` : ''}</div>`).join('') : '<div class="small muted">пусто — станьте первым</div>'}</div>`).join('')}</div>
+      <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`, {}, 'museum');
+  },
+
   /** Путь званий: все 30 уровней с нашивками, отсылками и опытом; текущий подсвечен. */
   rankPath(level, xp, games) {
     // Темп: сколько опыта в среднем даёт партия именно этому игроку (с достижениями и календарём).
@@ -560,10 +572,12 @@ const modals = {
           <p class="small muted">Победа — 3 очка, партия — 1, кантраме — +1. Победитель месяца — «Чемпион сезона».</p></section>
         <section><h3>Клубы</h3>${(c.clubTop || []).length ? `<ol class="rank-list">${c.clubTop.map(r => `<li><span class="grow">${esc(r.name)}</span><b>${r.points}</b><span class="small muted">${r.members} чел.</span></li>`).join('')}</ol>` : '<p class="small muted">Клубов пока нет: создайте свой в профиле.</p>'}</section>
       </div>
+      <div class="row" style="margin:.6rem 0"><button id="openMuseum" class="ghost">🏛 Музей рекордов всех времён</button></div>
       <h3>Живые медали</h3><p class="small muted">Медаль принадлежит тому, кто держит рекорд сейчас. Побьёте рекорд, и она перейдёт к вам.</p>
       <div class="noms">${board}</div>
       <h3>Таблица</h3><table class="grid"><tr><th>Игрок</th><th>Победы</th><th>Партии</th><th>Раунды</th><th>Очки</th></tr>${rows || '<tr><td colspan="5">Пока никого</td></tr>'}</table>
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button data-act="close">Закрыть</button></div>`);
+    $('openMuseum').onclick = () => modals.museum();
   },
 
   settings() {
@@ -602,7 +616,12 @@ const modals = {
       name.textContent = d.name;
       b.append(name, prev);
       b.title = d.attribution || '';
-      b.onclick = async () => { await saveSettings({ deck: d.id }); modals.settings(); };
+      // Сезонная колода: вне сезона видна, но закрыта.
+      const MN = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+      const off = Array.isArray(d.season) && !d.season.includes(new Date().getMonth() + 1);
+      if (d.season) name.textContent += ` · сезонная (${d.season.map(m => MN[m - 1]).join(', ')})`;
+      if (off) b.classList.add('locked');
+      b.onclick = async () => { if (off) return toast('Эта колода откроется в свой сезон'); await saveSettings({ deck: d.id }); modals.settings(); };
       deckList.appendChild(b);
     }
     const tableList = $('tableList');
@@ -804,6 +823,29 @@ $('btnPause').onclick = async () => (await ask('Отложить партию? �
 
 // ---------- награда дня и рекорды дня ----------
 /** Профиль: талисман, путешествие, альбом золотых карт. */
+/** Ступени мастерства: бронза → серебро → золото → алмаз по каждому счётчику, с прогрессом до следующей. */
+const MASTERY = [
+  ['wins', 'Победы', [10, 50, 200, 1000]], ['round_wins', 'Закрытые раунды', [25, 150, 600, 2500]],
+  ['kantrame', 'Кантраме', [1, 10, 50, 200]], ['bridge_takes', 'Взятия из моста', [20, 150, 600, 2000]],
+  ['swaps', 'Отобранные джокеры', [5, 40, 150, 500]], ['games', 'Партии', [20, 100, 500, 2000]],
+];
+const TIER = [['bronze', 'бронза'], ['silver', 'серебро'], ['gold', 'золото'], ['diamond', 'алмаз']];
+function masteryHtml(s = {}, f) {
+  const rows = MASTERY.map(([k, name, th]) => {
+    const v = Number(s[k]) || 0;
+    const got = th.filter(t => v >= t).length;
+    const next = th[got];
+    const prev = got ? th[got - 1] : 0;
+    const pct = next ? Math.round((100 * (v - prev)) / (next - prev)) : 100;
+    return `<div class="mastery-row"><span class="m-name">${name}</span>
+      <span class="m-tiers">${TIER.map(([id, t], i) => `<i class="m-tier t-${id}${i < got ? ' on' : ''}" title="${t}: ${th[i]}"></i>`).join('')}</span>
+      <span class="m-bar"><span style="width:${pct}%"></span></span>
+      <span class="small muted">${v}${next ? ` / ${next}` : ' — алмаз!'}</span></div>`;
+  }).join('');
+  const st = f?.streak ? `<p class="small">Серия дней игры: <b>${f.streak}</b> ${plural(f.streak, 'день', 'дня', 'дней')} подряд${f.frame ? ` — рамка «${{ bronze: 'бронза', silver: 'серебро', gold: 'золото' }[f.frame]}» на карточке` : ''}. Рамки: 7 дней — бронза, 30 — серебро, 100 — золото.</p>` : '';
+  return `<h3>Ступени мастерства</h3>${st}<div class="mastery">${rows}</div>`;
+}
+
 /** Графики профиля: партии и победы по месяцам, очки последних партий. Простой SVG, без библиотек. */
 function renderCharts(box, c) {
   if (!box || !c) return;
@@ -865,9 +907,28 @@ async function renderCollect() {
     <ol class="route">${t.stops.map(s => `<li class="${s.done ? 'done' : ''}" ${s.done && (app.art?.postcards || []).includes(s.region === '*' ? 'world' : s.region) ? `data-postcard="${s.region === '*' ? 'world' : s.region}" title="Открытка: нажмите"` : ''}><i></i><span>${esc(s.city)}</span></li>`).join('')}</ol>
     <div id="postcard" class="postcard hidden"></div>
     <p class="small muted">${t.next ? `Следующая остановка — ${esc(t.next.city)}: ещё ${t.next.left} ${plural(t.next.left, 'партия', 'партии', 'партий')}. На каждой остановке открывается рубашка этой страны.` : 'Маршрут пройден — вы объехали весь свет!'}</p>
+    <h3>Коллекция фигур</h3>
+    <p class="small muted">После каждой партии — одна фигура (валет, дама или король) той колоды, которой вы играли. По 12 в каждой колоде, повторы не считаются.</p>
+    <div id="figureDecks" class="figure-decks"></div>
     <h3>Альбом золотых карт · ${owned} из ${c.albumCards.length}</h3>
     <p class="small muted">В каждой раздаче в колоде спрятаны золотые карты — на одну меньше, чем игроков. Высокие карты золотые реже, джокеры — реже всех. Когда золотая лежит сверху, рубашка колоды золотеет — возьмите её из колоды, и карта попадёт в альбом. Повтор не добавляется.</p>
     <div id="albumGrid" class="album"></div>`;
+  // Коллекция фигур по колодам: собранные — открыты, остальные — силуэтом.
+  const figBox = $('figureDecks');
+  for (const d of app.profile?.decks || []) {
+    const have = new Set(c.figures?.[d.id] || []);
+    const sec = document.createElement('details');
+    sec.className = 'figure-deck';
+    sec.innerHTML = `<summary><b>${esc(d.name)}</b> <span class="small muted">${have.size} из 12</span></summary><div class="album figs"></div>`;
+    const g = sec.querySelector('.figs');
+    for (const key of c.figureKeys || []) {
+      const el = cardEl({ id: 'f' + d.id + key, suit: key[0], rank: Number(key.slice(1)) }, { deckId: d.id });
+      if (!have.has(key)) el.classList.add('missing');
+      g.appendChild(el);
+    }
+    if (have.size) sec.open = figBox.children.length === 0;
+    figBox.appendChild(sec);
+  }
   const grid = $('albumGrid');
   const SUIT = { S: 'S', H: 'H', D: 'D', C: 'C' };
   for (const key of c.albumCards) {

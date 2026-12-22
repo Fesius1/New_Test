@@ -21,7 +21,7 @@ import { notifyTg, siteUrl } from './notify.js';
 import * as S from './social.js';
 import * as SOLO from './solo.js';
 import * as K from './collect.js';
-import { myGames as gameHistory, replayFor, headToHead, yearSummary, chartsOf } from './history.js';
+import { myGames as gameHistory, replayFor, headToHead, yearSummary, chartsOf, museum } from './history.js';
 import { gallery, chooseAvatar, savePhoto, avatarOf, AvatarError, AVATAR_DIR } from './avatars.js';
 import { BOT_LEVELS } from './bot/index.js';
 import { verifyInitData, startBot, sendTelegram } from './telegram.js';
@@ -278,6 +278,9 @@ app.post('/api/settings', api(async req => {
   }
   if (deck !== undefined) {
     if (!DECKS.includes(deck)) throw new auth.AuthError('Нет такой колоды');
+    // Сезонная колода (deck.json → "season": [номера месяцев 1–12]) выбирается только в свой сезон.
+    const info = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'decks', deck, 'deck.json'), 'utf8'));
+    if (Array.isArray(info.season) && !info.season.includes(new Date(Date.now() + 3 * 3600e3).getUTCMonth() + 1)) throw new auth.AuthError('Эта колода сезонная — она откроется в свой сезон');
     s.deck = deck;
   }
   if (back !== undefined) {
@@ -347,7 +350,7 @@ app.post('/api/club/join', competeCall((user, b) => ({ club: C.joinClub(user.id,
 app.post('/api/club/leave', competeCall(user => { C.leaveClub(user.id); return { club: null }; }));
 app.get('/api/collect', api(async req => {
   const user = needUser(req);
-  return { album: K.albumOf(user.id), albumCards: K.ALBUM, travel: K.travelOf(user.id), mascot: K.mascotOf(users.byId(user.id)), mascots: K.MASCOTS, pets: K.mascotsOf(users.byId(user.id)) };
+  return { album: K.albumOf(user.id), albumCards: K.ALBUM, travel: K.travelOf(user.id), mascot: K.mascotOf(users.byId(user.id)), mascots: K.MASCOTS, pets: K.mascotsOf(users.byId(user.id)), figures: K.figuresOf(user.id), figureKeys: K.FIGURE_KEYS };
 }));
 app.post('/api/mascot', api(async req => {
   const user = needUser(req);
@@ -404,6 +407,7 @@ app.post('/api/hint', api(async req => {
   addChips(user.id, -HINT_PRICE);
   return { chips: chipsOf(user.id), paid: HINT_PRICE };
 }));
+app.get('/api/museum', api(async req => { needUser(req); return { museum: museum() }; }));
 app.get('/api/charts', api(async req => ({ charts: chartsOf(needUser(req).id) })));
 app.get('/api/h2h', api(async req => ({ opponents: headToHead(needUser(req).id) })));
 // Профиль другого игрока: карточка, статистика, медали, талисманы и личный счёт против вас.

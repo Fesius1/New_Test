@@ -840,3 +840,19 @@ details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } de
 .tut-options button.right { background: #2f7a45; color: #fff; }
 .tut-options button.wrong { background: #7a2f2f; color: #fff; }
 .tut-options button { border: 1px solid var(--brass-line, rgba(201, 161, 59, .35)); border-radius: 10px; text-align: left; }
+/* Рамки карточки за серию дней игры */
+.acard.frame-bronze .ac-face { box-shadow: 0 0 0 calc(var(--w) * .06 + 1px) #b9773e, 0 0 10px rgba(185, 119, 62, .6), 0 2px 8px rgba(0, 0, 0, .5); }
+.acard.frame-silver .ac-face { box-shadow: 0 0 0 calc(var(--w) * .06 + 1px) #d7dee8, 0 0 12px rgba(215, 222, 232, .7), 0 2px 8px rgba(0, 0, 0, .5); }
+.acard.frame-gold .ac-face { box-shadow: 0 0 0 calc(var(--w) * .07 + 1px) #f3c94c, 0 0 16px rgba(243, 201, 76, .85), 0 2px 8px rgba(0, 0, 0, .5); }
+/* Ступени мастерства */
+.mastery-row { display: grid; grid-template-columns: minmax(8rem, 1fr) auto minmax(5rem, 2fr) auto; gap: .6rem; align-items: center; padding: .25rem 0; }
+.m-tiers { display: flex; gap: .25rem; }
+.m-tier { width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .15); }
+.m-tier.on.t-bronze { background: #b9773e; } .m-tier.on.t-silver { background: #d7dee8; } .m-tier.on.t-gold { background: #f3c94c; } .m-tier.on.t-diamond { background: #9be7ff; box-shadow: 0 0 6px #9be7ff; }
+.m-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.m-bar span { display: block; height: 100%; background: var(--brass, #d8b45a); }
+@media (max-width: 600px) { .mastery-row { grid-template-columns: 1fr auto; } .m-bar { grid-column: 1 / -1; } }
+/* Музей и фигуры */
+.museum-row { padding: .15rem 0; }
+.figure-deck { margin: .3rem 0; } .figure-deck summary { cursor: pointer; padding: .3rem 0; }
+.album.figs { --cw: clamp(44px, 7vw, 64px); }

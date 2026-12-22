@@ -561,6 +561,18 @@ await check('учебник, подсказка, тень игрока', async (
   assert.equal(sh.ok, false);
 });
 
+await check('музей рекордов, коллекция фигур, серия дней', async () => {
+  const m = await A.api('/api/museum');
+  assert.ok(m.ok && m.museum.length === 8, 'восемь витрин музея');
+  assert.ok(m.museum.find(x => x.id === 'bestGame').top.length >= 1, 'после партий в музее есть рекорды');
+  const col = await A.api('/api/collect');
+  assert.equal(col.figureKeys.length, 12);
+  const figs = Object.values(col.figures || {}).flat().length;
+  assert.ok(figs >= 1, 'после партии — фигура в коллекции');
+  const me = await A.api('/api/me');
+  assert.ok(me.flair.streak >= 1, 'серия дней игры считается');
+});
+
 await check('день рождения: подарок раз в год и тортик на карточке', async () => {
   const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(5, 10); // по Москве
   assert.ok((await A.api('/api/settings', { birthday: today })).ok);

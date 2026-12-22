@@ -359,6 +359,12 @@ export function createRooms(io) {
         const won = g.winners.includes(i);
         const travel = K.travelCheck(u);
         const mascot = K.mascotGain(userRow, 10 + (won ? 10 : 0) + 2 * (g.track?.[i]?.roundWins || 0));
+        // Коллекция фигур: одна фигура колоды, которой человек играл (у гостя — колода хозяина, если не включил свою).
+        const sets = usersDb.settings(userRow);
+        const deckId = (room.style && room.hostId !== memberId(u) && !sets.ownStyle ? room.style.deck : sets.deck) || 'mine';
+        const fig = K.figureDrop(u, deckId);
+        const FN = { 11: 'Валет', 12: 'Дама', 13: 'Король' }, SU = { S: '♠', H: '♥', D: '♦', C: '♣' };
+        tell(u, fig.isNew ? `Новая фигура в коллекцию: ${FN[fig.card.slice(1)]} ${SU[fig.card[0]]} (${fig.count} из 12 в этой колоде).` : `Фигура ${FN[fig.card.slice(1)]} ${SU[fig.card[0]]} — такая уже есть.`);
         for (const t of [...travel.notes, ...mascot.notes]) tell(u, t);
         for (const a of [...travel.unlocked, ...mascot.unlocked, ...K.eventCheck(u)]) io.to('user:' + u).emit('unlocked', a);
         forgetFlair(u);

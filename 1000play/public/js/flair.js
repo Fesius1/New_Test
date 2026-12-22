@@ -89,7 +89,7 @@ export function avaCardHtml(name, f, size = 's') {
     ? `<img class="ac-rank" src="${src}" alt="Уровень ${f.level}" title="Уровень ${f.level} · ${esc(f.title)} — нажмите, чтобы увидеть путь" ${rankData(f)}>`
     : `<span class="ac-rank lvl" title="${esc(f.title)}" ${rankData(f)}>${f.level}</span>`;
   const cake = f?.bday ? '<span class="ac-bday" title="Сегодня день рождения!">🎂</span>' : '';
-  return `<span class="acard acard-${size}">${f?.wreath ? wreathSvg(f.wreath) : ''}<span class="ac-face">${body}</span>${lvl}${cake}</span>`;
+  return `<span class="acard acard-${size}${f?.frame ? ` frame-${f.frame}` : ''}"${f?.streak >= 7 ? ` title="${f.streak} дней игры подряд"` : ''}>${f?.wreath ? wreathSvg(f.wreath) : ''}<span class="ac-face">${body}</span>${lvl}${cake}</span>`;
 }
 const petBtn = m => petHtml(m).replace('<span class="pet ', `<span data-pet="${esc(m.id)}" data-pet-level="${m.level}" role="button" class="pet `);
 
