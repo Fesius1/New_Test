@@ -45,9 +45,18 @@ export function cardEl(card, { as, deckId } = {}) {
   el.className = 'card';
   el.dataset.id = card.id;
   const img = document.createElement('img');
-  img.src = faceUrl(card, deckId);
+  const url = faceUrl(card, deckId);
+  img.src = url;
   img.alt = label(card);
   img.draggable = false;
+  // Картинка не загрузилась (обрыв связи, перезапуск сервера) — пробуем ещё раз, а не вышло — рисуем карту сами.
+  img.onerror = () => {
+    const n = Number(img.dataset.retry || 0);
+    if (n < 2) { img.dataset.retry = n + 1; setTimeout(() => { img.src = `${url}${url.includes('?') ? '&' : '?'}r=${Date.now()}`; }, 700 * (n + 1)); return; }
+    img.onerror = null;
+    el.classList.add('text-face', card.joker ? 'joker' : (card.suit === 'H' || card.suit === 'D') ? 'red' : 'black');
+    img.replaceWith(Object.assign(document.createElement('span'), { className: 'tf', textContent: card.joker ? '★' : label(card) }));
+  };
   el.appendChild(img);
   if (card.joker && as) {
     const t = document.createElement('span');

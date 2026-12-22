@@ -949,3 +949,9 @@ details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } de
 /* Мгновенный отклик до ответа сервера */
 .hand .card.leaving { transform: translateY(-40px) scale(.92); opacity: .35; transition: transform .18s var(--ease), opacity .18s; pointer-events: none; }
 #deck.pending { transform: translateY(-6px) scale(.97); transition: transform .12s var(--ease); }
+
+/* Запасная лицевая сторона, если картинка карты не загрузилась */
+.card.text-face { background: #fffdf6; display: grid; place-items: center; }
+.card.text-face .tf { font-weight: 800; font-size: calc(var(--cw, 60px) * .38); line-height: 1; }
+.card.text-face.red .tf { color: #c0182a; }
+.card.text-face.black .tf, .card.text-face.joker .tf { color: #111; }
