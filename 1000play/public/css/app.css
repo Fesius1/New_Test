@@ -15,6 +15,7 @@
   --cw-hand: clamp(66px, 7.2vw, 122px);
   --cw-meld: clamp(48px, 4.3vw, 78px);
   --bw: clamp(50px, 4.6vw, 82px);
+  --center-min: calc(var(--bw) * 1.452 + 2.6rem); /* мост и колода всегда помещаются */
   --cw: var(--cw-hand);
   --ch: calc(var(--cw) * var(--card-aspect, 1.452));
   --base-cw: var(--cw);
@@ -118,11 +119,14 @@ button.danger { color: var(--danger); }
 .game > .bar { position: relative; z-index: 3; }
 .arena {
   position: relative; z-index: 1; flex: 1; min-height: 0;
-  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(var(--center-min), 1fr);
   grid-template-areas: "top" "center"; gap: .7rem; padding: .7rem .9rem .5rem;
 }
 .arena.sides { grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr) minmax(0, 1fr); grid-template-areas: "left top right" "left center right"; }
-.seats-top { grid-area: top; display: flex; justify-content: center; gap: .7rem; min-width: 0; }
+.seats-top { grid-area: top; display: flex; justify-content: center; gap: .7rem; min-width: 0; min-height: 0; max-height: 46dvh; }
+/* Выкладки соперника не налезают на мост и колоду: место по высоте ограничено, лишнее прокручивается внутри рамки. */
+.seats-top .seat { min-height: 0; max-height: 100%; overflow: hidden; }
+.seat .seat-melds { overscroll-behavior: contain; }
 .seats-top:empty { display: none; }
 .seats-left, .seats-right { display: none; flex-direction: column; gap: .7rem; min-height: 0; }
 .arena.sides .seats-left { display: flex; grid-area: left; }
@@ -222,7 +226,8 @@ button.danger { color: var(--danger); }
 .stage-group .card:last-child { margin-right: 0; }
 .stage-group .row button { padding: .1rem .45rem; font-size: .78rem; }
 .stage-new { display: flex; align-items: center; justify-content: center; width: calc(var(--cw-meld) * 1.1); height: calc(var(--cw-meld) * var(--card-aspect, 1.452)); border: 1px dashed var(--brass-line); border-radius: 10px; color: var(--muted); font-size: 1.4rem; }
-.stage-actions { display: flex; flex-direction: column; gap: .3rem; }
+.stage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; align-self: center; max-width: 520px; }
+.stage-actions button { flex: none; padding: .35rem .8rem; font-size: .88rem; }
 .hand-tools { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; }
 .hand { display: flex; justify-content: center; padding: 14px 4px 2px; min-height: calc(var(--cw-hand) * var(--card-aspect, 1.452) + 24px); overflow-x: auto; overflow-y: hidden; }
 .hand .card { --cw: var(--cw-hand); margin-right: calc(var(--cw) * var(--overlap, -.45)); cursor: grab; transition: transform .14s var(--ease); }
@@ -856,3 +861,12 @@ details.house { margin: .2rem 0; } details.house summary { cursor: pointer; } de
 .museum-row { padding: .15rem 0; }
 .figure-deck { margin: .3rem 0; } .figure-deck summary { cursor: pointer; padding: .3rem 0; }
 .album.figs { --cw: clamp(44px, 7vw, 64px); }
+
+.center { min-height: var(--center-min); }
+/* Черновые комбинации: уже «на столе» (размер карт как в выкладках), пунктирная рамка — до сброса их можно менять */
+.stage-group { border-style: dashed; border-color: rgba(227, 179, 65, .7); background: rgba(227, 179, 65, .06); }
+.stage-group .card { --cw: var(--cw-meld); }
+.stage-group .cards { display: flex; }
+.stage-group .cards .card { margin-right: calc(var(--cw) * -.58); }
+.stage-group .cards .card:last-child { margin-right: 0; }
+.stage-actions .muted { flex-basis: 100%; line-height: 1.25; }

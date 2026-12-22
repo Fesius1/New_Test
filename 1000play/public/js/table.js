@@ -51,16 +51,26 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
   const takeBridge = index => act('takeBridge', { index }).then(r => r.ok && play('deal'));
 
   async function discard(id) {
+    // Черновые комбинации выкладываются сами перед сбросом — отдельной кнопки не нужно.
+    if (ui.staging.length) {
+      removeFromStaging([id]);
+      if (ui.staging.length && !(await submitStaging())) return;
+    }
     const r = await act('discard', { cardId: id });
     if (r.ok) { ui.selected.delete(id); play('card'); }
   }
 
   async function submitStaging() {
     const groups = ui.staging.map(stagedChoice);
-    if (groups.some(g => !g)) return toast('Есть недопустимая комбинация');
+    if (groups.some(g => !g)) { toast('Есть недопустимая комбинация — поправьте её или верните карты в руку'); return false; }
+    const total = groups.reduce((a, g) => a + g.value, 0);
+    if (!me().opened && total < openMin()) { toast(`Для открытия нужно ${openMin()}+ очков, сейчас ${total}. Добавьте комбинацию или верните карты в руку`); return false; }
     const r = await act('meld', { groups: groups.map(g => ({ type: g.type, cards: g.cards.map(c => c.id) })) });
     if (r.ok) { ui.staging = []; ui.selected.clear(); play('meld'); render(); }
+    return !!r.ok;
   }
+  /** Можно ли добавить карту к черновой комбинации (получится допустимая выкладка). */
+  const fitsGroup = (group, card) => arrangements([...group.ids.map(cardById).filter(Boolean), card]).length > 0;
 
   async function addToMeld(meldId, ids, jokerEnd) {
     const meld = st().melds.find(m => m.id === meldId);
@@ -162,7 +172,15 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       return stage([...ui.selected], null);
     }
     lastTap = { id, t: Date.now() };
-    if (ui.selected.has(id)) ui.selected.delete(id); else ui.selected.add(id);
+    if (ui.selected.has(id)) { ui.selected.delete(id); return render(); }
+    // В свой ход карта, которая продолжает черновую комбинацию, сразу уходит в неё.
+    const canPlayNow = myTurn() && st().phase === 'play';
+    const card = cardById(id);
+    const gi = canPlayNow && d.source === 'hand' && !ui.selected.size ? ui.staging.findIndex(g => fitsGroup(g, card)) : -1;
+    if (gi >= 0) return stage([id], gi);
+    ui.selected.add(id);
+    // Выбранные карты сложились в комбинацию — сразу на стол (черновиком до конца хода).
+    if (canPlayNow && ui.selected.size >= 3 && arrangements([...ui.selected].map(cardById)).length) return stage([...ui.selected], null);
     render();
   }
 
@@ -449,9 +467,10 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
       const enough = opened || total >= openMin();
       const go = document.createElement('button');
       go.className = 'primary';
-      go.textContent = `Выложить (${total})`;
+      go.textContent = `Выложить сейчас (${total})`;
       go.disabled = !allOk || !enough || !(myTurn() && st().phase === 'play');
-      go.title = enough ? '' : `Для открытия нужно ${openMin()}+ очков`;
+      go.title = enough ? 'Выложить сразу — например, чтобы потом подложить к чужим выкладкам' : `Для открытия нужно ${openMin()}+ очков`;
+      go.className = 'ghost';
       go.onclick = submitStaging;
       const cancel = document.createElement('button');
       cancel.textContent = 'Вернуть в руку';
@@ -463,6 +482,10 @@ export function createTable({ emit, toast, openModal, levels, album = () => ({})
         hint.textContent = `открытие: ${total}/${openMin()}`;
         actions.appendChild(hint);
       }
+      const auto = document.createElement('span');
+      auto.className = 'muted small';
+      auto.textContent = 'выложится само при сбросе; до этого можно перекладывать карты и менять ⇄';
+      actions.appendChild(auto);
       box.appendChild(actions);
     }
   }
