@@ -127,14 +127,23 @@ function profile(user) {
     // Подсказка «лучшие комбинации» — только для новичков (первые 10 партий); создателю — всегда.
     hints: auth.isAdmin(user) || (Number(stats.get(user.id)?.games) || 0) < HINT_GAMES,
     notices: notices.unseen(user.id),
-    settings: { ...DEFAULT_SETTINGS, ...users.settings(user) },
+    settings: (st => (inSeason(st.deck) ? st : { ...st, deck: DEFAULT_SETTINGS.deck }))({ ...DEFAULT_SETTINGS, ...users.settings(user) }),
     stats: stats.get(user.id),
     achievements: ACHIEVEMENTS.map(a => ({ ...a, unlocked: has.has('ach:' + a.id), badge: BADGES.has(a.id), odds: ODDS[a.id] || null })),
     backs,
     tables,
     botLevels: BOT_LEVELS,
-    decks: DECKS.map(id => ({ id, ...JSON.parse(fs.readFileSync(path.join(PUBLIC, 'decks', id, 'deck.json'), 'utf8')) })),
+    // Сезонные колоды показываются только в свой сезон.
+    decks: DECK_INFO.filter(d => inSeason(d.id)),
   };
+}
+
+const DECK_INFO = DECKS.map(id => ({ id, ...JSON.parse(fs.readFileSync(path.join(PUBLIC, 'decks', id, 'deck.json'), 'utf8')) }));
+const mskMonth = () => new Date(Date.now() + 3 * 3600e3).getUTCMonth() + 1;
+/** Колода доступна сейчас: не сезонная или сейчас её сезон (по Москве). */
+function inSeason(deckId) {
+  const d = DECK_INFO.find(x => x.id === deckId);
+  return !Array.isArray(d?.season) || d.season.includes(mskMonth());
 }
 
 function setSession(res, token) { res.setHeader('Set-Cookie', auth.sessionCookie(token)); }

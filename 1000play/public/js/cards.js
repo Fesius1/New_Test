@@ -28,7 +28,7 @@ export const backUrl = id => {
 const faceKey = c => (c.joker ? (c.color === 'red' ? 'JOKER_RED' : 'JOKER_BLACK') : c.suit + c.rank);
 
 export function faceUrl(card, deckId) {
-  const deck = deckId ? state.decks.find(d => d.id === deckId) : state.deck;
+  const deck = (deckId && state.decks.find(d => d.id === deckId)) || state.deck;
   return `/decks/${deck.id}/${deck.faces[faceKey(card)]}`;
 }
 
@@ -52,7 +52,7 @@ export function cardEl(card, { as, deckId } = {}) {
   if (card.joker && as) {
     const t = document.createElement('span');
     t.className = 'as';
-    const deck = deckId ? state.decks.find(d => d.id === deckId) : state.deck;
+    const deck = (deckId && state.decks.find(d => d.id === deckId)) || state.deck;
     t.textContent = deck?.ranks?.[as] || RANK[as] || String(as);
     el.appendChild(t);
   }
