@@ -1365,6 +1365,7 @@ function showReaction(m) {
  * (за столом — карточка у вашего имени, в лобби — кнопка «Профиль»). Несколько подряд — по очереди.
  */
 const achQueue = [];
+const ACH_MS = 5200; // вся анимация: вырастает ~0,8 с, держится крупно ~3 с, улетает ~1 с
 window.__flyAchievement = a => flyAchievement(a); // для проверки анимации
 function flyAchievement(a) {
   achQueue.push(a);
@@ -1389,15 +1390,15 @@ function nextAch() {
   el.style.setProperty('--sz', `${size}px`);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setTimeout(() => { el.remove(); done(); }, 1600); return; }
   const dim = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'ach-dim' }));
-  dim.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.6 }, { opacity: 0, offset: 0.85 }, { opacity: 0 }], { duration: 3200, fill: 'forwards' }).onfinish = () => dim.remove();
+  dim.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.75 }, { opacity: 0, offset: 0.9 }, { opacity: 0 }], { duration: ACH_MS, fill: 'forwards' }).onfinish = () => dim.remove();
   const anim = el.animate([
     { transform: 'scale(.2)', opacity: 0 },
-    { transform: 'scale(1.06)', opacity: 1, offset: 0.18 },
-    { transform: 'scale(1)', opacity: 1, offset: 0.26 },
-    { transform: 'scale(1)', opacity: 1, offset: 0.62 },
-    { transform: to, opacity: 0.9, offset: 0.97 },
+    { transform: 'scale(1.06)', opacity: 1, offset: 0.11 },
+    { transform: 'scale(1)', opacity: 1, offset: 0.16 },
+    { transform: 'scale(1)', opacity: 1, offset: 0.77 }, // крупно держится ~3 секунды
+    { transform: to, opacity: 0.9, offset: 0.98 },
     { transform: to, opacity: 0 },
-  ], { duration: 3200, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' });
+  ], { duration: ACH_MS, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' });
   anim.onfinish = () => {
     el.remove();
     if (target) { target.classList.add('ach-hit'); setTimeout(() => target.classList.remove('ach-hit'), 700); }
