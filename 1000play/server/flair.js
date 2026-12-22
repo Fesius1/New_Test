@@ -79,9 +79,9 @@ export function wreathsFor({ creator, medals = [], league, level }) {
 export const cleanWreath = (userId, id) => (id === 'none' ? 'none' : (flairOf(userId)?.wreaths || []).includes(id) ? id : null);
 
 /** Особые титулы — выдаёт создатель (unlocks: 'title:<id>'). */
-export const SPECIAL_TITLES = { beastmaster: 'Повелитель зверей' };
+export const SPECIAL_TITLES = { beastmaster: 'Повелитель зверей', dragonmother: 'Мать драконов' };
 /** Кому какой особый титул выдан (применяется при запуске сервера, повторно ничего не делает). */
-export const TITLE_GRANTS = [{ login: 'edelmannnn', title: 'beastmaster' }];
+export const TITLE_GRANTS = [{ login: 'edelmannnn', title: 'beastmaster' }, { login: 'olgastik', title: 'dragonmother' }];
 export function applyTitleGrants() {
   for (const g of TITLE_GRANTS) {
     const u = users.byLogin(g.login);
