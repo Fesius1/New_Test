@@ -1,0 +1,66 @@
+/* Страница правил */
+body { padding-bottom: 2rem; }
+.bar a { white-space: nowrap; }
+.hero { max-width: 1100px; margin: 1.5rem auto .5rem; padding: 0 1rem; }
+.hero h1 { font-size: 2rem; margin-bottom: .4rem; }
+.hero p { color: var(--muted); max-width: 720px; line-height: 1.5; }
+.chips { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }
+.chips span { padding: .25rem .7rem; border-radius: 99px; background: rgba(227, 180, 72, .18); border: 1px solid rgba(227, 180, 72, .4); font-size: .9rem; }
+
+.tutorial, .scores, .cards-grid { max-width: 1100px; margin: 1rem auto; }
+.tutorial { padding: 1.2rem; }
+.t-head { display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.t-head h2 { font-size: 1.4rem; margin: .1rem 0 0; }
+.t-nav { display: flex; gap: .5rem; }
+.t-text { line-height: 1.55; font-size: 1.02rem; min-height: 3.2em; max-width: 860px; }
+
+.t-board { --cw: 58px; display: flex; flex-direction: column; gap: .8rem; padding: 1rem; border-radius: 14px; min-height: 320px;
+  background: rgba(0, 0, 0, .22); border: 1px solid var(--line); }
+.t-board.aside { background: rgba(79, 143, 232, .12); border-color: rgba(79, 143, 232, .4); }
+.t-top { display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
+.t-deck .card { --cw: 54px; }
+.t-bridge { flex: 1; min-width: 160px; border: 1px dashed var(--line); border-radius: var(--r); padding: .4rem; }
+.t-cards { display: flex; flex-wrap: wrap; }
+.t-cards .card { margin-right: calc(var(--cw) * -.4); }
+.t-cards .card:last-child { margin-right: 0; }
+.t-cards.small .card { --cw: 44px; }
+.t-melds { display: flex; flex-direction: column; gap: .3rem; }
+.t-melds .meld { flex-direction: column; align-items: flex-start; }
+.t-melds .meld .t-cards .card { margin-right: calc(var(--cw) * -.45); }
+.t-melds .meld .t-cards .card:last-child { margin-right: 0; }
+.meld.fresh { box-shadow: 0 0 0 2px var(--accent); }
+.meld.closed { opacity: .85; border-style: dashed; }
+.meld-cap { font-size: .75rem; color: var(--muted); margin-top: .25rem; }
+.card.fresh { box-shadow: 0 0 0 2px var(--accent), 0 1px 3px rgba(0, 0, 0, .45); }
+.t-hand .t-cards .card { --cw: 62px; }
+.t-illu { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.t-illu .big { font-size: 1.6rem; font-weight: 700; color: var(--accent); width: 100%; }
+.t-arrow { color: var(--accent); font-weight: 600; }
+.score td, .score th { text-align: left !important; vertical-align: top; }
+.score td:last-child { font-size: 1.2rem; }
+
+.t-dots { display: flex; gap: .35rem; flex-wrap: wrap; margin: .9rem 0 .3rem; }
+.t-dots .dot { width: 14px; height: 14px; padding: 0; border-radius: 50%; background: rgba(255, 255, 255, .18); border: none; }
+.t-dots .dot.aside { background: rgba(79, 143, 232, .45); }
+.t-dots .dot.active { background: var(--accent); transform: scale(1.25); }
+
+.cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; padding: 0 0; }
+.cards-grid .panel h2, .scores h2 { font-size: 1.15rem; }
+.cards-grid li, .scores li { margin: .3rem 0; line-height: 1.45; }
+.scores { padding: 1.2rem; }
+
+@media (max-width: 760px) {
+  .hero, .tutorial, .scores, .cards-grid { margin-left: .5rem; margin-right: .5rem; }
+  .hero { margin-top: .8rem; }
+  .hero h1 { font-size: 1.35rem; }
+  .hero p { font-size: .9rem; }
+  .chips span { font-size: .78rem; padding: .15rem .55rem; }
+  .tutorial { padding: .8rem; }
+  .t-head h2 { font-size: 1.15rem; }
+  .t-text { font-size: .95rem; }
+  .t-board { --cw: 44px; padding: .6rem; }
+  .t-hand .t-cards .card { --cw: 46px; }
+  .t-cards.small .card { --cw: 36px; }
+  .cards-grid { grid-template-columns: 1fr; }
+  .bar a { font-size: .85rem; }
+}

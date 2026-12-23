@@ -1,0 +1,11 @@
+{
+  "name": "Тысяча Благого",
+  "short_name": "1000",
+  "lang": "ru",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14382a",
+  "theme_color": "#14382a",
+  "icons": [{ "src": "/img/JOKER.png", "sizes": "338x489", "type": "image/png", "purpose": "any" }]
+}
